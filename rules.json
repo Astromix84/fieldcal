@@ -1,0 +1,221 @@
+{
+  "설명": "통장 거래 자동 분류 규칙. 위에서부터 처음 맞는 규칙을 써요. 패턴은 가맹점·상대방·메모를 대문자로 합친 글자에 대한 정규식이에요. 새 가맹점은 맞는 규칙의 패턴에 |로 이어 붙이면 돼요.",
+  "고객": "INVOICE NO",
+  "본인_이름": "(?!)",
+  "입금": [
+    {
+      "패턴": "KOREA EXCHANGE BANK|KEB HANA|HANA BANK",
+      "구분": "확인필요",
+      "분류": "한국은행 입금",
+      "메모": "고객 대금이면 매출, 본인·가족 송금이면 개인/이동"
+    },
+    {
+      "패턴": "CASHBACK|PRÄMIE|PRAEMIE|EMPFEHLUNG",
+      "구분": "개인",
+      "분류": "카드 캐시백",
+      "메모": ""
+    },
+    {
+      "패턴": "(FINANZ ?AMT|^FA |FA FFM).*(UMS|UST)",
+      "구분": "수입",
+      "분류": "부가세 환급",
+      "메모": "현금주의라 부가세 환급도 사업수입이에요"
+    },
+    {
+      "패턴": "FINANZ ?AMT|^FA |FA FFM",
+      "구분": "확인필요",
+      "분류": "세무서 입금",
+      "메모": "부가세면 사업수입, 소득세 환급이면 수입 아님"
+    },
+    {
+      "패턴": "(?!)",
+      "구분": "개인",
+      "분류": "보험 환급",
+      "메모": "건강보험 환급은 보험료 공제에서 빼요"
+    },
+    {
+      "패턴": "WISE|TRANSFERWISE",
+      "구분": "이동",
+      "분류": "본인 계좌·투자 이동",
+      "메모": ""
+    },
+    {
+      "패턴": "KAUTION|STADTWERKE",
+      "구분": "확인필요",
+      "분류": "환급·보증금",
+      "메모": "보증금·공과금 환급이면 개인"
+    }
+  ],
+  "출금": [
+    {
+      "패턴": "(?!)",
+      "구분": "이동",
+      "분류": "코인 투자",
+      "메모": ""
+    },
+    {
+      "패턴": "WISE|TRANSFERWISE",
+      "구분": "이동",
+      "분류": "Wise 충전",
+      "메모": "Wise 내역에서 실제 쓴 곳을 봐요"
+    },
+    {
+      "패턴": "(FINANZ ?AMT|^FA |FA FFM).*(UMS|UST)",
+      "구분": "업무",
+      "분류": "부가세 납부",
+      "Sorted": "vat payment to tax office",
+      "메모": ""
+    },
+    {
+      "패턴": "(FINANZ ?AMT|^FA |FA FFM).*(EST|EINKOMMEN|SOLI|VORAUSZ)",
+      "구분": "개인",
+      "분류": "소득세 납부",
+      "메모": "소득세는 비용이 아니에요. 선납금으로 신고서에 적어요"
+    },
+    {
+      "패턴": "FINANZ ?AMT|^FA |FA FFM",
+      "구분": "확인필요",
+      "분류": "세무서 출금",
+      "메모": "부가세인지 소득세인지 세금계좌 내역으로 확인"
+    },
+    {
+      "패턴": "(?!)",
+      "구분": "개인",
+      "분류": "건강보험",
+      "메모": "개인 공제(보험료)로 신고서에 들어가요"
+    },
+    {
+      "패턴": "STEUERBERAT|SORTED|DEEL",
+      "구분": "업무",
+      "분류": "세무·장부 서비스",
+      "Sorted": "Software",
+      "메모": ""
+    },
+    {
+      "패턴": "DB VERTRIEB|DBVERTRIEB|DB FERNVERKEHR|DEUTSCHE BAHN|DB ABO|SNCF|SBB|RENFE|TRENITALIA|OEBB|ÖBB|NS-|BCK\\*NS|NLOV|OMIO|TRAINLINE|EUROSTAR|THALYS|RHEINBAHN|VRR|VBZ|BVB|RATP|METRO DE MADRID|TFL|AVISTA|V-BAHN|SWRAILWAY|FAHRZEUG|STADTWERKE VERKEHR|VERKEHRSGESELLSCHAFT|VERKEHRSBETRIEBE",
+      "구분": "업무",
+      "분류": "교통(기차·대중교통)",
+      "Sorted": "Transportation",
+      "메모": ""
+    },
+    {
+      "패턴": "UBER|BOLT\\.EU|BOLT|FREENOW|FREE NOW|TAXI|CAREEM",
+      "구분": "업무",
+      "분류": "교통(택시)",
+      "Sorted": "Transportation",
+      "메모": ""
+    },
+    {
+      "패턴": "LUFTHAN|KLM|AIR FRAN|AIRFRANCE|RYANAIR|EASYJET|EUROWINGS|QATAR|EMIRATES|ETIHAD|ASIANA|KOREAN AIR|BRITISH AIR|SWISS INTERNATIONAL|SWISS AIR|LOT |TRIP\\.?COM|TRIPCOM",
+      "구분": "업무",
+      "분류": "교통(항공)",
+      "Sorted": "Transportation",
+      "메모": ""
+    },
+    {
+      "패턴": "EUROPCAR|HERTZ|SIXT|ENTERPRISE|AVIS|ECONOMYBOOKINGS|RENTALCARS",
+      "구분": "업무",
+      "분류": "교통(렌터카)",
+      "Sorted": "Transportation",
+      "메모": ""
+    },
+    {
+      "패턴": "TANKSTELLE|ARAL|SHELL|ESSO",
+      "구분": "확인필요",
+      "분류": "주유",
+      "Sorted": "Transportation",
+      "메모": "출장 렌터카 주유면 업무로 바꿔요"
+    },
+    {
+      "패턴": "HOSTEL|ALBERGUE|JUGENDHERBERGE|PENSION",
+      "구분": "확인필요",
+      "분류": "숙박(호스텔·레지던스)",
+      "Sorted": "Business trip accommodation",
+      "메모": "출장 숙소면 업무, 개인 여행·거주용이면 개인"
+    },
+    {
+      "패턴": "HOTEL|BKG\\*|BOOKING\\.COM|HOTELCOM|HOTELS\\.COM|AIRBNB|MOTEL ONE|IBIS|NOVOTEL|MARRIOTT|HILTON|RADISSON|GUESTHOUS|MERCURE|ACCOR|NH HOTEL|B&B HOTEL|PREMIER INN|HOLIDAY INN",
+      "구분": "업무",
+      "분류": "숙박",
+      "Sorted": "Business trip accommodation",
+      "메모": ""
+    },
+    {
+      "패턴": "VODAFONE|VODAFOND|TELEKOM|O2 |AIRALO",
+      "구분": "업무",
+      "분류": "통신",
+      "Sorted": "Communication",
+      "메모": ""
+    },
+    {
+      "패턴": "GOOGLE PLAY",
+      "구분": "확인필요",
+      "분류": "Google Play",
+      "Sorted": "Software",
+      "메모": "업무 앱·구독이면 업무, 개인 결제면 개인"
+    },
+    {
+      "패턴": "DROPBOX|GOOGLE \\*|MICROSOFT|ADOBE|OPENAI|CHATGPT",
+      "구분": "업무",
+      "분류": "소프트웨어",
+      "Sorted": "Software",
+      "메모": ""
+    },
+    {
+      "패턴": "N26.*(GEBÜHR|GEBUHR|FEE|KONTOGEB|MEMBERSHIP)|RÜCKLASTSCHRIFT|RUECKLASTSCHRIFT",
+      "구분": "업무",
+      "분류": "은행 수수료",
+      "Sorted": "Other expenses",
+      "메모": ""
+    },
+    {
+      "패턴": "\\bATM\\b|GELDAUTOMAT|BARGELD|\\bCASH\\b",
+      "구분": "개인",
+      "분류": "현금 인출",
+      "메모": "현금으로 낸 업무비는 아빠 메모로 따로 넣어요"
+    },
+    {
+      "패턴": "REWE|ALDI|LIDL|EDEKA|NETTO|KAUFLAND|PENNY|ROSSMANN|DM-DROGERIE|DM DROGERIE|NETFLIX|SPOTIFY|MCDONALD|BURGER KING|STARBUCKS|CARREFOUR|MONOPRIX|MERCADONA|PANDA RETAIL|TAMIMI|LULU",
+      "구분": "개인",
+      "분류": "생활비",
+      "메모": "출장 중 식비는 일당으로 따로 계산돼요"
+    },
+    {
+      "패턴": "AMAZON|MEDIAMARKT|MEDIA MARKT|SATURN|DECATHLON|ALIEXPRESS|FNAC|IKEA|CONRAD|\\bOBI\\b|BAUHAUS|HORNBACH",
+      "구분": "확인필요",
+      "분류": "물품 구매",
+      "Sorted": "Tools",
+      "메모": "업무 장비·보호구면 업무, 아니면 개인"
+    },
+    {
+      "패턴": "ALLIANZ|AXA|ERGO|HUK|DEBEKA|VERSICHERUNG",
+      "구분": "확인필요",
+      "분류": "보험",
+      "메모": "업무 배상책임보험이면 비용, 개인 보험이면 공제 항목"
+    },
+    {
+      "패턴": "RUNDFUNK|TK MAXX|PRIMARK|H&M|ZARA|MUSEUM|MUSEO|MUSEU|KIOSK|TABAC|LOUNGE",
+      "구분": "개인",
+      "분류": "개인 지출",
+      "메모": ""
+    },
+    {
+      "패턴": "RESTAURANT|RESTAURACION|RISTORANTE|BISTRO|CAFE|CAFÉ|CAFETERIA|\\bBAR\\b|MESON|BURGER|KENTUCKY|KFC|NOODLE|PIZZA|SUSHI|BÄCKEREI|BAECKEREI|BAKERY|IMBISS|HMSHOST|COOP|MIGROS|TESCO|HANARO|ASIA|ALIMENTACION|SUPERMERCADO|SUPERMARKT|DÖNER|KEBAB|ALBERT HEIJN|BIEDRONKA|LECLERC|PASTEIS|SPAR |JUMBO|DIA |CONSUM",
+      "구분": "개인",
+      "분류": "식비",
+      "메모": "출장 중 식비는 일당으로 따로 계산돼요. 거래처 접대면 아빠 메모로 표시"
+    }
+  ],
+  "아빠_분류_Sorted": {
+    "교통": "Transportation",
+    "숙박": "Business trip accommodation",
+    "통신": "Communication",
+    "소프트웨어": "Software",
+    "장비·소모품": "Tools",
+    "식사·접대": "Other expenses",
+    "교육·자격": "Other expenses",
+    "보험·회비": "Other expenses",
+    "기타": "Other expenses",
+    "부가세 납부": "vat payment to tax office"
+  }
+}
