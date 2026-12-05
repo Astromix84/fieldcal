@@ -1,4 +1,4 @@
-/* TOSS DESIGN SYSTEM INSPIRED: 넉넉한 여백, 부드러운 회색 캔버스 위 흰 라운드 카드, 토스 블루(#3182F6) 중심의 명쾌한 위계.
+/* 부드러운 회색 바탕과 둥근 카드 위에 달력 아이콘에서 따온 청록을 강조색으로 사용해요.
    오프라인·모바일 한 손 입력 최적화(외부 폰트·CDN 0개). */
 :root{
   color-scheme:light dark;
@@ -15,10 +15,10 @@
   --ink2:light-dark(#333d4b,#d1d6db);
   --mute:light-dark(#6b7684,#8b95a1);
   --line:light-dark(#e5e8eb,#2c2c35);
-  --blue:#3182f6;
-  --blue-hi:#1b64da;
-  --blue-bg:light-dark(rgba(49,130,246,.10),rgba(49,130,246,.20));
-  --blue-ink:light-dark(#1b64da,#7cb0ff);
+  --blue:#0b7a70;
+  --blue-hi:#075e56;
+  --blue-bg:light-dark(rgba(11,122,112,.10),rgba(45,190,170,.20));
+  --blue-ink:light-dark(#0a6b62,#5fd4c4);
   --ok:light-dark(#03b26c,#34d399);
   --ok-bg:light-dark(rgba(3,178,108,.11),rgba(52,211,153,.18));
   --ok-ink:light-dark(#027a48,#6ee7b7);
