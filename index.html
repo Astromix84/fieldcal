@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="text-scale" content="scale">
 <!-- 휴대폰 맨 위 상태 표시줄을 상단 바와 같은 색으로(토스처럼 이어 보이게) -->
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fdfefe">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17171c">
@@ -15,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="b496abc6dcec">
+<meta name="fieldcal-release" content="62fba41119fb">
 </head>
 <body>
 <header class="top">
@@ -44,6 +45,7 @@
 <main inert>
 <div class="inapp-warn" id="inappWarn" role="alert" hidden></div>
 <section id="tab-cal">
+  <button id="monthlySendReminder" class="btn tint" type="button" hidden>이번 달 보내기를 아직 안 했어요 · 보내기 열기</button>
   <form class="card" id="fStay" novalidate>
     <h2 id="stayTitle">현장 적기</h2>
     <p class="hint">이동일은 앞 일정 끝날과 다음 첫날을 같은 날로 적어주세요.</p>
@@ -147,7 +149,7 @@
     <div class="stat" id="stats"></div>
   </div>
   <div class="card">
-    <h2>아들에게 보내기</h2>
+    <h2>내보내기</h2>
     <p class="hint" id="sendHint">한 달에 한 번 복사해서 카톡으로 보내주세요.</p>
     <div class="row">
       <button class="btn main" type="button" id="cpStay">현장 달력 복사</button>

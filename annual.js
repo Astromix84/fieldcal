@@ -662,7 +662,8 @@ function dragCard(el){
   });
   el.addEventListener("pointermove",e=>{if(!on)return;dx=e.clientX-x0;dy=Math.min(0,e.clientY-y0);el.style.transform=`translate(${dx}px,${dy}px) rotate(${dx/18}deg)`;
     el.querySelector(".yes").style.opacity=Math.max(0,Math.min(1,dx/110));el.querySelector(".no").style.opacity=Math.max(0,Math.min(1,-dx/110))});
-  const end=()=>{if(!on)return;on=false;el.style.transition="";
+  const end=e=>{if(!on)return;on=false;el.style.transition="";
+    if(e.type==="pointercancel")dx=dy=0;
     if(dx>100)decide("right");else if(dx<-100)decide("left");else if(dy<-110&&Math.abs(dx)<80)decide("up");
     else{el.style.transform="";el.querySelector(".yes").style.opacity=0;el.querySelector(".no").style.opacity=0}dx=dy=0};
   el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);
@@ -693,6 +694,7 @@ async function decide(dir,value,label){
       if(move==="left")D.n.no+=c.ts.length;else D.n.yes+=c.ts.length;
     }
     D.hist.push({dir,done,n:c.ts.length,move,wasDeferred,card:c});D.pos++;
+    FC.vibrateStep();
     await animation;
   },true);
   if(!updated)return;
