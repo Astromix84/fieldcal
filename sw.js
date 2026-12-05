@@ -1,12 +1,12 @@
 // Generated from the public field calendar shell.
 const assets={"annual-files.js": "sha256-Q94wPVOAGvqjOICDhQUVxWqdGpTFsihzc+/7jHPEKvY=", "annual.js": "sha256-bRbcqdXRa27CLqohZqnELFx3KPRXV6UnpmULofQdh38=", "calendar.css": "sha256-4NWACbJeVEaecQ2LazWEAad07M1Nx0YbskEctNXU66E=", "calendar.js": "sha256-z5ki7R0M2U7D/Odh45mSBU13ovJIjN82uSdxuMyfBwU=", "icon-192.png": "sha256-hHCA+VAM5xMnzlsoQRjRwj+ePpvEuXhfmTdjmx6mZ6c=", "icon-512.png": "sha256-WZvbH/6yUC5fFwr0MUUCA+t+YoQAPzh3cpCEAKVntPI=", "icon-maskable-512.png": "sha256-jNOcfD7SlQrkpGyOGBJR/K2pFherJ7LMhOP1HoYI0X0=", "manifest.webmanifest": "sha256-vxTUaWSsFC3JzvtXgYNO/2Hq+jtNeyi+5OBsSTSjETo=", "rates.csv": "sha256-IQCeLmXRHINLeMvoQSdKRC9kjfGYAxM6FoMlv9Q/IKc=", "rules.json": "sha256-NvaO8z/CUNt7MrwjhtjdV+iKqlzvONNQ6lolR693I7E="};
 const prefix="fieldcal-shell:"+encodeURIComponent(self.registration.scope)+":";
-const cacheName=prefix+"f48852250637";
+const cacheName=prefix+"d3129ca2d7e9";
 const urls=new Map(Object.entries(assets).map(([file,integrity])=>[
   new URL(file,self.registration.scope).href,integrity
 ]));
 const entry=new URL("index.html",self.registration.scope).href;
-const marker='<meta name="fieldcal-release" content="f48852250637">';
+const marker='<meta name="fieldcal-release" content="d3129ca2d7e9">';
 let preparing;
 async function checkShell(){
   const cache=await caches.open(cacheName);
