@@ -310,11 +310,86 @@ $("stayList").addEventListener("click",e=>listClick("stays",e));
 $("payList").addEventListener("click",e=>listClick("pays",e));
 
 /* ── 탭 ── */
-document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
-  document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",String(x===b)));
-  for(const t of ["cal","pay","send","year"])$("tab-"+t).hidden=t!==b.dataset.tab;
+/* 토스처럼: 선택 표시줄이 미끄러지고, 화면을 좌우로 밀면 옆 탭으로 넘어가요. */
+const TABS=["cal","pay","send","year"];
+const tabBtns=[...document.querySelectorAll(".tabs button")];
+const tabInk=document.createElement("span");tabInk.className="tab-ink";tabInk.setAttribute("aria-hidden","true");
+document.querySelector(".tabs").appendChild(tabInk);
+const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
+const tabNow=()=>Math.max(0,TABS.findIndex(t=>!$("tab-"+t).hidden));
+function inkAt(pos){        // pos: 0~3 사이 실수(끌고 있는 중이면 중간값)
+  const i=Math.max(0,Math.min(TABS.length-1,pos)),a=Math.floor(i),b=Math.min(a+1,TABS.length-1),f=i-a;
+  const box=k=>{const el=tabBtns[k],w=el.offsetWidth;return{x:el.offsetLeft+w*.14,w:w*.72}};
+  const A=box(a),B=box(b);
+  tabInk.style.transform=`translateX(${A.x+(B.x-A.x)*f}px) scaleX(${A.w+(B.w-A.w)*f})`;
+}
+function showTab(name,dir=0){
+  const from=tabNow(),to=TABS.indexOf(name);if(to<0)return;
+  tabBtns.forEach((x,k)=>x.setAttribute("aria-selected",String(k===to)));
+  tabInk.classList.remove("is-drag");inkAt(to);
+  const old=$("tab-"+TABS[from]),next=$("tab-"+name);
+  for(const t of TABS)$("tab-"+t).hidden=t!==name;
+  old.style.transform=old.style.opacity="";old.classList.remove("is-moving");
   window.scrollTo(0,0);
-});
+  if(from===to||reduceMotion.matches)return;
+  const d=dir||(to>from?1:-1);
+  next.classList.remove("is-moving");next.style.transform=`translateX(${d*28}%)`;next.style.opacity="0";
+  void next.offsetWidth;
+  next.classList.add("is-moving");next.style.transform="";next.style.opacity="";
+  setTimeout(()=>next.classList.remove("is-moving"),260);
+}
+tabBtns.forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+addEventListener("resize",()=>inkAt(tabNow()));
+requestAnimationFrame(()=>inkAt(tabNow()));
+document.fonts?.ready.then(()=>inkAt(tabNow()));
+// 좌우 스와이프: 글자 입력 중인 칸·연말 정리 카드·가로 스크롤 영역에서는 시작하지 않아요.
+(()=>{
+  const main=document.querySelector("main");let sw=null;
+  const blocked=el=>{
+    for(let n=el;n&&n!==main;n=n.parentElement){
+      // 입력칸은 지금 글자를 고치는 중일 때만 막아요(폼 위에서도 넘길 수 있게).
+      if(n.matches?.("textarea,[contenteditable],input[type=range],.deck,.sw,.toast,.confirm,[data-noswipe]"))return true;
+      if(n.matches?.("input,select")&&n===document.activeElement)return true;
+      const cs=getComputedStyle(n);
+      if(/(auto|scroll)/.test(cs.overflowX)&&n.scrollWidth>n.clientWidth+2)return true;
+    }
+    return false;
+  };
+  main.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="mouse"||!e.isPrimary||blocked(e.target)){sw=null;return}
+    sw={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId,lock:null,dx:0,panel:$("tab-"+TABS[tabNow()]),i:tabNow()};
+  });
+  main.addEventListener("pointermove",e=>{
+    if(!sw||e.pointerId!==sw.id)return;
+    const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
+    if(!sw.lock){
+      if(Math.hypot(dx,dy)<10)return;
+      sw.lock=Math.abs(dx)>Math.abs(dy)*1.3?"x":"y";
+      if(sw.lock==="y"){sw=null;return}
+      try{main.setPointerCapture(e.pointerId)}catch(err){}
+    }
+    const W=main.clientWidth||1,edge=(dx>0&&sw.i===0)||(dx<0&&sw.i===TABS.length-1);
+    sw.dx=edge?dx*.25:dx;                       // 끝 탭에서는 고무줄처럼 조금만
+    sw.panel.style.transform=`translateX(${sw.dx}px)`;sw.panel.style.opacity=String(1-Math.min(.35,Math.abs(sw.dx)/W*.6));
+    tabInk.classList.add("is-drag");inkAt(sw.i-sw.dx/W);
+  });
+  const end=e=>{
+    if(!sw||e.pointerId!==sw.id)return;
+    const s=sw;sw=null;if(s.lock!=="x")return;
+    const W=main.clientWidth||1,v=s.dx/Math.max(1,performance.now()-s.t),go=Math.abs(s.dx)>W*.22||Math.abs(v)>.45;
+    const to=s.i+(s.dx<0?1:-1);
+    if(go&&to>=0&&to<TABS.length){
+      s.panel.classList.add("is-moving");s.panel.style.transform=`translateX(${s.dx<0?-40:40}%)`;s.panel.style.opacity="0";
+      tabInk.classList.remove("is-drag");inkAt(to);
+      setTimeout(()=>showTab(TABS[to],s.dx<0?1:-1),140);
+    }else{
+      s.panel.classList.add("is-moving");s.panel.style.transform="";s.panel.style.opacity="";
+      tabInk.classList.remove("is-drag");inkAt(s.i);
+      setTimeout(()=>s.panel.classList.remove("is-moving"),220);
+    }
+  };
+  main.addEventListener("pointerup",end);main.addEventListener("pointercancel",end);
+})();
 
 /* ── 보내기 & 복원 ── */
 const q=v=>{const s=String(v??"");return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
@@ -639,24 +714,32 @@ $("pvSave").onclick=()=>{
 };
 try{const p=loadPrivate();$("pvClients").value=p.clients||"";$("pvNames").value=p.names||""}
 catch(error){$("pvDone").textContent=error.message}
+const isSetupHash=h=>h.startsWith("#s=")||h.startsWith("#setup=");
 const inAppBrowser=/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent||"");
 function checkInAppBanner(){
   const el=$("inappWarn");if(!el)return;
   if(!inAppBrowser){el.hidden=true;return}
   el.hidden=false;
-  el.textContent=location.hash.startsWith("#setup=")
+  el.textContent=isSetupHash(location.hash)
     ?"카카오톡 안에서 열면 설정과 기록이 홈 화면 앱으로 이어지지 않을 수 있어요. 오른쪽 아래(⋮) 또는 공유 버튼에서 'Safari / Chrome으로 열기'를 누른 뒤 홈 화면에 추가해 주세요."
     :"카카오톡 안에서는 기록이 사라질 수 있어요. 오른쪽 아래(⋮)에서 'Safari / Chrome으로 열기'로 열어 홈 화면에 추가해 주세요.";
 }
-function applySetupHash(){
+// 설정 링크: 짧은 #s=(거래처·이름을 압축) 또는 예전의 긴 #setup=(JSON) 둘 다 받아요.
+const b64bytes=t=>{const b=t.replace(/-/g,"+").replace(/_/g,"/");const bin=atob(b+"===".slice((b.length+3)%4));return Uint8Array.from(bin,c=>c.charCodeAt(0))};
+async function readSetupHash(h){
+  if(h.startsWith("#setup="))return JSON.parse(new TextDecoder().decode(b64bytes(h.slice(7))));
+  const txt=await new Response(new Blob([b64bytes(h.slice(3))]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  const [clients="",names=""]=txt.split("\n");
+  return{clients:clients.split(",").join(", "),names:names.split(",").join(", ")};
+}
+async function applySetupHash(){
   checkInAppBanner();
-  if(!location.hash.startsWith("#setup="))return;
+  const h=location.hash;
+  if(!isSetupHash(h))return;
   try{
-    const b64=location.hash.slice(7).replace(/-/g,"+").replace(/_/g,"/");
-    const bin=atob(b64+"===".slice((b64.length+3)%4));
-    const p=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));
+    const p=await readSetupHash(h);
     try{savePrivate(p,false)}catch(error){$("pvDone").textContent=error.message;toast(error.message);return}
-    if(!inAppBrowser)toast("아들가 보낸 설정을 저장했어요");
+    if(!inAppBrowser)toast("링크로 받은 설정을 저장했어요");
   }catch(e){toast("설정 링크를 읽지 못했어요")}
   // 인앱 브라우저에서는 외부 브라우저(Safari/Chrome)로 넘길 때 설정 링크가 그대로 전달되도록 해시를 남겨둬요.
   if(!inAppBrowser){try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}

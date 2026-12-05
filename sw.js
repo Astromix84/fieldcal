@@ -1,12 +1,12 @@
 // Generated from the public field calendar shell.
-const assets={"annual-files.js": "sha256-BmOdBThmVVTKkUFV2hb5gBOzWmSs501KEtUbIOcS/n8=", "annual.js": "sha256-uZFHjPImoQ0K268okPNd4dNmVp8KybSfCLs0z55EC90=", "calendar.css": "sha256-SEyeJIGjeDNqeAsGl5KrRxBrhsb+3YvRg9EX0WxD/6U=", "calendar.js": "sha256-pmj8YL4AvquWCSO7DRN0cAOxMUHX2YfPbW4xSzif1tw=", "icon-192.png": "sha256-hHCA+VAM5xMnzlsoQRjRwj+ePpvEuXhfmTdjmx6mZ6c=", "icon-512.png": "sha256-WZvbH/6yUC5fFwr0MUUCA+t+YoQAPzh3cpCEAKVntPI=", "icon-maskable-512.png": "sha256-jNOcfD7SlQrkpGyOGBJR/K2pFherJ7LMhOP1HoYI0X0=", "manifest.webmanifest": "sha256-ivOBTmdQdLiVQlSTxD33atGDN/odpgPrkRlV9YCP+bQ=", "rates.csv": "sha256-+SY7aLwuLkII0qRrtxy9WwKE2oiyO5fmscKd70xt6Wo=", "rules.json": "sha256-CksBMsCE4571RyxAtnqEdvubjK8zR7/yMBG6oFOA2uo="};
+const assets={"annual-files.js": "sha256-Q94wPVOAGvqjOICDhQUVxWqdGpTFsihzc+/7jHPEKvY=", "annual.js": "sha256-bRbcqdXRa27CLqohZqnELFx3KPRXV6UnpmULofQdh38=", "calendar.css": "sha256-4NWACbJeVEaecQ2LazWEAad07M1Nx0YbskEctNXU66E=", "calendar.js": "sha256-z5ki7R0M2U7D/Odh45mSBU13ovJIjN82uSdxuMyfBwU=", "icon-192.png": "sha256-hHCA+VAM5xMnzlsoQRjRwj+ePpvEuXhfmTdjmx6mZ6c=", "icon-512.png": "sha256-WZvbH/6yUC5fFwr0MUUCA+t+YoQAPzh3cpCEAKVntPI=", "icon-maskable-512.png": "sha256-jNOcfD7SlQrkpGyOGBJR/K2pFherJ7LMhOP1HoYI0X0=", "manifest.webmanifest": "sha256-vxTUaWSsFC3JzvtXgYNO/2Hq+jtNeyi+5OBsSTSjETo=", "rates.csv": "sha256-IQCeLmXRHINLeMvoQSdKRC9kjfGYAxM6FoMlv9Q/IKc=", "rules.json": "sha256-NvaO8z/CUNt7MrwjhtjdV+iKqlzvONNQ6lolR693I7E="};
 const prefix="fieldcal-shell:"+encodeURIComponent(self.registration.scope)+":";
-const cacheName=prefix+"6aeacfac0f07";
+const cacheName=prefix+"f48852250637";
 const urls=new Map(Object.entries(assets).map(([file,integrity])=>[
   new URL(file,self.registration.scope).href,integrity
 ]));
 const entry=new URL("index.html",self.registration.scope).href;
-const marker='<meta name="fieldcal-release" content="6aeacfac0f07">';
+const marker='<meta name="fieldcal-release" content="f48852250637">';
 let preparing;
 async function checkShell(){
   const cache=await caches.open(cacheName);

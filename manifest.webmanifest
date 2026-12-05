@@ -6,7 +6,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#f2f4f6",
-  "theme_color": "#3182f6",
+  "theme_color": "#ffffff",
   "description": "출장 일정·결제 메모를 적고 연말에 세금 자료로 정리해요",
   "icons": [
     {
