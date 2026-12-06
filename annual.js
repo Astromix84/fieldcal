@@ -6,43 +6,99 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const FC=window.FieldCal;
 const HO_RATE=600, HO_MAX=210, MATCH=2;           // 센트 단위
 const FLAT="Business trip meal allowance";
+const freshUploadNote="Sorted 장부 ZIP과 대조하지 않았어요. 올해 처음 올릴 때만 그대로 사용하고, 이미 Sorted에 입력한 기록이 있으면 3번에 장부 ZIP을 넣어 중복을 빼세요.";
 const A={files:{n26:[],wise:[],sorted:null},rules:null,rates:null,out:null,fx:{},parsed:null,chkQuery:"",reviewMode:"deck"};
 try{A.reviewMode=localStorage.getItem("fieldcal.reviewMode")==="list"?"list":"deck"}catch(e){}
-try{A.fx=JSON.parse(localStorage.getItem("fieldcal.fx")||"{}")}catch(e){}
+let settingsSnapshot=null, privateSettings={}, settingsWarnings=[];
+function refreshInputs(){
+  const changedRecords=FC.syncLocalRecords();
+  const raw=["fieldcal.private","fieldcal.fx"].map(key=>localStorage.getItem(key));
+  if(settingsSnapshot&&raw.every((value,i)=>value===settingsSnapshot[i]))return changedRecords;
+  settingsWarnings=[];
+  function read(raw,label){
+    try{
+      const data=JSON.parse(raw||"{}");
+      if(!data||typeof data!=="object"||Array.isArray(data))throw new Error();
+      return data;
+    }catch{
+      settingsWarnings.push(label+" 설정을 읽지 못했어요. 해당 설정을 제외한 결과이니 확인해 주세요.");
+      return {};
+    }
+  }
+  privateSettings=read(raw[0],"거래처·본인");
+  A.fx=read(raw[1],"수동 환율");
+  A.rules=null;
+  const changed=Boolean(settingsSnapshot);
+  settingsSnapshot=raw;
+  return changed||changedRecords;
+}
 
 const {
     cents, eur, plain, num, day, dn, ds, addMonths, parseCSV, readTable, pick,
     unzip, xlsx, toCSV, tx, nativeMoney, loadN26, loadWise
 }=FieldCalFiles;
 
-function classify(rows,R,schedule){const cl=new RegExp(R["고객"],"i"),me=new RegExp(R["본인_이름"],"i");
-  for(const t of rows){if(t.note==="환율 없음")continue;const hay=`${t.party} ${t.text}`.toUpperCase();
-    if(t.c>0&&cl.test(hay)){t.kind="수입";t.label="고객 입금";continue}
-    if(me.test(t.party||"")){t.kind="이동";t.label="본인 계좌 이동";continue}
-    const hit=R[t.c>0?"입금":"출금"].find(r=>new RegExp(r["패턴"],"i").test(hay));
-    const ref=!hit&&t.c>0?R["출금"].find(r=>new RegExp(r["패턴"],"i").test(hay)):null;
-    if(hit){t.kind=hit["구분"];t.label=hit["분류"];t.sorted=hit.Sorted||"";t.note=[t.note,hit["메모"]].filter(Boolean).join("; ")}
-    else if(ref){t.kind=ref["구분"];t.label=ref["분류"]+" 환불";t.sorted=ref.Sorted||"";t.note="환불은 같은 분류 비용에서 빼요"}
-    else{t.kind="확인필요";t.label=t.c>0?"입금(고객 목록에 없음)":"처음 보는 가맹점"}
-    // 현장 달력에 휴무·개인으로 적은 날의 교통·숙박 결제는 자동으로 업무에 넣지 않고 확인으로 돌린다.
+function classify(rows,R,schedule){
+  const oldInvoiceRules=["INVOICE NO","\\bINVOICE\\s*NO\\b"];
+  const clientPattern=R["고객"].split("|").filter(p=>!oldInvoiceRules.includes(p)).join("|");
+  const client=new RegExp(clientPattern||"(?!)","i"),self=new RegExp(R["본인_이름"]||"(?!)","i");
+  const invoice=new RegExp(R["송장번호"]||"\\bINVOICE\\s*NO(?:\\b|(?=\\d))\\.?\\s*#?\\s*[A-Z0-9-]*\\d","i");
+  const processor=/^(?:PAYPAL|SUMUP|SQUARE|ZETTLE|STRIPE|ADYEN|KLARNA)(?:$|\s*[*:/-]|(?:\s+|\s*[(,]\s*)(?:EUROPE|PAYMENTS?|LIMITED|LTD|INC|LLC|PLC|BANK|GMBH|AB|N\.?V|B\.?V|PTE|BY\s+PAYPAL)\b)/i;
+  const compile=list=>list.map(rule=>({...rule,regex:new RegExp(rule["패턴"],"i")}));
+  const incoming=compile(R["입금"]),outgoing=compile(R["출금"]);
+  for(const t of rows){
+    if(t.note==="환율 없음")continue;
+    const party=(t.party||"").trim(),full=(party+" "+t.text).trim();
+    const merchantText=!party||processor.test(party)?full:party;
+    const matches=rules=>rules.filter(r=>r.regex.test(r["범위"]==="전체"?full:merchantText));
+    const credit=t.c>0,isClient=credit&&(client.test(merchantText)||invoice.test(full)),isSelf=self.test(party);
+    if(isSelf&&isClient){
+      t.kind="확인필요";t.label="본인 이체·매출 표시 겹침";
+      t.note="본인 계좌 입금에 고객·청구 문구가 함께 있어요. 매출인지 본인 이체인지 확인해 주세요.";continue;
+    }
+    let hits=matches(credit?incoming:outgoing);
+    const refund=credit&&!hits.length&&!isClient&&!isSelf;
+    if(refund)hits=matches(outgoing);
+    // 세목이 명확하면 '세무서 입금/출금' 기본 규칙은 같은 근거의 중복 후보예요.
+    const parents=new Set(hits.map(r=>r["상위분류"]).filter(Boolean));
+    hits=hits.filter(r=>!parents.has(r["분류"]));
+    if(isSelf)hits.unshift({"구분":"이동","분류":"본인 계좌 이동",reason:"본인 이름 일치"});
+    if(isClient)hits.unshift({"구분":"수입","분류":"고객 입금",reason:client.test(merchantText)?"등록 거래처 일치":"송장번호 일치"});
+    const hit=hits[0];
+    if(!hit){t.kind="확인필요";t.label=credit?"입금(고객 목록에 없음)":"처음 보는 가맹점";continue}
+    if(hits.some(r=>r["구분"]!==hit["구분"]||(r.Sorted||"")!==(hit.Sorted||""))){
+      t.kind="확인필요";t.label="규칙 겹침 · 확인 필요";
+      t.note="후보: "+[...new Set(hits.map(r=>r["분류"]))].join(" / ")+" — 실제 용도를 골라주세요";continue;
+    }
+    t.kind=hit["구분"];t.label=hit["분류"]+(refund?" 환불":"");t.sorted=hit.Sorted||"";
+    const reason=hit.reason||(hit.regex.test(party)?"가맹점 일치":"거래 적요 일치");
+    t.matchReason=reason+" · "+hit["분류"];
+    t.note=[t.note,refund?"환불은 같은 분류 비용에서 빼요":hit["메모"]].filter(Boolean).join("; ");
     if(schedule&&t.kind==="업무"&&["Transportation","Business trip accommodation"].includes(t.sorted)&&schedule.get(t.when)?.rest){
-      t.kind="확인필요";t.label=(t.label||"출장비")+" (휴무·개인 기간)";
+      t.kind="확인필요";t.label+=" (휴무·개인 기간)";
       t.note=[t.note,"현장 달력에 휴무·개인으로 적은 날 결제예요. 업무비면 아래에서 업무로 바꿔주세요"].filter(Boolean).join("; ");
-    }}}
+    }
+  }
+}
 
 function setDecision(t,m,categories){
   if(t.note==="환율 없음")return;
   const cat=m.cat||"기타";
   if(m.biz==="업무"&&t.c<0||m.biz==="환불"&&t.c>0){
-    t.kind="업무";t.label=m.biz==="환불"?cat+" 환불":cat;t.sorted=categories[cat]||"Other expenses";
+    t.label=m.biz==="환불"?cat+" 환불":cat;
+    t.sorted=Object.hasOwn(categories,cat)?categories[cat]:"";
+    t.kind=cat==="본인 식사"?"개인":t.sorted?"업무":"확인필요";
   }else if((m.biz==="수입"||m.biz==="기타수입")&&t.c>0){
     t.kind="수입";t.label=m.biz==="수입"?"고객 입금":"기타 사업수입";t.sorted="";
-  }else if(m.biz==="개인"||m.biz==="이동"){
-    t.kind=m.biz;t.label=m.biz==="이동"?"본인 계좌 이동":"개인";t.sorted="";
+  }else if(["개인","이동","이체"].includes(m.biz)){
+    t.kind=m.biz==="이체"?"이동":m.biz;t.label=t.kind==="이동"?"본인 계좌 이동":"개인";t.sorted="";
   }else return;
-  t.note=[m.merchant,m.memo].filter(Boolean).join(" · ");
-  if(t.kind==="업무"&&cat==="식사·접대")t.note+=(t.note?" · ":"")+"접대 상대와 업무 목적 확인";
-  if(t.kind==="업무"&&m.receipt==="없음")t.note+=(t.note?" · ":"")+"영수증 없음(자체영수증 필요)";
+  if(!t.memoRef||m.memo!=="연말 정리에서 표시")t.memoRef=m;
+  const notes=[t.memoRef.merchant,t.memoRef.memo];
+  if(t.kind==="확인필요")notes.push("결제 메모에서 비용 분류를 확인해 주세요");
+  if(cat==="본인 식사")notes.push("개별 식비 합산 제외 · 출장 일당은 일정에서 계산");
+  if(t.memoRef.receipt==="없음")notes.push("영수증 없음 · 증빙 확인");
+  t.note=notes.filter(Boolean).join(" · ");
 }
 function amountMatches(t,amount,currency){
   if(currency==="EUR")return Math.abs(Math.abs(t.c)-cents(amount))<=MATCH;
@@ -51,32 +107,43 @@ function amountMatches(t,amount,currency){
 function applyMemos(rows,memos,R,year){
   const categories=R["아빠_분류_Sorted"],byKey=new Map(rows.map(t=>[t.txKey,t]));
   for(const t of rows)for(const key of t.aliasKeys||[])byKey.set(key,t);
-  const linked=[],legacy=[],used=new Set(),extra=[];
+  const linked=[],legacy=[],extra=[];
+  const used=new Set(memos.filter(m=>m.linkedManual&&byKey.has(m.txKey)).map(m=>byKey.get(m.txKey)));
+  const hasWise=rows.some(t=>t.source==="Wise");
   const normal=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
   for(const m of memos){
-    if(m.txKey){linked.push(m);continue}
+    // Explicitly linked manual notes are still visible for review if this
+    // import no longer contains their bank row (e.g. a missing statement).
+    if(m.txKey&&(!m.linkedManual||byKey.has(m.txKey))){linked.push(m);continue}
     if(!m.date||!m.date.startsWith(year))continue;
     if(m.memo==="연말 정리에서 표시"){legacy.push(m);continue}
     const amount=Math.abs(Number(m.amount)),currency=(m.currency||"EUR").toUpperCase();
     if(!Number.isFinite(amount)||amount===0)continue;
     const merchant=normal(m.merchant);
     // 현금·한국카드 메모는 같은 날 다른 계좌에 같은 금액이 있어도 별도 결제예요.
-    const nearby=["현금","한국카드"].includes(m.method)?[]:rows.filter(t=>
-      (!["N26","Wise"].includes(m.method)||t.source===m.method)&&nativeMoney(t).amount<0&&
-      Math.abs(dn(t.when)-dn(m.date))<=3&&amountMatches(t,amount,currency));
-    const matching=nearby.filter(t=>merchant&&(normal(t.party)===merchant||normal(t.text)===merchant));
-    if(matching.length===1&&!used.has(matching[0])){
+    const sign=m.biz==="환불"?1:-1,bankMemo=["N26","Wise"].includes(m.method);
+    const independent=bankMemo&&m.separatePayment===true;
+    const candidates=independent||["현금","한국카드"].includes(m.method)?[]:rows.filter(t=>
+      (!bankMemo||t.source===m.method)&&Math.sign(nativeMoney(t).amount)===sign&&
+      Math.abs(dn(t.when)-dn(m.date))<=7&&amountMatches(t,amount,currency));
+    const nearby=candidates.filter(t=>Math.abs(dn(t.when)-dn(m.date))<=3);
+    let matching=nearby.filter(t=>merchant&&(normal(t.party)===merchant||normal(t.text)===merchant));
+    if(!matching.length&&(merchant.length>=3||merchant==="db"))
+      matching=nearby.filter(t=>normal(t.party).includes(merchant)||normal(t.text).includes(merchant));
+    if(!m.txKey&&matching.length===1&&!used.has(matching[0])){
       used.add(matching[0]);setDecision(matching[0],m,categories);continue;
     }
     const manual=Number(A.fx[currency]),hasRate=/^[A-Z]{3}$/.test(currency)&&Number.isFinite(manual)&&manual>0;
     const euro=currency==="EUR"?amount:hasRate?amount/manual:null;
-    const item=tx("아빠 메모",m.date,euro==null?0:-cents(euro),m.merchant||"",m.method||"",currency,-amount);
+    const item=tx("결제 메모",m.date,euro==null?0:sign*cents(euro),m.merchant||"",m.method||"",currency,sign*amount);
+    item.memoRef=m;
     if(currency!=="EUR"&&hasRate)item.fxInfo=`직접 입력 · 1 EUR = ${manual} ${currency}`;
     extra.push(item);
     if(!/^[A-Z]{3}$/.test(currency)){
       item.label="통화 코드 확인";item.note="결제 메모에서 고치기를 눌러 통화 코드를 지정해 주세요.";
-    }else if(nearby.length){
-      item.label="메모와 통장 거래 연결 확인";item.note="결제수단·가맹점·일자의 일치 여부를 결제 메모에서 확인해 주세요.";
+    }else if((bankMemo&&!independent&&m.biz!=="개인")||nearby.length){
+      item.label="메모와 통장 거래 연결 확인";item.note="N26·Wise 통장 내역과 겹칠 수 있어 합계와 올릴 CSV에서 빼뒀어요.";
+      if(bankMemo)item.bankCandidates=candidates;
     }else if(euro==null){
       item.label=m.cat||"기타";item.note="환율 없음";
     }else setDecision(item,m,categories);
@@ -90,7 +157,16 @@ function applyMemos(rows,memos,R,year){
   // 재분류는 같은 은행 거래의 원래 부호와 금액을 그대로 사용해요.
   for(const m of linked.sort((a,b)=>String(a.saved||"").localeCompare(String(b.saved||"")))){
     const t=byKey.get(m.txKey);
-    if(t)setDecision(t,m,categories);
+    if(t){used.add(t);setDecision(t,m,categories)}
+  }
+  for(const t of extra)if(t.bankCandidates){
+    t.bankCandidates=t.bankCandidates.filter(candidate=>!used.has(candidate));
+    if(t.memoRef.method==="Wise"&&!hasWise){
+      t.note+=" Wise 거래내역 CSV가 올라와 있지 않아요. Wise CSV를 함께 넣거나 통장 밖 별도 결제면 결제 메모 [고치기]에서 체크해 주세요.";
+      continue;
+    }
+    t.note+=t.bankCandidates.length?" 아래 목록에서 통장 거래와 연결하거나, 통장에 없는 별도 결제면":" 통장에 없는 별도 결제면";
+    t.note+=" 결제 메모 [고치기]에서 체크해 주세요.";
   }
   return rows.concat(extra);
 }
@@ -101,7 +177,7 @@ function needsPriorSiteHistory(siteDays,year,schedule){
   const first=siteDays.findIndex(d=>d>=`${year}-01-01`);
   if(first<0||siteDays[first]>`${year}-01-28`)return false;
   const day=dn(siteDays[first]);
-  if(first>0 && day-dn(siteDays[first-1])<=28)return false;
+  if(first>0&&siteDays[first-1]>=`${Number(year)-1}-10-01`)return false;
   // 빈 칸은 근무 중단의 증거가 아니다. 직전 28일이 다른 일정으로 채워졌을 때만 중단을 확인할 수 있다.
   for(let offset=1;offset<=28;offset++){
     const entry=schedule.get(ds(day-offset));
@@ -112,7 +188,15 @@ function needsPriorSiteHistory(siteDays,year,schedule){
 function perDiem(stays,year,rates,schedule=FC.calendarDays(stays)){
   const trips=stays.filter(s=>s.kind==="출장");
   const keys=[...schedule.keys()].filter(d=>schedule.get(d).trip).sort(),chains=[];let cur=[];
-  for(const d of keys){if(cur.length){const p=cur[cur.length-1],gap=dn(d)-dn(p);if(gap>1||(gap===1&&!trips.some(t=>t.start<=p&&t.end>=d))){chains.push(cur);cur=[]}}cur.push(d)}if(cur.length)chains.push(cur);
+  for(const d of keys){
+    const prev=cur.at(-1);
+    if(prev&&(dn(d)-dn(prev)>1||schedule.get(prev).trip.lodging==="숙박없음"||
+        schedule.get(d).trip.lodging==="숙박없음"||!trips.some(t=>t.start<=prev&&t.end>=d))){
+      chains.push(cur);cur=[];
+    }
+    cur.push(d);
+  }
+  if(cur.length)chains.push(cur);
   // BMF 3개월 규칙: 같은 현장에 주 3일 이상 방문한 주만 3개월 시계를 돌리고, 4주(29일) 이상 비면 새로 센다.
   const win={},bySite=new Map();
   for(const d of keys){
@@ -122,12 +206,12 @@ function perDiem(stays,year,rates,schedule=FC.calendarDays(stays)){
     if(!bySite.has(key))bySite.set(key,[]);
     bySite.get(key).push(d);
   }
-  const janCarrySites=new Set();
+  const historyHold=new Set(),historyIssues=[];
   for(const siteDays of bySite.values()){
     const needsHistory=needsPriorSiteHistory(siteDays,year,schedule);
     const weeks=new Map();
     for(const d of siteDays){const wk=isoWeekStart(d);(weeks.get(wk)||weeks.set(wk,[]).get(wk)).push(d)}
-    let st=null,pv=null;
+    let st=null,pv=null,hasJanuaryWorkweek=false;
     for(const wDays of [...weeks.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(x=>x[1])){
       if(st!==null&&dn(wDays[0])-dn(pv)>=29){st=null;pv=null}
       if(wDays.length>=3){
@@ -135,8 +219,7 @@ function perDiem(stays,year,rates,schedule=FC.calendarDays(stays)){
         for(const d of wDays){
           win[d]=st;
           if(needsHistory&&d>=`${year}-01-01`&&d<=`${year}-01-28`){
-            const s=schedule.get(d).trip;
-            janCarrySites.add([s.site,s.city,s.country].filter(Boolean).join(" · "));
+            hasJanuaryWorkweek=true;
           }
         }
         pv=wDays[wDays.length-1];
@@ -145,9 +228,15 @@ function perDiem(stays,year,rates,schedule=FC.calendarDays(stays)){
         pv=wDays[wDays.length-1];
       }
     }
+    if(hasJanuaryWorkweek){
+      const dates=siteDays.filter(d=>d>=`${year}-01-01`&&d<=`${year}-01-28`);
+      for(const d of dates)historyHold.add(d);
+      const s=schedule.get(dates[0]).trip;
+      historyIssues.push([dates[0],[s.site,s.city,s.country].filter(Boolean).join(" · ")]);
+    }
   }
   const out=[],warnings=[];
-  if(janCarrySites.size)warnings.push(`1월 현장(${[...janCarrySites].join(", ")})의 전년 근무 여부를 확인해 주세요. 작년부터 이어진 현장이면 같은 현장의 10~12월 일정을 추가해 주세요.`);
+  if(historyIssues.length)warnings.push(`1월 현장(${historyIssues.map(([,site])=>site).join(", ")})의 전년 근무 여부를 확인해 주세요. 작년부터 이어진 현장이면 같은 현장의 10~12월 일정을 추가해 주세요. 확인 전에는 올릴 일당 CSV에서 보류해요.`);
   for(const chain of chains)chain.forEach((d,i)=>{
     if(!d.startsWith(year))return;
     const entry=schedule.get(d),s=entry.trip,code=s.country,r=rates[code];
@@ -163,10 +252,10 @@ function perDiem(stays,year,rates,schedule=FC.calendarDays(stays)){
     const base=r?(typ==="24시간"?r.full:r.part)*100:0;
     const cut=r?r.full*((s.b?20:0)+(s.l?40:0)+(s.d?40:0)):0;
     const amt=why?0:Math.max(0,base-cut);
-    out.push({d,name:r?.name||code,bmf:r?.bmf||"",code,site:s.site||"",client:s.client||"",typ,base,cut,amt,why,src:r?.src||""});
+    out.push({d,name:r?.name||code,bmf:r?.bmf||"",code,site:s.site||"",client:s.client||"",typ,base,cut,amt,why,src:r?.src||"",historyHold:historyHold.has(d)});
     if(why.includes("겹침")||why.includes("미확인")||why.includes("일당표"))warnings.push(`${d} · ${why} — 일당 보류`);
   });
-  return[out,warnings];
+  return[out,warnings,historyIssues.map(([date,site])=>[date,`${site} · 전년 근무 이력 확인 · 일당 CSV 보류`])];
 }
 function homeOffice(schedule,year){
   const list=[...schedule].filter(([d,entry])=>d.startsWith(year)&&entry.home&&!entry.reason&&!entry.trip).map(([d])=>d).sort();
@@ -216,14 +305,17 @@ function lodging(stays,rows,year,readOtherYear){
 
 /* ── Sorted 대조 ── */
 async function loadSorted(file,year){
-  const files=await unzip(await file.arrayBuffer(),["expenses/expenses.csv","income/income.csv"]);
-  const result={file:file.name};
-  for(const kind of ["expenses","income"]){
-    const path=kind+"/"+kind+".csv",text=files[path];
+  const paths={expenses:"expenses/expenses.csv",income:"income/income.csv",pending:"pending/expenses/expenses.csv"};
+  const files=await unzip(await file.arrayBuffer(),Object.values(paths));
+  const result={file:file.name,pending:[]};
+  let otherYearRows=false;
+  for(const [kind,path] of Object.entries(paths)){
+    const text=files[path];
+    if(kind==="pending"&&!Object.hasOwn(files,path))continue;
     if(!text)throw new Error(path+" 파일이 없어요");
     const table=parseCSV(text.replace(/^﻿/,""),",");
     const header=(table.shift()||[]).map(h=>h.trim());
-    const required=["Date","Description","Converted gross amount",kind==="expenses"?"Category":"Payment date"];
+    const required=["Date","Description","Converted gross amount",kind==="income"?"Payment date":"Category"];
     if(!required.every(h=>header.includes(h)) || new Set(header).size!==header.length)
       throw new Error(path+" 열 이름이 Sorted 원본과 달라요");
     result[kind]=[];
@@ -233,9 +325,13 @@ async function loadSorted(file,year){
       const amount=num(row["Converted gross amount"]);
       if(fields.length!==header.length || !date || amount===null)
         throw new Error(path+"의 "+(index+2)+"행 날짜·금액·열 수를 확인해주세요");
-      if(date.startsWith(year))result[kind].push({...row,_w:date,_c:cents(amount)});
+      if(date.startsWith(year))result[kind].push({...row,_w:date,_c:cents(amount),_pending:kind==="pending",
+        _unpaid:kind==="income"&&!!row["Payment status"]?.trim()&&!/^paid$/i.test(row["Payment status"].trim())});
+      else otherYearRows=true;
     }
   }
+  if(otherYearRows&&!Object.keys(paths).some(kind=>result[kind].length))
+    throw new Error(`expenses.csv · 선택한 ${year}년 자료가 없고 다른 연도만 들어 있어요.`);
   return result;
 }
 const normalizedName=value=>String(value||"").normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
@@ -251,19 +347,98 @@ function sharedReference(t,description){
     id.length>=6 && /\d/.test(id) && !/^\d{4}-\d{2}-\d{2}$/.test(id) && refs.has(id));
 }
 const reportHeaders=["결과","통장 날짜","통장 금액(EUR, 입금+)","통장 가맹점·메모","통장 분류","Sorted 날짜","Sorted 금액(EUR)","Sorted 설명","Sorted 분류"];
-function compareLedger(transactions,ledger,income,report){
+function sortedCategoryKey(category){
+  const key=String(category||"").trim().replace(/^ExpenseCategory\s*-\s*/i,"").toLowerCase();
+  return key==="legal"?"legal and accounting":key;
+}
+function homeAllowance(row){
+  const category=sortedCategoryKey(row.Category);
+  if(category&&category!=="other expenses")return false;
+  return /tagespauschale|home\s*office[\s-]*pauschale|pauschale.*home\s*office|home\s*office(?:\s*[:\-]?\s*|.*(?:tage?|days?|[x×*])\s*)6\s*(?:eur\b|€)/i.test(row.Description);
+}
+function otherInvoiceYear(t){return t.memoRef?.invoiceDate && t.memoRef.invoiceDate.slice(0,4)!==t.when.slice(0,4)}
+
+function reconcileAllowances(pd,ledger,rates,rec,issues){
+  const travel=ledger.filter(r=>sortedCategoryKey(r.Category)===FLAT.toLowerCase());
+  const maxFull=Math.max(0,...Object.values(rates).map(r=>r.full*100));
+  const aggregate=travel.some(r=>!maxFull||Math.abs(r._c)>maxFull);
+  const total=list=>list.reduce((sum,r)=>sum+r._c,0);
+  const rent=ledger.filter(r=>sortedCategoryKey(r.Category)==="rent"&&/home\s*office|arbeitszimmer/i.test(r.Description));
+  const totals={aggregate,travel:total(travel),home:total(ledger.filter(homeAllowance)),rent:total(rent),rentCount:rent.length};
+  if(aggregate){
+    for(const row of pd)row.sortedStatus="합산 입력";
+    return totals;
+  }
+  const calendar=new Map(pd.map(r=>[r.d,r])),byDate=new Map();
+  for(const r of travel){
+    if(!byDate.has(r._w))byDate.set(r._w,[]);
+    byDate.get(r._w).push(r);
+  }
+  function matchesAdjacentDays(date,amount,step){
+    let sum=0;
+    const bookedDay=dn(date);
+    for(let count=1;sum<amount+MATCH;count++){
+      const next=ds(bookedDay+step*count),day=calendar.get(next);
+      if(!day||day.amt<=0||byDate.has(next))break;
+      sum+=day.amt;
+      if(count>=2&&Math.abs(sum-amount)<=MATCH)return true;
+    }
+    return false;
+  }
+  // Small grouped entries can still fit under a single country's daily maximum.
+  const groupedDays=/(?:^|[^\d.,/\-])(?:[2-9]|[1-9]\d+)\s*(?:[x×*]\s*\d|(?:tagen?|days)\b|일분)/i;
+  totals.partialAggregate=[...byDate].some(([date,entries])=>{
+    if(entries.some(r=>groupedDays.test(r.Description)))return true;
+    const amount=total(entries),day=calendar.get(date);
+    if(day)return amount>day.amt+MATCH;
+    return matchesAdjacentDays(date,amount,-1)||matchesAdjacentDays(date,amount,1);
+  });
+  for(const d of [...new Set([...calendar.keys(),...byDate.keys()])].sort()){
+    const row=calendar.get(d),matches=byDate.get(d)||[],amount=total(matches);
+    let status="";
+    if(!matches.length){if(row.amt>0)status=totals.partialAggregate?"부분 합산 확인":"달력에만 있음"}
+    else if(!row?.amt)status="Sorted에만 있음";
+    else if(matches.length>1)status="중복 확인";
+    else if(Math.abs(row.amt-amount)>MATCH)status="금액 다름";
+    else status=matches[0]._pending?"승인 대기":"일치";
+    if(row){row.sortedStatus=status;if(matches.length)row.sortedAmount=amount/100}
+    if(["금액 다름","Sorted에만 있음","중복 확인"].includes(status)){
+      rec.push(["출장 일당 · "+status,row?d:"",row?row.amt/100:"","",row?FLAT:"",d,amount/100,
+        matches.map(r=>r.Description).join(" · "),FLAT]);
+      issues.push([d,`출장 일당 · ${status} (달력 ${eur(row?.amt||0)}€ · Sorted ${eur(amount)}€${matches.length>1?", "+matches.length+"건":""})`]);
+    }
+  }
+  return totals;
+}
+
+function bankScheduleIssues(bank,schedule){
+  const dates=new Map();
+  for(const t of bank){
+    if(t.c>=0||t.kind==="이동"||dates.has(t.when))continue;
+    const foreign=t.cur!=="EUR"&&!["Software","Communication"].includes(t.sorted);
+    const lodging=t.sorted==="Business trip accommodation",entry=schedule.get(t.when);
+    if(entry?.home&&!entry.trip&&(foreign||lodging||/항공|렌터카/.test(t.label)))
+      dates.set(t.when,"재택으로 적힌 날에 출장·해외 결제가 있어요 (사전 결제라면 무시해도 돼요)");
+    else if(!entry&&(foreign||lodging))
+      dates.set(t.when,"달력이 비어 있는데 숙박·해외 결제가 있어요 (사전 결제라면 무시해도 돼요)");
+  }
+  return [...dates];
+}
+
+function compareLedger(transactions,ledger,income,report,reportUnmatched){
   const strongCounts=new Map(),seen=new Set();
   const candidates=transactions.map(t=>ledger.flatMap(r=>{
     const expected=income?t.c:-t.c,delta=Math.abs(r._c-expected);
     if(Math.sign(expected)!==Math.sign(r._c))return [];
-    const close=Math.abs(dn(r._w)-dn(t.when))<=7;
+    const daysApart=Math.abs(dn(r._w)-dn(t.when));
+    const close=daysApart<=7||(!income&&r._w===t.memoRef?.invoiceDate);
     const reference=sharedReference(t,r.Description);
     const merchant=merchantInDescription(t,r.Description);
-    const comparableAmount=delta<=MATCH&&(income||close||merchant);
+    const comparableAmount=delta<=MATCH&&(income||close||(merchant&&daysApart<=14));
     const possibleFee=close&&merchant&&delta<=Math.max(200,Math.abs(expected)*0.02);
     if(!reference&&!comparableAmount&&!possibleFee)return [];
-    const categoryOK=income||r.Category===t.sorted;
-    const paid=!income||!r["Payment status"]||/^paid$/i.test(r["Payment status"]);
+    const categoryOK=income||sortedCategoryKey(r.Category)===sortedCategoryKey(t.sorted);
+    const paid=!income||!r._unpaid;
     const strong=delta===0&&categoryOK&&paid&&(reference||(merchant&&(income||close)));
     if(strong)strongCounts.set(r,(strongCounts.get(r)||0)+1);
     return [{r,strong}];
@@ -276,11 +451,12 @@ function compareLedger(transactions,ledger,income,report){
     const options=candidates[i],strong=options.filter(x=>x.strong);
     if(strong.length===1&&strongCounts.get(strong[0].r)===1){
       const r=strong[0].r;
-      t.inSorted="있음";seen.add(r);
+      t.inSorted=r._pending?"승인 대기":"있음";seen.add(r);
+      if(r._pending)record("Sorted 승인 대기 · 재업로드 제외",t,r);
       if(income&&r._w.slice(0,7)!==t.when.slice(0,7))record("수금월 다름",t,r);
     }else if(options.length){
       t.inSorted="일치 후보";
-      for(const {r} of options){seen.add(r);record("일치 후보 · 확인 필요",t,r)}
+      for(const {r} of options){seen.add(r);record(r._pending?"승인 대기 후보 · 재업로드 보류":"일치 후보 · 확인 필요",t,r)}
     }else{
       t.inSorted="없음";
     }
@@ -296,21 +472,26 @@ function compareLedger(transactions,ledger,income,report){
         if(net<=0)continue;
         const related=normalizedName(debit.party)===normalizedName(refund.party)&&!!debit.party || sharedReference(debit,refund.party+" "+refund.text);
         if(!related)continue;
-        for(const r of ledger.filter(r=>r._c===net&&r.Category===refund.sorted&&
+        for(const r of ledger.filter(r=>r._c===net&&sortedCategoryKey(r.Category)===sortedCategoryKey(refund.sorted)&&
             (merchantInDescription(refund,r.Description)||sharedReference(refund,r.Description)||Math.abs(dn(r._w)-dn(refund.when))<=7))){
           debit.inSorted=refund.inSorted="일치 후보";seen.add(r);
-          record("결제·환불 순액 후보",debit,r);record("결제·환불 순액 후보",refund,r);
+          const status=r._pending?"승인 대기 · 결제·환불 순액 후보":"결제·환불 순액 후보";
+          record(status,debit,r);record(status,refund,r);
         }
       }
     }
   }
-  for(const t of transactions)if(t.inSorted==="없음")record(income?"통장 입금만 있음":"통장에만 있음",t,null);
-  for(const r of ledger)if(!seen.has(r))record("Sorted에만 있음",null,r);
+  for(const t of transactions)if(t.inSorted==="없음")record(income?"통장 입금만 있음":t.source==="결제 메모"?"메모에만 있음":"통장에만 있음",t,null);
+  if(reportUnmatched)for(const r of ledger)if(!seen.has(r))record(r._pending?"Sorted 승인 대기만 있음":r._unpaid?"Sorted 미수금(미입금)":"Sorted에만 있음",null,r);
 }
-function reconcile(rows,S){
-  const report=[],expenses=S.expenses.filter(r=>r.Category!==FLAT&&!/homeoffice/i.test(r.Description));
-  compareLedger(rows.filter(t=>t.kind==="업무"&&t.c!==0),expenses,false,report);
-  compareLedger(rows.filter(t=>t.kind==="수입"),S.income,true,report);
+function reconcile(rows,S,hasBank){
+  const report=[],expenses=S.expenses.concat(S.pending).filter(r=>sortedCategoryKey(r.Category)!==FLAT.toLowerCase()&&!homeAllowance(r));
+  compareLedger(rows.filter(t=>t.kind==="업무"&&t.c!==0&&!otherInvoiceYear(t)),expenses,false,report,hasBank);
+  for(const t of rows.filter(t=>t.kind==="업무"&&otherInvoiceYear(t))){
+    t.inSorted="청구서 연도 확인";
+    report.push(["청구서 연도 확인 · 올릴 CSV 보류",t.when,t.c/100,[t.party,t.text].filter(Boolean).join(" "),t.label,"","","",""]);
+  }
+  if(hasBank)compareLedger(rows.filter(t=>t.kind==="수입"),S.income,true,report,true);
   const seen=new Set();
   for(const r of expenses){
     const key=JSON.stringify([r._w,r._c,r.Description.trim().toLowerCase()]);
@@ -319,7 +500,47 @@ function reconcile(rows,S){
   }
   return report;
 }
-const desc=t=>{const fx=t.cur&&t.cur!=="EUR"&&t.orig!=null?` [${t.cur} ${Math.abs(t.orig)}]`:"";return(`${{N26:"N26",Wise:"Wise","아빠 메모":"메모"}[t.source]||t.source} ${t.when.slice(8,10)}.${t.when.slice(5,7)}. ${t.party||t.text}${fx}`).slice(0,120)};
+function supplierRegion(m){
+  return m.region || (m.regionHint?m.regionHint+"(추천·미확인)":"미확인");
+}
+function vatLabel(m){
+  const region=m.region||m.regionHint;
+  if(region==="독일"&&["0%","7%","19%"].includes(m.vat))return "독일 VAT "+m.vat;
+  if((region==="EU"||region==="EU 밖")&&["현지 VAT 있음","현지 VAT 없음"].includes(m.vat))return m.vat;
+  return "VAT 미확인";
+}
+function manualReason(t){
+  if(t.sorted==="Business meals")return "거래처 접대 · 참석자·업무 목적 및 공제액 확인";
+  if(t.sorted==="Tools"){
+    const m=t.memoRef||{};
+    const rate=m.region==="독일"&&["0%","7%","19%"].includes(m.vat)?parseInt(m.vat,10):0;
+    if(Math.abs(t.c)>800*(100+rate))return "장비·소모품 · 개별 자산 금액과 자산 처리 여부 확인";
+  }
+  return "";
+}
+function approvalCheck(t){
+  const m=t.memoRef||{},checks=[];
+  if(manualReason(t))checks.push(manualReason(t));
+  if(!m.region)checks.push("공급자 지역 확인");
+  if(vatLabel(m)==="VAT 미확인")checks.push("VAT 확인");
+  if(["EU","EU 밖"].includes(m.region||m.regionHint))checks.push("현지 VAT·역과세 여부 확인");
+  if(m.receipt==="없음")checks.push("증빙 확인");
+  return checks.join(" · ");
+}
+function desc(t){
+  const m=t.memoRef;
+  const foreign=m?.currency&&m.currency!=="EUR"?[m.currency,m.amount]:[t.cur,t.orig];
+  const tags=[];
+  if(foreign[0]&&foreign[0]!=="EUR"&&foreign[1]!=null)tags.push(foreign[0]+" "+Math.abs(foreign[1]));
+  const parts=[`${t.source==="결제 메모"?"메모":t.source} ${t.when.slice(8,10)}.${t.when.slice(5,7)}. ${t.party||t.text}`];
+  if(m){
+    if(m.merchant&&m.merchant!==t.party&&m.merchant!==t.text)parts.push(m.merchant);
+    if(m.memo&&m.memo!=="연말 정리에서 표시")parts.push(m.memo);
+    tags.push(supplierRegion(m),vatLabel(m));
+    if(m.receipt==="없음")tags.push("영수증 없음");
+  }
+  return parts.join(" · ")+(tags.length?" ["+tags.join(" · ")+"]":"");
+}
 
 /* ── 실행 ── */
 async function loadRef(){
@@ -346,25 +567,48 @@ async function loadRef(){
     table[row["코드"]]={full:Number(row["24시간"]),part:Number(row["출발·도착일"]),name:row["나라"],bmf:row["BMF 표기"],src:row["출처"]};
   }
   // 거래처·본인 이름은 공개 파일에 넣지 않고 이 기기 설정(fieldcal.private)에서 더해요.
-  let priv={};try{priv=JSON.parse(localStorage.getItem("fieldcal.private")||"{}")}catch(e){}
+  const priv=privateSettings;
+  function namePattern(raw){
+    const escaped=raw.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    const start=/^[A-Za-z0-9]/.test(raw)?"\\b":"";
+    const end=/[A-Za-z0-9]$/.test(raw)?"\\b":"";
+    return start+escaped+end;
+  }
   const join=(base,extra)=>{
-    const list=String(extra||"").split(/[,|\n]/).map(x=>x.trim()).filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+    const list=String(extra||"").split(/[,|\n]/).map(x=>x.trim()).filter(Boolean).map(namePattern);
     if(!list.length)return base;
     return (base&&base!=="(?!)"?base+"|":"")+list.join("|");
   };
   rules={...rules,"고객":join(rules["고객"],priv.clients),"본인_이름":join(rules["본인_이름"],priv.names)};
   // 아빠만 쓰는 가맹점(설정 링크로 받은 것)은 같은 분류 규칙 뒤에 붙여요. 열쇠는 "입금:분류" / "출금:분류".
+  // 예전 긴 설정 링크의 짧은 가맹점명에도 새 단어 경계를 적용해요.
+  function privateRule(category,value){
+    const pattern=String(value);
+    if(!["교통(렌터카)","통신","생활비"].includes(category)||!/^[A-Z0-9 |\-]+$/.test(pattern))return pattern;
+    return pattern.split("|").map(token=>{
+      const name=token.trim();
+      return /^(?:[A-Z0-9]{1,4}|[A-Z]{1,3} [A-Z]{1,3})$/.test(name)
+        ?namePattern(name).replace(/ +/g,"\\s+"):token;
+    }).join("|");
+  }
   if(priv.rules&&typeof priv.rules==="object"){
     for(const dir of ["입금","출금"])rules[dir]=rules[dir].map(r=>{
-      const extra=priv.rules[dir+":"+r["분류"]];
-      return extra?{...r,"패턴":(r["패턴"]&&r["패턴"]!=="(?!)"?r["패턴"]+"|":"")+String(extra)}:r;
+      // Older setup links grouped the private accounting merchant with bookkeeping software.
+      const extra=priv.rules[dir+":"+r["분류"]] ??
+        (dir==="출금" && r["분류"]==="세무·회계" ? priv.rules["출금:세무·장부 서비스"] : "");
+      return extra?{...r,"패턴":(r["패턴"]&&r["패턴"]!=="(?!)"?r["패턴"]+"|":"")+privateRule(r["분류"],extra)}:r;
     });
   }
   A.rates=byYear;A.rules=rules;
 }
 let revision=0;
+// Keep a mark only for the contents actually exported, even after a card reclassification.
+const downloadedCSVs=new Set();
+const sortedCSV=items=>toCSV(["Date","Description","Amount"],items);
+const csvMark=(category,content)=>category+"\n"+content;
 function invalidate(resetCache=false){
   revision++;A.out=null;
+  downloadedCSVs.clear();
   D.cards=[];D.hist=[];D.pos=0;
   if(resetCache){A.parsed=null;A.chkQuery="";}
   $("aOut").hidden=true;
@@ -373,6 +617,7 @@ function invalidate(resetCache=false){
 }
 async function run(){
   invalidate(false);
+  try{refreshInputs()}catch(error){$("aMsg").textContent=error.message;return}
   const current=revision;
   try{await calculate(current,false)}catch(e){
     if(current===revision)$("aMsg").textContent="정리할 파일을 읽지 못했어요. 원본 파일과 정리할 해를 확인해주세요.";
@@ -391,7 +636,7 @@ async function loadInputs(year){
   let sorted=null,sortedErr=null;
   if(sortedRef){
     try{sorted=await loadSorted(sortedRef,year)}
-    catch(e){sortedErr="Sorted 대조 안 함 · "+(String(e.message).includes(".csv")?e.message:"유효한 Sorted 내보내기 ZIP을 선택해주세요")}
+    catch(e){sortedErr="Sorted 대조 안 함 · "+(String(e.message).includes(".csv")?e.message:"유효한 Sorted 장부 백업 ZIP을 선택해 주세요")}
   }
   A.parsed={year,n26Refs,wiseRefs,sortedRef,n26Texts,wiseTexts,sorted,sortedErr};
   return A.parsed;
@@ -403,7 +648,10 @@ async function calculate(current,silent,keepDeck=false){
   if(current!==revision)return;
   const parsed=await loadInputs(year);
   if(current!==revision)return;
-  const warn=[],fxMiss=new Set(),R=A.rules;
+  if(refreshInputs()){
+    invalidate(true);msg.textContent="기기 기록이나 설정이 바뀌었어요. 정리하기를 다시 눌러 주세요.";return;
+  }
+  const warn=[...settingsWarnings],fxMiss=new Set(),R=A.rules;
   const schedule=FC.calendarDays(FC.stays);
   const inputAudit=[];
   const n26=loadN26(parsed.n26Texts,year,inputAudit,parsed.n26Refs.map(f=>f.name));
@@ -415,9 +663,15 @@ async function calculate(current,silent,keepDeck=false){
   let rows=n26.concat(wise);classify(rows,R,schedule);rows=applyMemos(rows,FC.pays,R,year);rows.sort((a,b)=>a.when.localeCompare(b.when)||a.source.localeCompare(b.source));
   for(const row of rows)if(row.note==="환율 없음"&&row.cur!=="EUR")fxMiss.add(row.cur);
   if(!n26.length)warn.push(`${year}년 N26 거래가 없어요. N26 거래내역 CSV를 골라주세요`);
+  else{
+    const now=new Date(),lastMonth=Number(year)<now.getFullYear()?12:Number(year)===now.getFullYear()?now.getMonth():0;
+    const months=new Set(n26.map(t=>Number(t.when.slice(5,7))));
+    const missing=Array.from({length:lastMonth},(_,i)=>i+1).filter(month=>!months.has(month));
+    if(missing.length)warn.push(`N26 거래내역에 ${missing.map(month=>month+"월").join(", ")} 기록이 0건이에요. 명세서 조회 기간이 빠지지 않았는지 확인해 주세요.`);
+  }
   if(rows.some(t=>t.label==="Wise 충전")&&!wise.length)warn.push("N26 → Wise 충전이 있는데 Wise 파일이 없어요. Wise로 낸 업무비가 빠질 수 있어요");
   const rates=A.rates[year]||{};if(!Object.keys(rates).length)warn.push(`일당표에 ${year}년 값이 없어요`);
-  const [pd,pw]=perDiem(FC.stays,year,rates,schedule),[ho,hoC]=homeOffice(schedule,year);
+  const [pd,pw,historyIssues]=perDiem(FC.stays,year,rates,schedule),[ho,hoC]=homeOffice(schedule,year);
   const lodge=lodging(FC.stays,rows,year,otherYear=>{
     const bank=loadN26(parsed.n26Texts,otherYear).concat(loadWise(parsed.wiseTexts,otherYear,new Set(),A.fx));
     classify(bank,R,schedule);
@@ -428,35 +682,89 @@ async function calculate(current,silent,keepDeck=false){
   if(parsed.sortedErr)warn.push(parsed.sortedErr);
   let rec=[];
   const hasBank=n26.length+wise.length>0;
-  if(S&&hasBank)rec=reconcile(rows,S);
-  const compared=Boolean(S&&hasBank);
-  if(!compared)for(const t of rows)t.inSorted="대조 안 함";
+  const compared=Boolean(S),fresh=!S&&!parsed.sortedErr;
+  if(compared)rec=reconcile(rows,S,hasBank);
+  else for(const t of rows)t.inSorted=t.kind==="업무"&&otherInvoiceYear(t)?"청구서 연도 확인":"대조 안 함";
+  if(fresh)warn.push(freshUploadNote);
+  const bankIssues=bankScheduleIssues(n26.concat(wise),schedule);
+  const calendarIssues=[...bankIssues,...historyIssues];
+  for(const r of pd)if(r.why==="당일 출장 시간 미확인")calendarIssues.push([r.d,r.why]);
+  const extraOverlaps=[];
+  for(const [date,entry] of schedule){
+    if(!date.startsWith(year)||!(entry.recordCount>1))continue;
+    if(entry.trips.length===2&&!entry.reason)continue; // 정상적인 출국·입국일
+    const label=entry.reason.includes("겹침")?entry.reason:"일정 겹침";
+    calendarIssues.push([date,label]);
+    if(!entry.reason.includes("겹침"))extraOverlaps.push([date,label]);
+  }
+  const allowance=S?reconcileAllowances(pd,S.expenses.concat(S.pending),rates,rec,calendarIssues):null;
+  calendarIssues.sort((a,b)=>a[0].localeCompare(b[0]));
+  const receiptMonth=rec.filter(r=>r[0]==="수금월 다름").length;
+  if(receiptMonth)warn.push(`Sorted 고객 수금월이 통장 입금월과 다른 거래 ${receiptMonth}건이 있어요 (엑셀 ‘Sorted대조’ 확인)`);
+  const missingLodging=lodge.filter(r=>r[5]==="직접결제"&&r[7].includes("결제 미확인")).length;
+  if(missingLodging)warn.push(`직접결제 출장 중 숙박 결제가 연결되지 않은 출장 ${missingLodging}건이 있어요 (엑셀 ‘출장숙소’ 확인)`);
+  if(ho.length&&allowance?.rentCount)
+    warn.push(`Sorted에 서재 임대료(Rent · Home office)가 ${allowance.rentCount}건(${eur(allowance.rent)}€) 있어요. 같은 기간에 서재 비용과 재택 일당을 중복 공제하지 않도록 적용 기간을 확인해 주세요.`);
+  if(allowance?.aggregate)warn.push("출장 일당 합산 입력으로 날짜별 CSV를 보류했어요. 달력과 Sorted의 합계를 확인해 주세요.");
+  if(allowance?.partialAggregate)warn.push("출장 일당에 여러 날을 묶어 적은 행이 있어 날짜별 일당 CSV를 보류했어요. 달력과 Sorted의 날짜·금액을 확인해 주세요.");
+  if(S?.pending.length)warn.push(`Sorted에 승인 대기 비용 ${S.pending.length}건이 있어요. 중복 등록을 막기 위해 겹칠 수 있는 거래는 Sorted에 올릴 CSV에서 빼뒀어요.`);
+  if(rows.some(t=>t.inSorted==="청구서 연도 확인"))warn.push("청구서 날짜와 지급 연도가 다른 비용은 해당 청구서 연도의 Sorted 장부·승인 대기 목록도 확인해 주세요. 확인 전에는 Sorted에 올릴 CSV에서 빼뒀어요.");
   const inc=rows.filter(t=>t.kind==="수입"),biz=rows.filter(t=>t.kind==="업무"),chk=rows.filter(t=>t.kind==="확인필요"),per=rows.filter(t=>t.kind==="개인"||t.kind==="이동");
-  const byCat={};for(const t of biz){const k=t.label.replace(" 환불","");byCat[k]=(byCat[k]||0)-t.c}
+  for(const t of biz)t.confirmed=Boolean(t.memoRef||t.inSorted==="있음"||t.inSorted==="승인 대기");
+  const uploadable=biz.filter(t=>(fresh||t.inSorted==="없음")&&!otherInvoiceYear(t)&&t.sorted&&t.sorted!=="vat payment to tax office"&&t.c&&!manualReason(t));
+  const pending=uploadable.filter(t=>!t.confirmed);
+  const pendingC=pending.reduce((net,t)=>net-t.c,0);
+  const confirmedC=biz.reduce((net,t)=>t.confirmed&&!manualReason(t)?net-t.c:net,0);
+  const manual=biz.filter(t=>manualReason(t));
+  if(manual.length)warn.push(`접대·자산 처리 확인 ${manual.length}건은 Sorted에 올릴 CSV와 예상 이익 계산에서 빼뒀어요. 엑셀 ‘업무비용’의 원금액과 검토 사유를 확인해 주세요.`);
+  const byCat={};for(const t of biz){if(manualReason(t))continue;const k=t.label.replace(" 환불","");byCat[k]=(byCat[k]||0)-t.c}
   const pdC=pd.reduce((a,r)=>a+r.amt,0),bizC=Object.values(byCat).reduce((a,b)=>a+b,0),incC=inc.reduce((a,t)=>a+t.c,0),cost=bizC+pdC+hoC;
-  const sum=[["수입 합계",incC/100,`${inc.length}건`],["업무비용(통장·메모, 환불 차감)",bizC/100,`${biz.filter(t=>t.c<0).length}건 · 환불 ${biz.filter(t=>t.c>0).length}건`],
+  const sum=[["수입 합계",incC/100,`${inc.length}건`],["업무비용(통장·메모, 환불 차감)",bizC/100,`${biz.length-manual.length}건 · 수동 검토 ${manual.length}건 제외`],
     ...Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>["  · "+k,v/100,""]),
     ["출장 일당",pdC/100,`${pd.filter(r=>r.amt>0).length}일`],["재택 일당",hoC/100,`${ho.length}일 (최대 ${HO_MAX}일)`],["예상 이익(확인필요 제외)",(incC-cost)/100,"확인필요가 업무로 바뀌면 줄어요"],
     ["확인필요",chk.reduce((a,t)=>a+Math.abs(t.c),0)/100,`${chk.length}건`]];
+  sum.push(["확정 업무비용(통장·메모, 환불 차감)",confirmedC/100,"수기 메모·분류 확정·장부 일치 및 승인 대기"],
+    ["미확정 추천 업무비용(업로드 후보)",pendingC/100,`${pending.length}건`],
+    ["확정 비용 반영 이익",(incC-confirmedC-pdC-hoC)/100,"수입에서 확정 업무비용과 달력 일당을 뺀 금액"]);
   if(pd.some(r=>r.why))sum.push(["보류·제외한 출장 일당","",`${pd.filter(r=>r.why).length}일 · 일당 시트에 날짜별 사유 표시`]);
-  if(S){const f=S.expenses.filter(r=>r.Category===FLAT).reduce((a,r)=>a+r._c,0);sum.push(["Sorted 일당 합계(비교용)",f/100,`계산값과 차이 ${eur(pdC-f)}`],["Sorted 대조 파일","",S.file])}
+  const allowanceNotes=[];
+  if(allowance){
+    for(const [label,cal,book,summaryLabel] of [["출장 일당",pdC,allowance.travel,"Sorted 일당 합계(비교용)"],["재택 일당",hoC,allowance.home,"Sorted 재택 일당 합계(비교용)"]]){
+      const detail=`달력 ${eur(cal)}€ · Sorted ${eur(book)}€ · 차액 ${eur(cal-book)}€`;
+      sum.push([summaryLabel,book/100,detail]);
+      allowanceNotes.push(label+" · "+detail);
+    }
+    sum.push(["Sorted 대조 파일","",S.file]);
+  }
   sum.push(["Sorted 거래 대조","",compared?`차이·후보 ${rec.length}행`:"대조 안 함"]);
   for(const c of fxMiss)warn.push(`${c} 환율이 없어서 그 결제는 확인필요로 뒀어요 — 아래에서 환율을 넣어주세요`);
   sum.push(...warn.map(w=>["주의","",w]));
+  sum.push(...bankIssues.concat(extraOverlaps).map(([date,text])=>["주의","",date+" · "+text]));
   const H=["날짜","출처","금액(EUR)","상대·가맹점","내용","원통화","원금액","분류","Sorted 분류","Sorted에","메모"],T=ts=>ts.map(t=>[t.when,t.source,t.c/100,t.party,t.text,t.cur,t.cur!=="EUR"&&t.orig!=null?t.orig:"",t.label,t.sorted,t.inSorted,[t.note,t.fxInfo].filter(Boolean).join(" · ")]);
-  const sheets=[["요약",["항목","금액(EUR)","설명"],sum],["수입",H,T(inc)],["업무비용",H,T(biz)],
-    ["일당",["날짜","나라","BMF 표기","코드","현장","고객","구분","기본","식사차감","금액","제외사유","일당표 출처"],pd.map(r=>[r.d,r.name,r.bmf,r.code,r.site,r.client,r.typ,r.base/100,r.cut/100,r.amt/100,r.why,r.src])],
-    ["재택",["날짜","요일","금액"],ho.map((d,i)=>[d,"일월화수목금토"[new Date(dn(d)*864e5).getUTCDay()],i<HO_MAX?HO_RATE/100:0])],["확인필요",H,T(chk)],["개인·이동",H,T(per)],
+  const expenseHeaders=[...H,"청구서일","공급자 지역","부가세율","영수증","Sorted 승인 시 확인"];
+  const expenseRows=ts=>T(ts).map((row,i)=>{
+    const t=ts[i],m=t.memoRef||{};
+    return [...row,m.invoiceDate||"",supplierRegion(m),vatLabel(m),m.receipt||"미확인",approvalCheck(t)];
+  });
+  const sheets=[["요약",["항목","금액(EUR)","설명"],sum],["수입",H,T(inc)],["업무비용",[...expenseHeaders,"확정여부"],expenseRows(biz).map((row,i)=>[...row,biz[i].confirmed?"확정":"자동 추천"])],
+    ["일당",["날짜","나라","BMF 표기","코드","현장","고객","구분","기본","식사차감","금액","제외사유","일당표 출처","Sorted에","Sorted 금액(EUR)"],pd.map(r=>[r.d,r.name,r.bmf,r.code,r.site,r.client,r.typ,r.base/100,r.cut/100,r.amt/100,r.why,r.src,compared?r.sortedStatus:"대조 안 함",r.sortedAmount??""])],
+    ["재택",["날짜","요일","금액"],ho.map((d,i)=>[d,"일월화수목금토"[new Date(dn(d)*864e5).getUTCDay()],i<HO_MAX?HO_RATE/100:0])],["확인필요",expenseHeaders,expenseRows(chk)],["개인·이동",H,T(per)],
     ["출장숙소",["시작","끝","박","나라","현장","숙소","연결한 숙박 결제(EUR)","판단","결제 근거"],lodge]];
   if(compared)sheets.push(["Sorted대조",reportHeaders,rec]);
   if(inputAudit.length)sheets.push(["통장 입력 점검",["파일","CSV 행","구분","내용"],inputAudit]);
   const groups={};
-  for(const t of biz){
-    if(!compared||t.inSorted!=="없음"||!t.sorted||t.sorted==="vat payment to tax office"||!t.c)continue;
-    (groups[t.sorted]||=[]).push([t.when,(t.c>0?"환불 · ":"")+desc(t),plain(-t.c)]);
+  for(const t of uploadable){
+    if(!t.confirmed)continue;
+    (groups[t.sorted]||=[]).push([t.memoRef?.invoiceDate||t.when,(t.c>0?"환불 · ":"")+desc(t),plain(-t.c)]);
   }
   const de={"당일(8시간 넘음)":"eintägig >8h","출발일":"Anreisetag","도착일":"Abreisetag","24시간":"24h"};
-  A.out={year,sheets,groups,compared,rec,pdCSV:toCSV(["Date","Amount","Country code","Country (BMF)","Description"],pd.filter(r=>r.amt>0).map(r=>[r.d,plain(r.amt),r.code.split("-")[0],r.bmf,`Verpflegungspauschale ${year} ${r.bmf} (${de[r.typ]}, ${r.cut?"Mahlzeiten gestellt, gekürzt":"keine Mahlzeiten gestellt"})`]))};
+  const pdRows=[];
+  for(const r of pd.filter(r=>r.amt>0)){
+    const description=`Verpflegungspauschale ${year} ${r.bmf} (${de[r.typ]}, ${r.cut?"Mahlzeiten gestellt, gekürzt":"keine Mahlzeiten gestellt"})`;
+    pdRows.push([r.d,plain(r.amt),r.code.split("-")[0],r.bmf,description]);
+    if(!r.historyHold&&(fresh||r.sortedStatus==="달력에만 있음"))(groups[FLAT]||=[]).push([r.d,description,plain(r.amt)]);
+  }
+  A.out={year,sheets,groups,compared,fresh,rec,pending,pendingC,calendarIssues,allowanceNotes,pdCSV:toCSV(["Date","Amount","Country code","Country (BMF)","Description"],pdRows)};
   show(sum,chk,fxMiss,warn,keepDeck,rows,inputAudit);msg.textContent="";
   if(!silent)(chk.length&&A.reviewMode!=="list"?$("aChk"):$("aOut")).scrollIntoView?.({behavior:"smooth",block:"start"});
 }
@@ -465,10 +773,28 @@ window.FieldCalAnnual={run,invalidate,state:A,xlsx,recalc:()=>calculate(revision
 /* ── 화면 ── */
 function show(sum,chk,fxMiss,warn,keepDeck,rows,inputAudit){
   const g=k=>sum.find(r=>r[0]===k)||["",0,""];
-  $("aSum").innerHTML='<div class="stat">'+[["수입",g("수입 합계")[1]],["업무비용",g("업무비용(통장·메모, 환불 차감)")[1]+g("출장 일당")[1]+g("재택 일당")[1]],["예상 이익",g("예상 이익(확인필요 제외)")[1]],["확인필요",chk.length+"건"]]
-    .map(([k,v])=>`<div><b>${typeof v==="number"?esc(eur(cents(v)))+"€":esc(v)}</b><span>${k}</span></div>`).join("")+"</div>"+
+  const income=g("수입 합계")[1],profit=g("예상 이익(확인필요 제외)")[1];
+  const stats=[
+    ["수입",income,income>0?"stat-pos":""],
+    ["업무비용",g("업무비용(통장·메모, 환불 차감)")[1]+g("출장 일당")[1]+g("재택 일당")[1],""],
+    ["예상 이익",profit,profit<0?"stat-neg":""],
+    ["확인필요",chk.length+"건",chk.length?"stat-warn":"stat-ok"]
+  ];
+  $("aSum").innerHTML='<div class="stat">'+stats
+    .map(([k,v,tone])=>`<div class="${tone}"><b>${typeof v==="number"?esc(eur(cents(v)))+"€":esc(v)}</b><span>${k}</span></div>`).join("")+"</div>"+
     `<p class="note">업무비용 = 통장 ${esc(eur(cents(g("업무비용(통장·메모, 환불 차감)")[1])))}€ + 출장 일당 ${esc(eur(cents(g("출장 일당")[1])))}€ + 재택 ${esc(eur(cents(g("재택 일당")[1])))}€</p>`+
+    (A.out.pending.length?`<p class="note">확정 업무비용 ${esc(eur(cents(g("확정 업무비용(통장·메모, 환불 차감)")[1])))}€ · 미확정 추천 ${A.out.pending.length}건 ${esc(eur(A.out.pendingC))}€ (확정 후 CSV 생성)<br>확정 비용 반영 이익 ${esc(eur(cents(g("확정 비용 반영 이익")[1])))}€</p>`:"")+
+    A.out.allowanceNotes.map(text=>`<p class="note">${esc(text)}</p>`).join("")+
     (warn.length?`<ul class="warn">${warn.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:"");
+  if(A.out.calendarIssues.length){
+    const items=A.out.calendarIssues.map(([date,text])=>
+      `<li><span><b>${esc(date)}</b> · ${esc(text)}</span> <button class="btn small tint" type="button" data-cal-date="${esc(date)}" aria-label="${esc(date)} 달력 열기">달력 열기</button></li>`).join("");
+    $("aSum").insertAdjacentHTML("beforeend",`<details id="aCalendarAudit"><summary>일정 점검 · 대조 ${A.out.calendarIssues.length}건</summary><ul>${items}</ul></details>`);
+    $("aCalendarAudit").onclick=e=>{
+      const button=e.target.closest("button[data-cal-date]");
+      if(button)FC.openCalendarDate(button.dataset.calDate);
+    };
+  }
   if(inputAudit.length){
     const items=inputAudit.map(([file,line,kind,detail])=>`<li><b>${esc(file)} · ${line}행 · ${esc(kind)}</b> ${esc(detail)}</li>`).join("");
     $("aSum").insertAdjacentHTML("beforeend",`<details id="aBankAudit"><summary>통장 입력 점검 ${inputAudit.length}건</summary><ul>${items}</ul></details>`);
@@ -483,6 +809,7 @@ function show(sum,chk,fxMiss,warn,keepDeck,rows,inputAudit){
     [...editable].sort().map(c=>`<label>${esc(c)} 수동 환율 (1 EUR 기준)<input data-fx="${esc(c)}" inputmode="decimal" value="${esc(A.fx[c]??"")}" placeholder="예: 4.10"></label>`).join("")+
     (editable.size?'<div class="row"><button class="btn tint" type="button" id="aFxGo">환율 넣고 다시 정리</button></div>':"");
   const b=$("aFxGo");if(b)b.onclick=()=>{
+    if(!resultsCurrent())return;
     const rates={...A.fx};
     for(const input of $("aFx").querySelectorAll("[data-fx]")){
       const raw=input.value.trim(),cur=input.dataset.fx,v=num(raw);
@@ -493,12 +820,17 @@ function show(sum,chk,fxMiss,warn,keepDeck,rows,inputAudit){
     try{FC.saveRates(rates);run()}
     catch(error){$("aMsg").textContent=error.message;FC.toast?.("환율을 저장하지 못했어요")}
   };
-  const categories=Object.keys(A.rules["아빠_분류_Sorted"]);
   const reviewActions=t=>{
+    if(t.bankCandidates?.length){
+      const options=t.bankCandidates.map((candidate,i)=>
+        `<option value="${i}">${esc(candidate.when)} · ${esc(candidate.party||candidate.text)} · ${esc(eur(candidate.c))}€</option>`).join("");
+      return `<span class="acts"><label>같은 결제인지 확인 <select data-bank-link><option value="">통장 거래 선택</option>${options}</select></label><button class="btn small tint" type="button" data-link-memo>선택한 거래와 연결</button></span>`;
+    }
     if(!t.txKey||!t.c)return "";
     const choices=t.c>0?[["수입","매출","tint"],["기타수입","기타 사업수입",""],["환불","비용 환불",""],["이동","본인 이체",""],["개인","개인 입금",""]]:
       [["업무","업무 비용","tint"],["개인","개인",""],["이동","본인 이체",""]];
     const label=t.c>0?"비용 환불 시 분류":"업무 비용 분류";
+    const categories=reviewCategories(reviewType(t));
     return `<span class="acts"><label>${label} <select aria-label="${label}">${categories.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>${choices.map(([value,name,cls])=>`<button type="button" class="btn small${cls?" "+cls:""}" data-b="${value}">${name}</button>`).join("")}</span>`;
   };
   function renderReviewItems(){
@@ -536,20 +868,31 @@ function show(sum,chk,fxMiss,warn,keepDeck,rows,inputAudit){
     if(e.target.closest("button[data-more]")){
       A.reviewLimit=(A.reviewLimit||80)+80;renderReviewItems();return;
     }
+    const link=e.target.closest("button[data-link-memo]");
+    if(link){
+      const item=link.closest(".item"),selected=item.querySelector("[data-bank-link]").value;
+      if(selected===""){FC.toast?.("같은 결제인지 확인할 통장 거래를 선택해 주세요.");return}
+      const t=chk[Number(item.dataset.i)],candidate=t?.bankCandidates?.[Number(selected)];
+      if(!candidate||!t.memoRef)return;
+      const updated=await changeReview(async()=>{
+        const memo=FC.pays.find(m=>m.id===t.memoRef.id);
+        if(!memo||memo.saved!==t.memoRef.saved||(memo.txKey&&!memo.linkedManual)||FC.pays.some(m=>m.txKey===candidate.txKey))
+          throw new Error("기록이 변경됐어요. 다시 정리해 주세요.");
+        await FC.addPay({...memo,linkedManual:true,txKey:candidate.txKey,signedAmount:Math.sign(candidate.c||candidate.orig)*memo.amount,
+          saved:new Date().toISOString()},{keepAnnual:true,expected:memo});
+      },false);
+      if(updated)FC.toast?.("결제 메모를 통장 거래 한 건에 연결했어요.");
+      return;
+    }
     const button=e.target.closest("button[data-b]");
     if(!button)return;
     const item=button.closest(".item"),t=chk[Number(item.dataset.i)];
     if(!t?.txKey)return;
     const prevY=typeof window.scrollY==="number"?window.scrollY:0;
     const updated=await changeReview(async()=>{
-      const existing=FC.pays.find(m=>m.txKey===t.txKey);
-      const {currency,amount}=nativeMoney(t),biz=button.dataset.b;
-      await FC.addPay({
-        id:existing?.id||FC.uid(),txKey:t.txKey,signedAmount:amount,date:t.when,
-        amount:Math.abs(amount),currency,merchant:t.party||t.text,biz,
-        cat:["업무","환불"].includes(biz)?item.querySelector("select").value:button.textContent,
-        method:t.source,memo:"연말 정리에서 표시",saved:new Date().toISOString()
-      },{keepAnnual:true});
+      const biz=button.dataset.b,cat=["업무","환불"].includes(biz)?item.querySelector("select").value:button.textContent;
+      const previous=FC.pays.find(m=>m.txKey===t.txKey);
+      await FC.addPay(reviewMemo(t,previous,biz,cat),{keepAnnual:true,expected:previous,expectNew:!previous});
     },false);
     if(updated){
       window.scrollTo(0,prevY);
@@ -558,32 +901,60 @@ function show(sum,chk,fxMiss,warn,keepDeck,rows,inputAudit){
     }
   };
   $("aOut").hidden=false;
+  showApprovals(A.out.pending);
   const candidates=A.out.rec.filter(r=>r[0].includes("후보"));
   const links=Object.entries(A.out.groups).map(([category,items])=>{
     const net=items.reduce((total,item)=>total+cents(Number(item[2])),0);
-    return `<button class="btn tint" type="button" data-g="${esc(category)}">Sorted 가져오기 · ${esc(category)} (${items.length}건, 순액 ${esc(eur(net))}€)</button>`;
+    const received=downloadedCSVs.has(csvMark(category,sortedCSV(items)));
+    return `<button class="btn tint${received?" is-done":""}" type="button" data-g="${esc(category)}"><span data-received${received?"":" hidden"}>✓ 받음</span> <span class="category-label">Sorted에 올릴 CSV · ${esc(category)} (${items.length}건, 순액 ${esc(eur(net))}€)</span></button>`;
   });
   $("aCats").innerHTML=links.join("");
-  $("aExportNote").textContent=A.out.compared
-    ?"비용 CSV에는 Sorted에 없는 통장 거래만 담겨요(환불은 음수 차감). 해외 결제는 Sorted 승인 시 EU/EU 밖 여부와 VAT 0%를 확인해 주세요."
-    :"Sorted 원본 ZIP을 함께 넣으면 누락된 비용만 골라 CSV로 만들어 드려요. 해외 결제는 승인 시 EU/EU 밖 여부와 VAT 0%를 확인해 주세요.";
+  $("aCatsTitle").hidden=!links.length;
+  let exportNote=A.out.fresh?freshUploadNote:"Sorted 장부 ZIP을 확인할 수 없어 올릴 CSV 생성을 보류했어요. 3번 파일을 확인해 주세요.";
+  if(A.out.compared)exportNote=links.length
+    ?"위 CSV 파일을 Sorted의 비용 가져오기(Import)에 올린 뒤, 설명에 적힌 판매처 위치·부가세를 확인하고 승인해 주세요. (EUR 기준, 환불은 음수 차감)"
+    :"이번 대조에서 Sorted에 올릴 CSV로 정리된 비용이 없어요.";
+  if(A.out.pending.length&&!links.length)exportNote="위 추천 비용을 확인·확정하면 Sorted에 올릴 CSV 버튼이 열려요."+(A.out.fresh?" "+freshUploadNote:"");
+  $("aExportNote").textContent=exportNote;
+  const review=rows.filter(t=>t.kind==="업무"&&(t.inSorted==="없음"||A.out.fresh&&!otherInvoiceYear(t))&&t.sorted!=="vat payment to tax office"&&approvalCheck(t));
+  if(review.length){
+    const list=review.map(t=>`<li>${esc(t.when)} · ${esc(t.party||t.text)} · ${esc(eur(-t.c))}€<br>${esc(approvalCheck(t))}</li>`).join("");
+    $("aCats").insertAdjacentHTML("beforeend",`<details><summary>Sorted 승인 시 확인 ${review.length}건</summary><ul>${list}</ul></details>`);
+  }
   if(candidates.length){
     const items=candidates.map(r=>`<li>통장 ${esc(r[1])} · ${esc(r[3])} · ${esc(eur(cents(r[2])))}€ · ${esc(r[4])}<br>Sorted ${esc(r[5])} · ${esc(r[7])} · ${esc(eur(cents(r[6])))}€ · ${esc(r[8])}</li>`).join("");
-    $("aCats").insertAdjacentHTML("afterbegin",`<details><summary>일치 후보 ${candidates.length}개 비교 · 비용 CSV에서 보류</summary><ul>${items}</ul></details>`);
+    $("aCats").insertAdjacentHTML("afterbegin",`<details><summary>장부 일치 후보 ${candidates.length}개 비교 · Sorted에 올릴 CSV에서 보류</summary><ul>${items}</ul></details>`);
   }
 }
 
 /* ── 확인필요 카드 넘기기: 오른쪽 = 업무(입금은 매출) · 왼쪽 = 개인 · 위 = 나중에 ──
    같은 가맹점은 한 장으로 묶고, 결정은 목록 버튼과 같은 방식(원거래키 결제 메모)으로 저장해요. */
 const modeToggle=()=>`<span class="mode" role="group" aria-label="보기 방식"><button type="button" data-mode="deck" aria-pressed="${A.reviewMode!=="list"}">카드</button><button type="button" data-mode="list" aria-pressed="${A.reviewMode==="list"}">목록</button></span>`;
-const GUESS={"물품 구매":"장비·소모품","주유":"교통","숙박(호스텔)":"숙박","숙박(호스텔·레지던스)":"숙박","보험":"보험·회비"};
+const GUESS={"물품 구매":"장비·소모품","주유":"교통","숙박(호스텔)":"숙박","숙박(호스텔·레지던스)":"숙박","보험":"업무보험"};
 const CHOICE={out:{right:["업무","업무"],left:["개인","개인"],extra:[["이동","본인 이체"]]},
   in:{right:["수입","매출"],left:["개인","개인 입금"],extra:[["기타수입","기타 사업수입"],["환불","비용 환불"],["이동","본인 이체"]]},
   tax:{right:["업무","부가세"],left:["개인","소득세·기타"],extra:[]}};
+function reviewType(t){
+  if(t.c<0&&/세무서/.test(t.label))return "tax";
+  return t.c>0?"in":"out";
+}
+function reviewCategories(type){
+  return Object.keys(A.rules["아빠_분류_Sorted"]).filter(k=>
+    A.rules["아빠_분류_Sorted"][k] && (k!=="부가세 납부"||type==="tax"));
+}
 const D={cards:[],pos:0,hist:[],later:0,n:{yes:0,no:0},busy:false};
+function resultsCurrent(){
+  if(!A.out)return false;
+  let message;
+  try{
+    if(!refreshInputs())return true;
+    message="기기 기록이나 설정이 바뀌었어요. 정리하기를 다시 눌러 주세요.";
+  }catch(error){message=error.message}
+  invalidate(true);$("aMsg").textContent=message;return false;
+}
 // 파일에 쓸 결과와 화면의 합계를 동일한 저장 완료 상태에서 함께 교체해요.
 async function changeReview(change,keepDeck){
-  if(D.busy||!A.out)return false;
+  if(D.busy||!resultsCurrent())return false;
   const current=revision;
   D.busy=true;
   A.out=null;
@@ -613,19 +984,75 @@ async function changeReview(change,keepDeck){
   }
 }
 const normKey=t=>(t.party||t.text||"").toUpperCase().replace(/[0-9*#/\\.,:;_-]+/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,3).join(" ");
+function showApprovals(pending){
+  const panel=$("aApprove"),list=$("aApproveGroups");
+  panel.hidden=!pending.length;
+  list.replaceChildren();
+  if(!pending.length)return;
+  $("aApproveTitle").textContent=`올릴 추천 비용 확인 · 미확정 ${pending.length}건 (총 ${eur(A.out.pendingC)}€)`;
+  $("aApproveAll").textContent=`추천 ${pending.length}건 모두 확정`;
+  const byCategory=new Map(Object.entries(A.rules["아빠_분류_Sorted"]).map(([cat,sorted])=>[sorted,cat]));
+  const buckets=new Map();
+  for(const t of pending){
+    const key=JSON.stringify([normKey(t)||t.txKey,t.sorted]);
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(t);
+  }
+  const groups=[...buckets.values()];
+  list.innerHTML=groups.map((group,i)=>{
+    const first=group[0],name=first.party||first.text||"이름 없는 거래";
+    const cat=byCategory.get(first.sorted)||first.sorted,net=group.reduce((n,t)=>n-t.c,0);
+    const reasons=[...new Set(group.map(t=>t.matchReason||t.label))].join(" / ");
+    const dates=group.map((t,j)=>`<div class="approve-entry" data-approve-row="${j}">
+      <span><b>${esc(t.when)}</b> · ${t.c>0?"환불 ":""}${esc(eur(Math.abs(t.c)))}€
+      <small>${esc([t.party,t.text].filter(Boolean).join(" · "))}</small></span>
+      <button class="btn small" data-row-private type="button" aria-label="${esc(t.when+" "+(t.party||name)+" 개인")}">개인</button></div>`).join("");
+    return `<div data-approve-group="${i}"><div class="approve-info"><strong>${esc(name)}</strong><span class="pill blue">${esc(cat)}</span></div>
+      <p class="approve-meta">${group.length}건 · 순액 ${esc(eur(net))}€ · ${esc(reasons)}</p>
+      <div class="approve-actions"><button class="btn small tint" type="button" data-group-action="confirm">확정</button><button class="btn small" type="button" data-group-action="personal">개인</button></div>
+      <details><summary>날짜별 보기 · 1건만 빼기</summary>${dates}</details></div>`;
+  }).join("");
+  panel.onclick=async e=>{
+    const button=e.target.closest("button");
+    if(!button||D.busy||A.out?.pending!==pending)return;
+    let selected=pending,personal=false;
+    if(button.id!=="aApproveAll"){
+      const group=groups[Number(button.closest("[data-approve-group]").dataset.approveGroup)];
+      const row=button.closest("[data-approve-row]");
+      selected=row?[group[Number(row.dataset.approveRow)]]:group;
+      personal=Boolean(row)||button.dataset.groupAction==="personal";
+    }
+    const saved=await changeReview(async current=>{
+      const memos=selected.map(t=>{
+        const cat=personal?"개인":byCategory.get(t.sorted);
+        if(!cat)throw new Error("추천 분류를 찾지 못했어요. 분류 규칙을 확인해 주세요.");
+        return reviewMemo(t,null,personal?"개인":t.c>0?"환불":"업무",cat);
+      });
+      await FC.saveReviewPays(memos,()=>current===revision);
+    },false);
+    if(saved)FC.toast?.(`${selected.length}건을 ${personal?"개인으로 제외":"확정"}했어요.`);
+  };
+}
+function reviewMemo(t,existing,biz,cat){
+  const saved=new Date().toISOString();
+  if(existing)return {...existing,biz,cat,saved};
+  const {currency,amount}=nativeMoney(t);
+  return {id:FC.uid(),txKey:t.txKey,signedAmount:amount,date:t.when,amount:Math.abs(amount),currency,
+    merchant:t.party||t.text,biz,cat,method:t.source,memo:"연말 정리에서 표시",saved};
+}
 function renderDeck(chk){
   const groups=new Map();
-  for(const t of chk){if(!t.txKey||!t.c)continue;const k=(t.c>0?"in|":"out|")+normKey(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)}
+  for(const t of chk){if(!t.txKey||!t.c)continue;const k=reviewType(t)+"|"+normKey(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)}
   D.cards=[...groups.values()].sort((a,b)=>Math.abs(b.reduce((x,t)=>x+t.c,0))-Math.abs(a.reduce((x,t)=>x+t.c,0))).map(ts=>{
-    const t=ts[0],tax=t.c<0&&/세무서/.test(t.label),type=tax?"tax":t.c>0?"in":"out";
-    return{ts,type,cat:tax?"부가세 납부":(GUESS[t.label.replace(" (휴무·개인 기간)","")]||(t.c<0&&/교통|택시|항공|기차/.test(t.label)?"교통":/숙박/.test(t.label)?"숙박":"기타"))}});
+    const t=ts[0],type=reviewType(t);
+    return{ts,type,cat:type==="tax"?"부가세 납부":(GUESS[t.label.replace(" (휴무·개인 기간)","")]||(t.c<0&&/교통|택시|항공|기차/.test(t.label)?"교통":/숙박/.test(t.label)?"숙박":"기타"))}});
   D.pos=0;D.hist=[];D.later=0;D.n={yes:0,no:0};
   D.skipped=chk.length-D.cards.reduce((a,c)=>a+c.ts.length,0);
   drawDeck();
 }
 function cardHTML(c,top){
   const t=c.ts[0],sum=c.ts.reduce((x,y)=>x+y.c,0),n=c.ts.length,ch=CHOICE[c.type];
-  const cats=Object.keys(A.rules["아빠_분류_Sorted"]).filter(k=>c.type==="tax"||k!=="부가세 납부");
+  const cats=reviewCategories(c.type);
   const rows=c.ts.slice(0,4).map(x=>`<li><span>${esc(x.when.slice(5).replace("-","/"))} · ${esc(x.source)}</span><span class="amt${x.c>0?" pos":""}">${x.c>0?"+":""}${esc(eur(x.c))}€${x.cur!=="EUR"&&x.orig!=null?` <small>(${esc(Math.abs(x.orig))} ${esc(x.cur)})</small>`:""}</span></li>`).join("")+(n>4?`<li class="more">외 ${n-4}건</li>`:"");
   const chips=c.type==="tax"?"":`<div class="chips" role="radiogroup" aria-label="${c.type==="in"?"비용 환불일 때 분류":"업무일 때 분류"}">${cats.map(k=>`<button type="button" class="chip" data-cat="${esc(k)}" aria-pressed="${k===c.cat}">${esc(k)}</button>`).join("")}</div>`;
   return `<article class="sw${top?" top":""}" ${top?`tabindex="0" aria-label="${esc(t.party||t.text)} 카드. 오른쪽은 ${ch.right[1]}, 왼쪽은 ${ch.left[1]}"`:'aria-hidden="true"'}>
@@ -683,11 +1110,10 @@ async function decide(dir,value,label){
       const [biz,name]=dir==="pick"?[value,label]:ch[dir];
       for(const t of c.ts){
         if(current!==revision)return;
-        const prev=FC.pays.find(m=>m.txKey===t.txKey),{currency,amount}=nativeMoney(t);
-        const memo={id:prev?.id||FC.uid(),txKey:t.txKey,signedAmount:amount,date:t.when,amount:Math.abs(amount),currency,merchant:t.party||t.text,biz,
-          cat:biz==="업무"||biz==="환불"?c.cat:name,method:t.source,memo:"연말 정리에서 표시",saved:new Date().toISOString()};
-        await FC.addPay(memo,{keepAnnual:true});
-        done.push({id:memo.id,prev:prev?{...prev}:null});
+        const previous=FC.pays.find(m=>m.txKey===t.txKey);
+        const memo=reviewMemo(t,previous,biz,biz==="업무"||biz==="환불"?c.cat:name);
+        await FC.addPay(memo,{keepAnnual:true,expected:previous,expectNew:!previous});
+        done.push({memo,previous});
       }
       if(current!==revision)return;
       if(wasDeferred){c._later=false;D.later=Math.max(0,D.later-1)}
@@ -707,9 +1133,10 @@ async function undo(){
     if(h.dir==="up"){
       D.cards.pop();if(!h.wasDeferred){h.card._later=false;D.later=Math.max(0,D.later-1)}
     }else{
-      for(const {id,prev} of h.done){
+      for(const {memo,previous} of h.done){
         if(current!==revision)return;
-        if(prev)await FC.addPay(prev,{keepAnnual:true});else await FC.delPay(id,{keepAnnual:true,quiet:true});
+        if(previous)await FC.addPay(previous,{keepAnnual:true,expected:memo});
+        else await FC.delPay(memo.id,{keepAnnual:true,quiet:true,expected:memo});
       }
       if(current!==revision)return;
       if(h.wasDeferred){h.card._later=true;D.later++}
@@ -726,13 +1153,29 @@ document.addEventListener("keydown",e=>{
 async function save(name,data){
   try{
     $("aMsg").textContent=await FC.downloadFile(name,data);
+    return true;
   }catch(error){
-    $("aMsg").textContent=error?.code==="declined"?"저장을 취소했어요":"파일을 저장하지 못했어요. 브라우저 다운로드 권한을 확인해 주세요.";
+    $("aMsg").textContent=error?.code==="declined"||error?.name==="AbortError"?"저장을 취소했어요":"파일을 저장하지 못했어요. 브라우저 다운로드 권한을 확인해 주세요.";
+    return false;
   }
 }
-$("aXlsx").onclick=()=>A.out&&save(`${A.out.year}_연간정리.xlsx`,xlsx(A.out.sheets));
-$("aPd").onclick=()=>A.out&&save(`일당_전체계산_검토용_${A.out.year}.csv`,A.out.pdCSV);
-$("aCats").onclick=e=>{const b=e.target.closest("button[data-g]");if(b&&A.out)save(`Sorted_가져오기_${b.dataset.g.replace(/ /g,"_")}.csv`,toCSV(["Date","Description","Amount"],A.out.groups[b.dataset.g]))};
+$("aXlsx").onclick=()=>resultsCurrent()&&save(`${A.out.year}_연간정리.xlsx`,xlsx(A.out.sheets));
+$("aPd").onclick=()=>resultsCurrent()&&save(`일당_전체계산_검토용_${A.out.year}.csv`,A.out.pdCSV);
+$("aCats").onclick=async e=>{
+  const button=e.target.closest("button[data-g]");
+  if(!button||button.disabled||!resultsCurrent())return;
+  const category=button.dataset.g,content=sortedCSV(A.out.groups[category]),current=revision;
+  button.disabled=true;
+  try{
+    if(!await save(`Sorted에_올릴_${category.replace(/ /g,"_")}.csv`,content)||revision!==current)return;
+    downloadedCSVs.add(csvMark(category,content));
+    const active=A.out?.groups[category];
+    if(active&&sortedCSV(active)===content){
+      const visible=$("aCats").querySelector(`button[data-g="${CSS.escape(category)}"]`);
+      if(visible){visible.classList.add("is-done");visible.querySelector("[data-received]").hidden=false}
+    }
+  }finally{button.disabled=false}
+};
 function setFileUI(id,outId,files){
   const el=$(outId),clr=document.querySelector?.(`button[data-clear="${id}"]`);
   const has=files.length>0;

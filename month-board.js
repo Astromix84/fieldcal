@@ -1,0 +1,205 @@
+if (!document.currentScript?.dataset.expired) {
+document.currentScript.dataset.started="true";
+window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,countries,esc,isManualPay,
+  newStay,clearFormDates,goToForm,editStay,nextFrom,openPayForDate,saveHome,withLatestRecords,toast,vibrateStep}){
+  const $=id=>document.getElementById(id);
+  const weekday=iso=>(new Date(iso+"T00:00:00Z").getUTCDay()+6)%7;
+  let month=today().slice(0,7),selected="",homeMode=false,saving=false;
+  let draft={start:"",end:"",active:false};
+  let schedule=new Map(),cells=new Map(),warnings=[];
+  const picked=new Set();
+
+  function adjacentMonth(step){
+    const first=month+"-01";
+    return shiftDate(first,step<0?-1:31).slice(0,7);
+  }
+  function dayInfo(iso,stays,pays){
+    const entry=schedule.get(iso);
+    const records=stays.filter(s=>s.start<=iso&&iso<=s.end);
+    const trip=entry?.trip;
+    const arrival=trip&&entry.trips.length===2&&!entry.reason&&records.length===2;
+    let warning="";
+    if(records.length>1&&!arrival)warning=entry?.reason?.includes("겹침")?entry.reason:"일정이 겹쳐요";
+    else if(records.some(s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours)))warning="당일 출장 외출 시간이 미확인이에요";
+    const type=warning?"warn":entry?.rest?"rest":trip?"trip":entry?.home?"home":"";
+    let tag={warn:"확인",rest:"휴무",home:"재택"}[type]||"";
+    if(type==="trip"){
+      const country=(trip.country||"XX").split("-")[0];
+      const border=arrival&&records.some(s=>(s.country||"XX").split("-")[0]!==country);
+      tag=(border?"→":"")+country;
+    }
+    return {records,trip,type,tag,warning,payCount:pays.get(iso)||0};
+  }
+  function detail(){
+    const panel=$("calDayDetail"),day=cells.get(selected);
+    panel.hidden=!day||(!day.records.length&&!day.payCount)||(homeMode&&!day.warning);
+    if(panel.hidden){panel.replaceChildren();return}
+    const lines=day.records.map(stay=>{
+      const trip=stay.kind==="출장";
+      const place=trip?[countries[stay.country]||stay.country,stay.city,stay.site].filter(Boolean).map(esc).join(" · "):"";
+      return `<p><span class="pill ${trip?"blue":stay.kind==="재택"?"ok":"gray"}">${esc(stay.kind)}</span> ${fmt(stay.start)}${stay.start===stay.end?"":" – "+fmt(stay.end)} ${place}</p>
+        <div class="row"><button class="btn small" type="button" data-edit="${esc(stay.id)}">고치기</button>${trip?`<button class="btn small" type="button" data-next="${esc(stay.id)}">다음 현장</button>`:""}</div>`;
+    });
+    const canEndHere=!homeMode&&draft.active&&selected>draft.start;
+    panel.innerHTML=`<div class="cal-detail-head"><h3>${fmt(selected)} 일정</h3><button class="cal-detail-close" data-close type="button" aria-label="일정 요약 닫기">×</button></div>
+      ${day.warning?`<p class="cal-day-warning">${day.warning}</p>`:""}${lines.join("")}
+      ${day.payCount?`<p>결제 메모 ${day.payCount}건</p>`:""}<div class="row"><button class="btn small" type="button" data-pay>+ 이날 결제 적기</button>
+      ${canEndHere?`<button class="btn small main" type="button" data-draft-end="${selected}">이 날을 끝날로</button>`:""}</div>`;
+  }
+  function setDraftRange(start,end,{active=true,jumpMonth=false}={}){
+    draft={start:start||"",end:end||start||"",active:Boolean(active&&validDate(start))};
+    if(jumpMonth&&validDate(start)&&!start.startsWith(month)){
+      month=start.slice(0,7);selected="";
+    }
+    render();
+  }
+  function clearDraft(){setDraftRange("","",{active:false})}
+  function render(){
+    const first=month+"-01",last=shiftDate(adjacentMonth(1)+"-01",-1);
+    const start=shiftDate(first,-weekday(first)),end=shiftDate(last,6-weekday(last));
+    const stays=state.stays.filter(s=>s.start<=end&&s.end>=start);
+    const pays=new Map();
+    for(const p of state.pays)if(p.date>=start&&p.date<=end&&isManualPay(p))pays.set(p.date,(pays.get(p.date)||0)+1);
+    const counts={trip:0,home:0,rest:0};
+    const buttons=[],now=today(),oldFocus=document.activeElement?.dataset.date;
+    const showDraft=!homeMode&&draft.active&&validDate(draft.end)&&draft.end>=draft.start;
+    const draftTags={single:"선택",start:"시작",end:"끝"};
+    const draftLabels={single:"선택한 날짜",start:"선택 시작일",mid:"선택 기간",end:"선택 끝일"};
+    $("calBoard").classList.toggle("is-home-mode",homeMode);
+    cells=new Map();warnings=[];
+    for(let iso=start;iso<=end;iso=shiftDate(iso,1)){
+      const day=dayInfo(iso,stays,pays),other=!iso.startsWith(month);
+      cells.set(iso,day);
+      if(!other){
+        if(day.warning)warnings.push(iso);
+        const kinds=new Set(day.records.map(s=>s.kind));
+        if(kinds.has("출장"))counts.trip++;
+        if(kinds.has("재택"))counts.home++;
+        if(kinds.has("휴무"))counts.rest++;
+      }
+      let position="";
+      if(showDraft&&iso>=draft.start&&iso<=draft.end){
+        if(draft.start===draft.end)position="single";
+        else if(iso===draft.start)position="start";
+        else if(iso===draft.end)position="end";
+        else position="mid";
+      }
+      const weekDay=weekday(iso);
+      const chosen=homeMode?picked.has(iso):iso===selected||Boolean(position);
+      const classes=["cal-day",day.type&&"is-"+day.type,other&&"is-other",now===iso&&"is-today",iso===selected&&"is-selected",homeMode&&chosen&&"is-picked",day.payCount&&"has-pay",weekDay===5&&"is-sat",weekDay===6&&"is-sun",position&&"is-draft-"+position];
+      if(day.type==="trip"&&day.trip.start!==day.trip.end)classes.push(iso===day.trip.start?"is-start":iso===day.trip.end?"is-end":"is-between");
+      const tag=homeMode&&chosen?"✓재택":draftTags[position]||day.tag;
+      const description=[iso,draftLabels[position],homeMode&&chosen?"✓재택":day.tag,day.warning,day.payCount&&`결제 메모 ${day.payCount}건`].filter(Boolean).join(" · ");
+      buttons.push(`<button type="button" class="${classes.filter(Boolean).join(" ")}" data-date="${iso}" aria-label="${esc(description)}" aria-pressed="${chosen}" ${iso===now?'aria-current="date"':""}>
+        <span class="cal-num">${Number(iso.slice(-2))}</span>${tag?`<span class="cal-tag">${esc(tag)}</span>`:""}</button>`);
+    }
+    $("calMonthLabel").textContent=month.slice(0,4)+"년 "+Number(month.slice(5))+"월";
+    $("calToday").hidden=month===now.slice(0,7);
+    $("calMonthSummary").innerHTML=`<span>출장 ${counts.trip}일</span><span class="home">재택 ${counts.home}일</span>${counts.rest?`<span class="rest">휴무 ${counts.rest}일</span>`:""}${warnings.length?`<button type="button" id="calCheck">확인 ${warnings.length}일</button>`:""}`;
+    $("calGrid").innerHTML=buttons.join("");
+    if(oldFocus)$("calGrid").querySelector(`[data-date="${oldFocus}"]`)?.focus({preventScroll:true});
+    $("calHomeMode").setAttribute("aria-pressed",String(homeMode));
+    $("calDraftBar").hidden=homeMode||!draft.active;
+    if(!$("calDraftBar").hidden){
+      const single=draft.start===draft.end;
+      const dates=single?fmt(draft.start):`${fmt(draft.start)} – ${fmt(draft.end)}`;
+      const days=dnum(draft.end)-dnum(draft.start)+1;
+      let hint;
+      if(!showDraft)hint="끝날이 첫날보다 빨라요.";
+      else if(state.editStay)hint=single?`수정 중 · ${dates}`:`수정 중 · ${dates} (${days}일)`;
+      else if(single)hint=dates+" 선택됨 · 끝날을 더 누르세요";
+      else hint=`${dates} · ${days}일`;
+      $("calDraftText").textContent=hint;
+      $("calDraftClear").hidden=Boolean(state.editStay);
+    }
+    $("calHomeBar").hidden=$("calHomeActions").hidden=!homeMode;
+    $("calHomeSave").textContent=`선택한 ${picked.size}일 재택 저장`;
+    $("calHomeSave").disabled=saving||!picked.size;
+    $("calBoard").inert=saving;
+    detail();
+  }
+  function selectDay(iso){
+    const day=cells.get(iso);if(!day)return;
+    const nextSelected=day.records.length||day.payCount?iso:"";
+    if(!homeMode&&!day.records.length&&draft.active&&draft.start===iso&&draft.end===iso&&
+       month===iso.slice(0,7)&&selected===nextSelected)return;
+    month=iso.slice(0,7);
+    if(homeMode){
+      selected="";
+      if(day.records.length)toast(day.records.every(s=>s.kind==="재택")?"이미 재택으로 적혀 있어요":"이미 일정이 있는 날이에요");
+      else if(weekday(iso)>=5)toast("주말 재택은 아래 ‘일정 적기’에서 기록해 주세요");
+      else{if(picked.has(iso))picked.delete(iso);else picked.add(iso);vibrateStep()}
+      render();return;
+    }
+    selected=nextSelected;
+    if(day.records.length){render();return}
+    const extend=draft.active&&draft.start===draft.end&&iso>draft.start;
+    newStay(extend?draft.start:iso,iso);
+  }
+  function setHomeMode(on){
+    homeMode=on;if(!on)picked.clear();selected="";vibrateStep();render();
+  }
+  $("calGrid").onclick=e=>{const b=e.target.closest("[data-date]");if(b)selectDay(b.dataset.date)};
+  $("calMonthSummary").onclick=e=>{
+    if(!e.target.closest("#calCheck"))return;
+    selected=warnings[0];render();
+  };
+  $("calDayDetail").onclick=e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.edit)editStay(b.dataset.edit);
+    else if(b.dataset.next)nextFrom(b.dataset.next);
+    else if(b.hasAttribute("data-pay"))openPayForDate(selected);
+    else if(b.dataset.draftEnd)newStay(draft.start,b.dataset.draftEnd);
+    else if(b.hasAttribute("data-close")){
+      const iso=selected;selected="";render();
+      $("calGrid").querySelector(`[data-date="${iso}"]`)?.focus({preventScroll:true});
+    }
+  };
+  $("calGoForm").onclick=goToForm;
+  $("calDraftClear").onclick=()=>{
+    clearFormDates();clearDraft();
+  };
+  $("calPrev").onclick=()=>{month=adjacentMonth(-1);selected="";render()};
+  $("calNext").onclick=()=>{month=adjacentMonth(1);selected="";render()};
+  $("calToday").onclick=()=>{month=today().slice(0,7);selected=today();render()};
+  $("calHomeMode").onclick=()=>setHomeMode(!homeMode);
+  $("calHomeCancel").onclick=()=>setHomeMode(false);
+  $("calHomeSave").onclick=async()=>{
+    if(saving||!picked.size)return;
+    saving=true;render();
+    let saved=0,skipped=0;
+    try{
+      while(picked.size){
+        await withLatestRecords(async()=>{
+          const dates=[...picked].sort(),first=dates[0];
+          if(schedule.has(first)){picked.delete(first);skipped++;return}
+          const group=[first];
+          for(const next of dates.slice(1)){
+            if(schedule.has(next)||shiftDate(group.at(-1),1)!==next)break;
+            group.push(next);
+          }
+          await saveHome(first,group.at(-1));
+          for(const date of group)picked.delete(date);
+          saved+=group.length;
+        });
+      }
+      homeMode=false;selected="";
+      toast(skipped?`재택 ${saved}일 저장 · 이미 일정이 있는 ${skipped}일 제외`:`재택 ${saved}일을 저장했어요`);
+    }catch(error){toast(error.message)}
+    finally{saving=false;render()}
+  };
+  return {
+    setDraftRange,clearDraft,
+    refresh(days){schedule=days;render()},
+    showSaved(iso,{fromReview=false}={}){
+      if(fromReview)homeMode=false;
+      month=iso.slice(0,7);selected=iso;render();
+      if(!fromReview)return;
+      if(!cells.get(iso).records.length){newStay(iso,iso,{scroll:true,fromReview:true});return}
+      const panel=$("calDayDetail");
+      panel.focus({preventScroll:true});
+      panel.scrollIntoView({block:"center"});
+    }
+  };
+};
+}

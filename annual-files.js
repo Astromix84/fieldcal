@@ -24,7 +24,7 @@ function day(t){
 const dn=s=>{const[y,m,d]=s.split("-").map(Number);return Date.UTC(y,m-1,d)/864e5};
 const ds=n=>new Date(n*864e5).toISOString().slice(0,10);
 function addMonths(s,n){const[y,m,d]=s.split("-").map(Number);const t=m-1+n,yy=y+Math.floor(t/12),mm=t%12;const last=new Date(Date.UTC(yy,mm+1,0)).getUTCDate();return ds(Date.UTC(yy,mm,Math.min(d,last))/864e5)}
-function parseCSV(text,del,withLines=false){
+function parseCSV(text,del,withLines=false,preserveLineEndings=false){
   const rows=[];let cells=[],value="",quoted=false,closed=false,malformed=false,line=1,start=1;
   const finish=()=>{
     cells.push(value);
@@ -36,8 +36,9 @@ function parseCSV(text,del,withLines=false){
   for(let i=0;i<text.length;i++){
     const c=text[i];
     if(c==="\r"||c==="\n"){
-      if(c==="\r"&&text[i+1]==="\n")i++;
-      if(quoted)value+="\n";else{finish();start=line+1}
+      const crlf=c==="\r"&&text[i+1]==="\n";
+      if(crlf)i++;
+      if(quoted)value+=preserveLineEndings?(crlf?"\r\n":c):"\n";else{finish();start=line+1}
       line++;continue;
     }
     if(quoted){
@@ -89,7 +90,7 @@ function xlsx(sheets){const col=n=>{let s="";while(n){const r=(n-1)%26;s=String.
   f.push(["xl/_rels/workbook.xml.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")+`<Relationship Id="rId${n+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
   f.push(["xl/styles.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Malgun Gothic"/></font><font><b/><sz val="11"/><name val="Malgun Gothic"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE699"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']);
   return zip(f)}
-const csvq=v=>{const s=String(v??"");return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const csvq=v=>{const s=String(v??"");return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 const toCSV=(h,rows)=>"﻿"+[h,...rows].map(r=>r.map(csvq).join(",")).join("\r\n");
 
 /* ── 통장 읽기 ── */
