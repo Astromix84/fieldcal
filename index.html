@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="5a5ecdd1027c">
+<meta name="fieldcal-release" content="dfd2a96b7bc1">
 </head>
 <body>
 <header class="top">
@@ -33,7 +33,8 @@
       <button id="startupRetry" type="button" class="btn small" hidden>달력 다시 열기</button>
     </div>
     <div id="offlineWrap" class="state"><span id="offlineState" role="status">오프라인 준비 중…</span>
-  <button id="offlineRetry" class="btn small" type="button" hidden>다시 준비</button></div><nav class="tabs" role="tablist">
+  <button id="offlineRetry" class="btn small" type="button" hidden>다시 준비</button>
+  <button id="offlineApply" class="btn small main" type="button" hidden>지금 업데이트</button></div><nav class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="cal">현장 달력</button>
       <button role="tab" aria-selected="false" data-tab="pay">결제 메모</button>
       <button role="tab" aria-selected="false" data-tab="send">보내기</button>
@@ -261,6 +262,11 @@
     </details>
     <p class="done" id="pvDone" role="status"></p>
   </div>
+<div id="appUpdateCard" class="card">
+  <div class="app-update-row"><div><h2>앱 업데이트</h2><p id="appVersion" class="hint"></p></div>
+    <button id="appCheckUpdate" class="btn small" type="button">업데이트 확인</button></div>
+  <p id="appUpdateMsg" role="status" class="hint"></p>
+</div>
 </section>
 
 <section id="tab-year" hidden>
@@ -410,8 +416,56 @@
 </script>
 <script>
 (()=>{
-  const wrap=document.getElementById("offlineWrap"),status=document.getElementById("offlineState"),retry=document.getElementById("offlineRetry");
+  const byId=id=>document.getElementById(id);
+  const wrap=byId("offlineWrap"),status=byId("offlineState"),retry=byId("offlineRetry"),apply=byId("offlineApply");
+  const checkButton=byId("appCheckUpdate"),message=byId("appUpdateMsg");
+  byId("appVersion").textContent="현재 버전: "+document.querySelector('meta[name="fieldcal-release"]').content.slice(0,7);
+  if(!window.isSecureContext||!("serviceWorker" in navigator)||location.protocol==="file:"){
+    wrap.hidden=true;byId("appUpdateCard").hidden=true;return;
+  }
+  const service=navigator.serviceWorker;
   const scope=new URL("./",location.href).href;
+  const readyText="새 버전이 준비됐어요. 기록은 그대로 유지돼요.";
+  const failedText="새 버전을 다 받지 못했어요. 잠시 뒤 다시 확인해 주세요.";
+  let registration,observedWorker,controller=service.controller;
+  let busy=false,checking=false,applyingUpdate=false,reloaded=false;
+  let action="",checkedAt=0,applyTimer;
+
+  function prompt(kind,text){
+    action=kind;
+    wrap.hidden=false;retry.hidden=true;apply.hidden=false;
+    apply.textContent=kind==="reload"?"새로고침":"지금 업데이트";
+    checkButton.textContent=apply.textContent;
+    apply.disabled=checkButton.disabled=applyingUpdate;
+    status.textContent=message.textContent=text;
+  }
+  function reloadOnce(){
+    if(reloaded)return;
+    reloaded=true;location.reload();
+  }
+  service.addEventListener("controllerchange",()=>{
+    const next=service.controller,previous=controller;
+    controller=next;
+    // The first installation also claims an open page.
+    if(!next||(!previous&&!applyingUpdate)||next===previous)return;
+    clearTimeout(applyTimer);
+    if(applyingUpdate)reloadOnce();
+    else prompt("reload","새 버전이 적용됐어요.");
+  });
+  function applyUpdate(){
+    if(applyingUpdate)return;
+    const waiting=registration?.waiting;
+    if(action==="reload"||!waiting){reloadOnce();return}
+    applyingUpdate=true;
+    prompt("apply","업데이트를 적용하고 있어요…");
+    const failed=()=>{
+      clearTimeout(applyTimer);
+      applyingUpdate=false;
+      prompt("apply","업데이트를 바로 적용하지 못했어요. 다시 누르거나 앱을 닫고 열어 주세요.");
+    };
+    applyTimer=setTimeout(failed,8000);
+    try{waiting.postMessage({type:"fieldcal-skip-waiting"})}catch{failed()}
+  }
   function activated(worker){
     return new Promise((resolve,reject)=>{
       function changed(){
@@ -423,45 +477,77 @@
       worker.addEventListener("statechange",changed);changed();
     });
   }
-  let busy=false;
-  function showUpdate(){
-    wrap.hidden=false;retry.hidden=true;
-    status.textContent="새 버전이 준비됐어요. 열려 있는 현장 달력을 모두 닫고 다시 열어 주세요.";
-  }
   function watchInstalling(reg){
     const worker=reg.installing;
-    if(!reg.active||!worker)return;
+    if(!reg.active||!worker||worker===observedWorker)return;
+    observedWorker=worker;
+    if(!action){message.textContent="새 버전을 내려받고 있어요…";checkButton.disabled=true}
     function changed(){
       if(worker.state==="installed"||worker.state==="redundant"){
         worker.removeEventListener("statechange",changed);
-        if(reg.waiting)showUpdate();
+        if(observedWorker!==worker)return;
+        observedWorker=null;
+        if(action==="reload"||applyingUpdate)return;
+        if(reg.waiting)prompt("apply",readyText);
+        else if(worker.state==="redundant"&&!action){message.textContent=failedText;checkButton.disabled=false}
       }
     }
     worker.addEventListener("statechange",changed);changed();
   }
   function updateFound(){watchInstalling(this)}
+  function watch(reg){
+    if(registration!==reg){
+      registration?.removeEventListener("updatefound",updateFound);
+      registration=reg;
+      reg.addEventListener("updatefound",updateFound);
+    }
+    watchInstalling(reg);
+    if(reg.waiting&&!applyingUpdate&&action!=="reload")prompt("apply",readyText);
+  }
+  async function checkUpdate(manual=false){
+    if(!navigator.onLine){
+      if(manual)message.textContent="인터넷에 연결한 뒤 다시 확인해 주세요.";
+      return;
+    }
+    if(checking||applyingUpdate||action)return;
+    if(!registration?.active){
+      if(manual&&!busy)await prepare(true);
+      return;
+    }
+    if(registration.waiting){prompt("apply",readyText);return}
+    if(registration.installing){watchInstalling(registration);return}
+    checkedAt=Date.now();
+    checking=true;checkButton.disabled=true;
+    if(manual)message.textContent="새 버전을 확인하고 있어요…";
+    try{
+      await registration.update();
+      if(action||applyingUpdate)return;
+      if(registration.waiting)prompt("apply",readyText);
+      else if(registration.installing)watchInstalling(registration);
+      else if(manual)message.textContent="이미 최신 버전이에요.";
+    }catch{
+      if(manual&&!action)message.textContent=navigator.onLine?failedText:"인터넷에 연결한 뒤 다시 확인해 주세요.";
+    }finally{
+      checking=false;
+      if(!applyingUpdate&&!observedWorker)checkButton.disabled=false;
+    }
+  }
   async function prepare(manual=false){
     if(busy)return;
     wrap.hidden=false;retry.hidden=!manual;retry.disabled=true;
     status.textContent=manual?"오프라인 파일을 다시 확인하고 있어요…":"오프라인 준비 중…";
-    if(!window.isSecureContext||!("serviceWorker" in navigator)){
-      wrap.hidden=true;return;
-    }
-    busy=true;
-    let timer,port,registration;
+    busy=true;checkButton.disabled=true;
+    let timer,port;
     try{
       const check=async()=>{
         let worker;
         for(let attempt=1;attempt<=2;attempt++){
           try{
-            let reg=await navigator.serviceWorker.getRegistration(scope);
+            let reg=await service.getRegistration(scope);
             if(reg?.scope!==scope||!reg.active){
-              reg=await navigator.serviceWorker.register("sw.js",{scope,updateViaCache:"none"});
+              reg=await service.register("sw.js",{scope,updateViaCache:"none"});
             }
-            registration=reg;
-            reg.addEventListener("updatefound",updateFound);
-            watchInstalling(reg);
-            if(reg.active&&!reg.waiting&&!reg.installing&&navigator.onLine)reg.update().catch(()=>{});
+            watch(reg);
             worker=reg.active||reg.installing||reg.waiting;
             if(!worker)throw new Error("worker unavailable");
             await activated(worker);
@@ -478,18 +564,30 @@
       };
       const limit=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("timeout")),90000)});
       await Promise.race([check(),limit]);
-      if(registration?.waiting){showUpdate();return;}
+      if(action)return;
+      if(registration?.waiting){prompt("apply",readyText);return}
       status.textContent="오프라인 준비 완료";
       retry.hidden=true;wrap.hidden=!manual;
+      if(!manual)void checkUpdate();
     }catch{
-      if(registration?.waiting){showUpdate();return;}
+      if(action)return;
+      if(registration?.waiting){prompt("apply",readyText);return}
       status.textContent=navigator.onLine
         ?"오프라인 파일을 모두 받지 못했어요. 다시 준비를 눌러 주세요."
         :"인터넷에 연결한 뒤 다시 준비를 눌러 주세요.";
       retry.hidden=false;
-    }finally{busy=false;retry.disabled=false;clearTimeout(timer);port?.close()}
+    }finally{
+      busy=false;retry.disabled=false;clearTimeout(timer);port?.close();
+      if(!applyingUpdate&&!checking&&!observedWorker)checkButton.disabled=false;
+    }
   }
   retry.onclick=()=>prepare(true);
+  apply.onclick=applyUpdate;
+  checkButton.onclick=()=>action?applyUpdate():checkUpdate(true);
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState==="visible"&&!busy&&Date.now()-checkedAt>=600000)void checkUpdate();
+  });
+  window.addEventListener("online",()=>{if(!busy)void checkUpdate()});
   prepare();
 })();
 </script>

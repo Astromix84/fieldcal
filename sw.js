@@ -1,12 +1,12 @@
 // Generated from the public field calendar shell.
-const assets={"annual-files.js": "sha256-ZBI4yWiaAVYVUU5mOrB0qZuYRAOZrVjvdOLU3BTqg1A=", "annual.js": "sha256-NZbkhMLEp3wPYOgKJ7tK6Gw19Tzu035mlX7BN2Iyh2I=", "calendar.css": "sha256-s/mMj0gyZttWu/g2xKiYBiFbackKchqriZ9EH1kUp10=", "calendar.js": "sha256-Q+gDnuj3CH6eodS7msXbEP3aaO/AyogXKtPHA2b3UOI=", "manifest.webmanifest": "sha256-3ieo7i0oQ4d3/vgCzTx405UIo+xxBDuwq/oy3PKYsVM=", "month-board.js": "sha256-lLC8NRmbdSMkE3WaxIhwKjsJMY85MrZbteeDEoQjkok=", "rates.csv": "sha256-wVPBNYnK32ogm2WFh9toGpPK5QJi38njwdU00m75B4o=", "rules.json": "sha256-r/RcaJHYHhLsOydv79XwSiHjKZqw4JCLyuKWTJ2b0S0=", "teal-192.png": "sha256-eP2VOl/sq4GphGClnEGzs1cu0VL3ujZch+b/DAyzM/U=", "teal-512.png": "sha256-AIpR6RnjKQFY9dv2zjas1yPc29nTAfz7Ule+Vd3OSxY=", "teal-maskable-512.png": "sha256-67tnD49NrxkbDbKTyk4jAMqJF537tL08HcxGPkODcoo="};
+const assets={"annual-files.js": "sha256-ZBI4yWiaAVYVUU5mOrB0qZuYRAOZrVjvdOLU3BTqg1A=", "annual.js": "sha256-NZbkhMLEp3wPYOgKJ7tK6Gw19Tzu035mlX7BN2Iyh2I=", "calendar.css": "sha256-vnyCYrE8RR/mBm17TOvv7h21I0cfHOnxrLFrwAQr+xA=", "calendar.js": "sha256-Q+gDnuj3CH6eodS7msXbEP3aaO/AyogXKtPHA2b3UOI=", "manifest.webmanifest": "sha256-3ieo7i0oQ4d3/vgCzTx405UIo+xxBDuwq/oy3PKYsVM=", "month-board.js": "sha256-lLC8NRmbdSMkE3WaxIhwKjsJMY85MrZbteeDEoQjkok=", "rates.csv": "sha256-wVPBNYnK32ogm2WFh9toGpPK5QJi38njwdU00m75B4o=", "rules.json": "sha256-r/RcaJHYHhLsOydv79XwSiHjKZqw4JCLyuKWTJ2b0S0=", "teal-192.png": "sha256-eP2VOl/sq4GphGClnEGzs1cu0VL3ujZch+b/DAyzM/U=", "teal-512.png": "sha256-AIpR6RnjKQFY9dv2zjas1yPc29nTAfz7Ule+Vd3OSxY=", "teal-maskable-512.png": "sha256-67tnD49NrxkbDbKTyk4jAMqJF537tL08HcxGPkODcoo="};
 const prefix="fieldcal-shell:"+encodeURIComponent(self.registration.scope)+":";
-const cacheName=prefix+"5a5ecdd1027c";
+const cacheName=prefix+"dfd2a96b7bc1";
 const urls=new Map(Object.entries(assets).map(([file,integrity])=>[
   new URL(file,self.registration.scope).href,integrity
 ]));
 const entry=new URL("index.html",self.registration.scope).href;
-const marker='<meta name="fieldcal-release" content="5a5ecdd1027c">';
+const marker='<meta name="fieldcal-release" content="dfd2a96b7bc1">';
 let preparing;
 async function checkShell(){
   const cache=await caches.open(cacheName);
@@ -41,6 +41,10 @@ self.addEventListener("activate",event=>event.waitUntil((async()=>{
   await self.clients.claim();
 })()));
 self.addEventListener("message",event=>{
+  if(event.data?.type==="fieldcal-skip-waiting"){
+    event.waitUntil(prepare().then(()=>self.skipWaiting()));
+    return;
+  }
   if(event.data?.type!=="fieldcal-check-offline"||!event.ports.length)return;
   event.waitUntil(prepare().then(()=>event.ports[0].postMessage({ready:true}),
     ()=>event.ports[0].postMessage({ready:false})));

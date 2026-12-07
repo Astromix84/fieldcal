@@ -154,6 +154,17 @@ header.top{
 .state b{color:var(--ink2);font-weight:700}
 .state .dot{width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none}
 .state.is-db .dot{background:var(--ok)}
+#offlineWrap:has(button:not([hidden])){
+  justify-content:space-between;gap:6px 12px;padding:8px 10px;
+  background:var(--soft);color:var(--ink2);border-radius:12px;
+}
+#offlineState{flex:1 1 11rem;min-width:0;text-wrap:pretty}
+#offlineWrap button,#appCheckUpdate{flex:none;min-width:44px;min-height:44px;white-space:nowrap;margin-inline-start:auto}
+.app-update-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
+.app-update-row h2{margin-bottom:3px}
+#appVersion,#appUpdateMsg{margin:0;font-size:.84375rem;color:var(--mute);line-height:1.5}
+#appVersion{font-variant-numeric:tabular-nums}
+#appUpdateMsg:not(:empty){margin-top:10px;color:var(--ink2);text-wrap:pretty}
 .tabs{display:flex;gap:4px;margin-top:2px;position:relative}
 .tabs button{
   position:relative;flex:1;min-height:44px;padding:6px 2px;white-space:normal;line-height:1.25;
