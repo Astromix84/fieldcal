@@ -2,6 +2,8 @@
    오프라인·모바일 한 손 입력 최적화(외부 폰트·CDN 0개). */
 :root{
   color-scheme:light dark;
+  --tabs-height:44px;
+  --under-tabs:calc(var(--tabs-height) + 12px);
   --bg:light-dark(#f2f4f6,#101012);
   --card:light-dark(#ffffff,#1c1c21);
   --soft:light-dark(#f9fafb,#25252c);
@@ -124,15 +126,26 @@ a:hover{text-decoration:underline}
 #calDayDetail .cal-day-warning{padding:.375rem .625rem;border-radius:.5rem}
 #calBoard .btn,.calendar-pay{min-height:max(44px,2.75rem)}
 #calBoard .btn{min-width:44px}
-#dayHoursField .seg span{white-space:normal}
+#dayHoursField .seg span{white-space:normal;min-height:44px;padding-inline:4px}
+#fStay .daily-toggle{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 4px;color:var(--blue-ink);cursor:pointer}
+.daily-toggle input{width:20px;height:20px;accent-color:var(--blue);margin:0}
+.daily-rows{display:grid;gap:6px;background:var(--soft);border-radius:14px;padding:8px}
+#fStay .daily-line,.daily-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:0;font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums}
+#dailyHours select{flex:1 1 8rem;min-height:44px;padding-block:6px;background-color:var(--card)}
+#dailyMeals .checks{flex:1 1 12rem;gap:4px}
+#dailyMeals label{min-width:0}
+#dailyMeals .checks span{padding:3px;font-size:.845rem;gap:2px;background-color:var(--card)}
+#dailyMeals .checks :checked+span{background-color:var(--blue-bg)}
+.daily-pager{padding-bottom:2px;color:var(--blue-ink)}
+#calDayDetail .row [data-next],#calDayDetail .row [data-later]{flex-basis:100%}
+#stayList .acts button{white-space:normal}
 /* ── 상단 바 ── */
 header.top{
-  position:sticky;top:0;z-index:20;
+  position:sticky;top:var(--hide-brand,0px);z-index:20;
   background:light-dark(#fdfefe,#17171c);
-  border-bottom:1px solid var(--line);
 }
-.top-in{max-width:680px;margin:0 auto;padding:12px max(4vw,16px) 0}
-.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.top-in{max-width:680px;margin:0 auto;padding:4px max(4vw,16px) 0}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .top h1{
   margin:0;font-size:1.25rem;font-weight:800;line-height:1.2;letter-spacing:-0.03em;
   display:flex;align-items:center;gap:9px;
@@ -144,9 +157,13 @@ header.top{
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;
 }
 .brand .state{
-  margin:0;padding:4px 10px;border-radius:999px;background:var(--soft);
+  margin:0;padding:6px 8px;border-radius:999px;background:var(--soft);
+  border:0;cursor:pointer;min-height:34px;
   font-size:0.78125rem;white-space:nowrap;
 }
+.brand .state:not(.has-issue)::after{content:"";width:.4em;height:.4em;transform:rotate(45deg);border:solid currentColor;border-width:1.5px 1.5px 0 0;margin-right:2px}
+#storageInfo h2{margin-top:0}
+#storageInfo #backupCount{color:var(--blue-ink);font-weight:700}
 .brand .state.has-issue{
   flex:1 1 100%;white-space:normal;border-radius:10px;padding:7px 11px;
   background:var(--bad-bg);color:var(--bad-ink);font-weight:600;
@@ -174,6 +191,13 @@ header.top{
 }
 @media (hover:hover){.tabs button:hover{color:var(--ink2);background:var(--blue-bg)}}
 .tabs button[aria-selected=true]{color:var(--ink);font-weight:800}
+.tabs button.has-draft::after{content:"";position:absolute;right:1px;top:4px;width:7px;height:7px;border-radius:50%;background:var(--blue-ink)}
+#resumeDraft{margin:-12px 0 4px}
+#resumeDraft [data-draft]{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#resumeDraft button{min-height:44px;padding:3px 6px;border:0;background:none;border-radius:10px;cursor:pointer;color:var(--ink2);font-size:.8125rem;font-weight:600}
+#resumeDraft [data-resume]{color:var(--blue-ink);font-size:.9375rem;font-weight:750}
+#resumeDraft [data-resume]::after{content:"";display:inline-block;width:.42em;height:.42em;margin:0 .25em .08em .45em;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+#resumeDraft button:hover{background:var(--blue-bg)}
 .tab-ink{
   position:absolute;left:0;bottom:0;width:1px;height:3px;border-radius:3px 3px 0 0;background:var(--blue);
   transform-origin:0 0;pointer-events:none;will-change:transform;
@@ -190,7 +214,7 @@ main{max-width:680px;margin:0 auto;padding:16px max(4vw,16px) 84px}
   padding:22px 20px;
   margin-bottom:16px;
   box-shadow:var(--shadow);
-  scroll-margin-top:116px;
+  scroll-margin-top:var(--under-tabs);
 }
 .card h2{margin:0 0 6px;font-size:1.25rem;font-weight:800;letter-spacing:-0.03em;line-height:1.3}
 .card h3{margin:0 0 8px;font-size:1rem;font-weight:700;letter-spacing:-0.02em}
@@ -312,6 +336,9 @@ button:focus-visible,a:focus-visible,input[type=file]:focus-visible{outline:2.5p
 #payList .amt,#fPay input[type=date],#p2{font-variant-numeric:tabular-nums}
 #fPay>.row{margin-top:.625rem}
 #fPay>.err:empty{margin:0}
+#fPay [aria-invalid=true]{box-shadow:inset 0 0 0 2px var(--bad)}
+#fPay #payErr{color:var(--bad-ink);line-height:1.45}
+#fPay #p2[aria-invalid=true]~#amountHint{display:none}
 /* 버튼 */
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .btn{
@@ -436,6 +463,12 @@ a.btn:hover{text-decoration:none}
 
 /* ── 연말 정리 ── */
 .files{display:grid;gap:12px}
+.annual-cache{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:.835rem;line-height:1.55;color:var(--ink2)}
+.annual-cache p{flex:1 1 13rem;margin:0}
+.annual-cache .btn{background:var(--soft);padding:6px 10px}
+#tab-year .file-error,.annual-cache .session-failed{color:var(--bad-ink);font-weight:700;font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
+#tab-year .file-error{margin:.5rem 0}
+#tab-year .file:has([aria-invalid=true]){border-color:var(--bad)}
 .file{
   display:block;margin:0;border:1.5px dashed var(--line);border-radius:16px;
   padding:16px;background:var(--soft);
@@ -546,8 +579,8 @@ a.btn:hover{text-decoration:none}
 .mode{display:inline-flex;background:var(--btn-sec);border-radius:12px;padding:3px;gap:2px}
 .mode button{min-height:34px;padding:0 12px;border:0;border-radius:9px;background:none;font-size:0.8125rem;font-weight:700;color:var(--mute);cursor:pointer}
 .mode button[aria-pressed=true]{background:var(--seg-thumb);color:var(--ink);box-shadow:var(--shadow-sm)}
-#aChk{scroll-margin-top:116px}
-.deckcard{scroll-margin-top:116px;background:var(--card);border:1px solid var(--card-rim);border-radius:22px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+#aChk{scroll-margin-top:var(--under-tabs)}
+.deckcard{scroll-margin-top:var(--under-tabs);background:var(--card);border:1px solid var(--card-rim);border-radius:22px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
 .prog{height:6px;border-radius:3px;background:var(--soft2);margin:10px 0 6px;overflow:hidden}.prog span{display:block;height:100%;background:var(--blue);transition:width .2s ease}
 .count{font-size:0.8125rem;color:var(--mute);margin:0 0 12px;font-weight:600}
 .deck{position:relative;height:26.25rem;touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -626,6 +659,17 @@ main>section.is-moving{transition:transform .2s cubic-bezier(.22,.8,.24,1),opaci
 .chip.ghost,.sw .chip:not([aria-pressed=true]),.btn:not(.main):not(.tint):not(.danger){box-shadow:inset 0 0 0 1px var(--field-rim)}
 
 
+#tab-send #lastSendStatus,#tab-send #restoreDone,.mergePreview [role=status]{white-space:pre-line;overflow-wrap:anywhere}
+#tab-send #restoreDone{color:var(--ink2);line-height:1.6}
+#tab-send #sendMoreDetails .export-grid .btn{white-space:normal}
+#tab-send #previousBackup{margin-top:14px}
+.mergePreview h2{margin:0 0 .75rem;font-size:1.25rem}
+.mergePreview p{margin:.5rem 0 1rem;font-size:.9rem;line-height:1.55}
+.mergePreview label{overflow-wrap:anywhere}
+.mergePreview [role=status]{background:var(--soft);border-radius:12px;padding:12px;font-variant-numeric:tabular-nums}
+.mergePreview .row{position:sticky;bottom:0;background:var(--card);padding:4px 0}
+.mergePreview [value=apply]{flex:1 1 9rem}
+.mergePreview [value=apply].danger{background:var(--bad-ink);color:light-dark(white,#321513)}
 /* 날짜별 기록과 검토 */
 .settingsLink,.dayBill,#workLeft button,#yearSteps button{
   border:0;border-radius:12px;background:var(--soft);color:var(--ink);
@@ -640,13 +684,24 @@ main>section.is-moving{transition:transform .2s cubic-bezier(.22,.8,.24,1),opaci
 #overlapNote{font-size:.87rem;padding:10px;border-radius:10px;background:light-dark(#fff3dd,#422d15);color:light-dark(#84410b,#ffda98)}
 #fPay #payDateQuick .chip,.pay-cat,.sw .chip,.btn.small,#recentSites button{min-height:44px;min-width:44px}
 #fStay.editing .saveRow,#fPay .saveRow{position:sticky;bottom:0;z-index:4}
-.saveRow{padding:10px 0 max(10px,env(safe-area-inset-bottom));background:var(--card)}
-input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#paidNotice,#calDayDetail,#deviceSettingsDetails{scroll-margin-block:144px 96px}
+.saveRow{padding:4px 0 max(4px,env(safe-area-inset-bottom));background:var(--card)}
+.saveRow .btn{min-height:44px;padding-block:6px}
+input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#paidNotice,#calDayDetail,#deviceSettingsDetails{scroll-margin-block:calc(var(--tabs-height) + 32px) 84px}
 .toast{bottom:calc(92px + env(safe-area-inset-bottom));pointer-events:none}
 .backupCompare{background:var(--card);color:var(--ink);border:none;border-radius:20px;width:min(92%,500px);padding:24px;max-height:84dvh}
 .backupCompare::backdrop{background:#10282880}
 .backupCompare label,.allEntries label{display:flex;align-items:center;gap:8px;min-height:44px}
 .backupCompare input,.allEntries input{appearance:auto;display:inline;width:20px;height:20px;flex:none;accent-color:var(--blue)}
+#aSum .annual-advice{padding:10px 12px 10px 26px;margin:12px 0 0;border-radius:12px;background:var(--warn-bg);color:var(--warn-ink);font-size:.84375rem;line-height:1.55}
+#aSum .annual-advice li+li{margin-top:6px}
+#aMissingMonths p{margin:6px 0 0}
+#aSum .stat{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,50% - 5px)),1fr))}
+#aSum #aMissingMonths summary,#aCats details summary{min-height:44px;color:inherit}
+#aCats details summary{padding-block:10px}
+#aSum #aConfirmedCosts{background:var(--blue-bg);color:var(--blue-ink);border-radius:12px;padding:10px 12px}
+#aSum #aCostSources,#aSum #aConfirmedCosts{font-size:.875rem;font-variant-numeric:tabular-nums;line-height:1.6}
+#aCats .category-label small{display:block;font-size:.78rem;font-weight:500;margin-top:4px}
+#workLeft b{white-space:nowrap}
 #yearSteps,#workLeft{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 #yearSteps button,#workLeft button{flex:1 auto;color:var(--blue-ink)}
 #workLeft button:disabled{color:var(--mute);font-weight:500}
@@ -674,13 +729,29 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
   #tab-year:not([hidden]):has(#aOut:not([hidden])){display:grid;grid-template-columns:minmax(0,1.6fr) minmax(350px,1fr);gap:18px;align-items:start}
   #tab-year>.card:first-child,#yearSteps{grid-column:1/-1}
   #tab-year:has(#aOut:not([hidden]))>.card:first-child{max-height:320px;overflow:auto}
-  #tab-year #aOut{grid-column:2;position:sticky;top:115px;max-height:calc(100dvh - 140px);overflow:auto}
+  #tab-year #aOut{grid-column:2;position:sticky;top:var(--under-tabs);max-height:calc(100dvh - var(--under-tabs) - 16px);overflow:auto}
   #aChk{grid-column:1;min-width:0}
   #aChkList .item{display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,1.4fr);gap:6px 14px}
   #aChkList .item>*{grid-column:1}
   #aChkList .item>.acts{grid-column:2;grid-row:1/4;align-self:center}
 }
 
+#aChk .chosen{font-size:.875rem;font-weight:700;color:var(--blue-ink);margin:12px 0 6px}
+#aChk .chosen:empty{display:none}
+#aChk .deckbtns{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch}
+#aChk .deckbtns .btn{padding-inline:6px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#aChk #deck:has(.fin){height:auto}
+#aChk .fin{position:relative;gap:12px;overflow-wrap:anywhere;word-break:keep-all;padding-block:12px}
+#aChk .fin b{font-size:1.125rem;line-height:1.45}
+#aChk .fin .row{margin:0;justify-content:center}
+#aChk .fin .note{margin:0}
+#aChk .acts label,#aChk .acts select{min-width:0;max-width:100%}
+#bulkSum{flex-basis:100%;font-weight:700;font-size:.875rem}
+#bulkBar #batchCat{min-width:min(100%,11rem)}
+#bulkBar [data-bulk]{min-width:0;flex:1 1 11rem;overflow-wrap:anywhere}
+#aApprove .approve-entry>span{flex:1 1 100%}
+#aApprove .approve-entry .btn,#aApprove .approve-actions .btn{flex:1 1 6rem;word-break:keep-all;overflow-wrap:anywhere;padding-inline:.5rem}
+#aApprove [data-row-hold]{color:var(--blue-ink);background:var(--blue-bg)}
 #bulkBar{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:10px}
 #bulkBar select{flex:1}
 #aChkList input[type=checkbox]{width:22px;height:22px;appearance:auto;accent-color:var(--blue);flex:none}
@@ -692,7 +763,7 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
 #yearSteps button{background:var(--blue-bg)}
 #workLeft button:enabled{background:var(--blue-bg)}
 #calDayDetail .row button{flex:auto}
-#dayHoursField{scroll-margin-block:150px 90px}
+#dayHoursField{scroll-margin-block:calc(var(--tabs-height) + 32px) 84px}
 #paidNotice strong,#todayBox,.dayBill{overflow-wrap:anywhere}
 #openStay,#backYear{width:100%;margin-bottom:12px}
 #recentSites:not(.expanded)>button:nth-child(n+4),#recentWrap:not(:has(#recentSites button:nth-child(4)))>button{display:none}
@@ -705,12 +776,12 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
 #amountHint:not(:empty){display:block;min-height:1.3em}
 #fPay .pay-field input{flex:none}
 @media(max-width:480px){#fPay .pay-field input{padding-inline:9px}}
-#calBoard{scroll-margin-top:116px}
-#todayBox:not(:has([data-today-pay])) .row button:first-child{background:var(--blue);color:white}
+#calBoard{scroll-margin-top:var(--under-tabs)}
+#todayBox .row [data-today-pay]{flex:1 0 100%;font-size:.9375rem}
 #tab-year>.card:first-child{scroll-padding:14px}
 #yearSteps button{font-weight:700}
 #fStay .saveRow,#fPay .saveRow{border-radius:12px}
-#yearSteps{scroll-margin-top:132px}
+#yearSteps{scroll-margin-top:var(--under-tabs)}
 #todayBox .row button{min-height:44px}
 #bulkBar{align-items:center}
 #calDayDetail .cal-day-warning{font-weight:600}

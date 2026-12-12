@@ -1,6 +1,6 @@
 if (!document.currentScript?.dataset.expired) {
 document.currentScript.dataset.started="true";
-window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,countries,esc,isManualPay,getDateMode,
+window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,countries,esc,isManualPay,getDateMode,stayForDay,
   answer,editPayment,newStay,clearFormDates,goToForm,editStay,nextFrom,openPayForDate,saveHome,withLatestRecords,toast,vibrateStep}){
   const $=id=>document.getElementById(id);
   const weekday=iso=>(new Date(iso+"T00:00:00Z").getUTCDay()+6)%7;
@@ -8,6 +8,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   let draft={start:"",end:"",active:false};
   let schedule=new Map(),cells=new Map(),warnings=[];
   const picked=new Set();
+  const needsHours=s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours);
 
   function adjacentMonth(step){
     const first=month+"-01";
@@ -15,12 +16,12 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   }
   function dayInfo(iso,stays,pays){
     const entry=schedule.get(iso);
-    const records=stays.filter(s=>s.start<=iso&&iso<=s.end);
+    const records=stays.filter(s=>s.start<=iso&&iso<=s.end).map(s=>stayForDay(s,iso));
     const trip=entry?.trip;
     const arrival=trip&&entry.trips.length===2&&!entry.reason&&records.length===2;
     let warning="";
     if(records.length>1&&!arrival)warning=entry?.reason?.includes("겹침")?entry.reason:"일정이 겹쳐요";
-    else if(records.some(s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours)))warning="당일 출장 외출 시간이 미확인이에요";
+    else if(records.some(needsHours))warning=`${fmt(iso)}에 8시간 넘게 집을 비웠나요?`;
     const type=warning?"warn":entry?.rest?"rest":trip?"trip":entry?.home?"home":"";
     let tag={warn:"확인",rest:"휴무",home:"재택"}[type]||"";
     if(type==="trip"){
@@ -37,21 +38,26 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     const lines=day.records.map(stay=>{
       const trip=stay.kind==="출장";
       const place=trip?[countries[stay.country]||stay.country,stay.city,stay.site].filter(Boolean).map(esc).join(" · "):"";
+      const meals=[stay.b&&"아침",stay.l&&"점심",stay.d&&"저녁"].filter(Boolean).join("·");
+      const hours=(stay.start===stay.end||stay.lodging==="숙박없음")&&(stay.dayHours==="over8"?"8시간 초과":stay.dayHours==="upTo8"?"8시간 이하":"");
+      const info=trip?[hours,meals&&("포함된 식사 "+meals)].filter(Boolean).join(" · "):"";
       return `<p><span class="pill ${trip?"blue":stay.kind==="재택"?"ok":"gray"}">${esc(stay.kind)}</span> ${fmt(stay.start)}${stay.start===stay.end?"":" – "+fmt(stay.end)} ${place}</p>
-        <div class="row"><button class="btn small" type="button" data-edit="${esc(stay.id)}">고치기</button>${trip?`<button class="btn small tint" type="button" data-extend="${esc(stay.id)}">끝날 변경</button><button class="btn small" type="button" data-move="${esc(stay.id)}">날짜 이동</button><button class="btn small" type="button" data-next="${esc(stay.id)}">다음 현장</button>`:""}</div>`;
+        ${info?`<p>${fmt(selected)} · ${info}</p>`:""}
+        <div class="row"><button class="btn small" type="button" data-edit="${esc(stay.id)}">일정 수정</button>${trip?`<button class="btn small tint" type="button" data-extend="${esc(stay.id)}">마지막 날 변경</button><button class="btn small" type="button" data-move="${esc(stay.id)}">일정 전체 옮기기</button><button class="btn small" type="button" data-next="${esc(stay.id)}">${fmt(stay.end)}부터 다음 현장 추가</button>`:""}</div>`;
     });
-    const unknown=day.records.find(s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours));
-    const quick=unknown?'<div class="row"><button class="btn small tint" data-hours="over8">8시간 초과</button><button class="btn small" data-hours="upTo8">8시간 이하</button><button class="btn small" data-later>나중에 확인</button></div>':"";
-    const payments=state.pays.filter(p=>p.date===selected&&isManualPay(p)).map(p=>'<button type="button" class="dayBill" data-bill="'+esc(p.id)+'">'+esc(p.merchant+" · "+(p.cat||p.biz))+' <b>'+esc(p.amount+" "+p.currency)+'</b></button>').join("");
+    const unknown=day.records.length===1&&day.records.find(needsHours);
+    const quick=unknown?`<div class="row"><button class="btn small tint" data-hours="over8">8시간 초과</button><button class="btn small" data-hours="upTo8">8시간 이하</button><button class="btn small" data-later>${fmt(selected)} 건너뛰기</button></div>`:"";
+    const progress=warnings.includes(selected)?`<br>이달 확인할 날 ${warnings.length}일 중 ${warnings.indexOf(selected)+1}번째`:"";
+    const payments=state.pays.filter(p=>p.date===selected&&isManualPay(p)).map(p=>'<button type="button" class="dayBill" data-bill="'+esc(p.id)+'">'+esc(p.merchant+" · "+(p.cat||p.biz))+' <b>'+(p.biz==="환불"?"환불 ":"")+esc(p.amount+" "+p.currency)+'</b></button>').join("");
     const mode=state.editStay&&getDateMode();
     const canMoveHere=!homeMode&&mode==="move"&&day.records.length&&selected!==draft.start;
-    const canEndHere=!homeMode&&mode!=="move"&&draft.active&&
+    const canEndHere=!homeMode&&mode!=="move"&&draft.active&&selected!==draft.end&&
       (selected>draft.start||(mode==="end"&&selected===draft.start&&draft.end!==draft.start));
     panel.innerHTML=`<div class="cal-detail-head"><h3>${fmt(selected)} 일정</h3><button class="cal-detail-close" data-close type="button" aria-label="일정 요약 닫기">×</button></div>
-      ${day.warning?`<p class="cal-day-warning">${day.warning} ${warnings.includes(selected)?(warnings.indexOf(selected)+1)+" / "+warnings.length:""}</p>`:""}${quick}${lines.join("")}
-      ${day.payCount?`<p>결제 메모 ${day.payCount}건</p>`:""}${payments}<div class="row"><button class="btn small" type="button" data-pay>+ 이날 결제 적기</button>
+      ${day.warning?`<p class="cal-day-warning">${day.warning}${progress}</p>`:""}${quick}${lines.join("")}
+      ${day.payCount?`<p>지출 기록 ${day.payCount}건</p>`:""}${payments}<div class="row"><button class="btn small" type="button" data-pay>${fmt(selected)} 지출 추가</button>
       ${canMoveHere?`<button class="btn small main" type="button" data-draft-move="${selected}">이 날로 이동</button>`:""}
-      ${canEndHere?`<button class="btn small main" type="button" data-draft-end="${selected}">이 날을 끝날로</button>`:""}</div>`;
+      ${canEndHere?`<button class="btn small main" type="button" data-draft-end="${selected}">${fmt(selected)}을 마지막 날로</button>`:""}</div>`;
   }
   function setDraftRange(start,end,{active=true,jumpMonth=false}={}){
     draft={start:start||"",end:end||start||"",active:Boolean(active&&validDate(start))};
@@ -96,13 +102,13 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
       const classes=["cal-day",day.type&&"is-"+day.type,other&&"is-other",now===iso&&"is-today",iso===selected&&"is-selected",homeMode&&chosen&&"is-picked",day.payCount&&"has-pay",weekDay===5&&"is-sat",weekDay===6&&"is-sun",position&&"is-draft-"+position];
       if(day.type==="trip"&&day.trip.start!==day.trip.end)classes.push(iso===day.trip.start?"is-start":iso===day.trip.end?"is-end":"is-between");
       const tag=homeMode&&chosen?"✓재택":draftTags[position]||day.tag;
-      const description=[iso,draftLabels[position],homeMode&&chosen?"✓재택":day.tag,day.warning,day.payCount&&`결제 메모 ${day.payCount}건`].filter(Boolean).join(" · ");
+      const description=[iso,draftLabels[position],homeMode&&chosen?"✓재택":day.tag,day.warning,day.payCount&&`지출 기록 ${day.payCount}건`].filter(Boolean).join(" · ");
       buttons.push(`<button type="button" class="${classes.filter(Boolean).join(" ")}" data-date="${iso}" aria-label="${esc(description)}" aria-pressed="${chosen}" ${iso===now?'aria-current="date"':""}>
         <span class="cal-num">${Number(iso.slice(-2))}</span>${tag?`<span class="cal-tag">${esc(tag)}</span>`:""}</button>`);
     }
     $("calMonthLabel").textContent=month.slice(0,4)+"년 "+Number(month.slice(5))+"월";
     $("calToday").hidden=month===now.slice(0,7);
-    $("calMonthSummary").innerHTML=`<span>출장 ${counts.trip}일</span><span class="home">재택 ${counts.home}일</span>${counts.rest?`<span class="rest">휴무 ${counts.rest}일</span>`:""}${warnings.length?`<button type="button" id="calCheck">확인 ${warnings.length}일</button>`:""}`;
+    $("calMonthSummary").innerHTML=`<span>출장 ${counts.trip}일</span><span class="home">재택 ${counts.home}일</span>${counts.rest?`<span class="rest">휴무 ${counts.rest}일</span>`:""}${warnings.length?`<button type="button" id="calCheck">확인할 날 ${warnings.length}일</button>`:""}`;
     $("calGrid").innerHTML=buttons.join("");
     if(oldFocus)$("calGrid").querySelector(`[data-date="${oldFocus}"]`)?.focus({preventScroll:true});
     $("calHomeMode").setAttribute("aria-pressed",String(homeMode));
@@ -124,6 +130,9 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     $("calHomeSave").disabled=saving||!picked.size;
     $("calBoard").inert=saving;
     detail();
+    // Keep just the day's action when its detail is already open within this range.
+    $("blankPayment").hidden=!showDraft||(!$("calDayDetail").hidden&&selected>=draft.start&&selected<=draft.end);
+    if(showDraft)$("blankPayment").textContent=fmt(draft.start)+" 지출 추가";
   }
   function selectDay(iso){
     const day=cells.get(iso);if(!day)return;
@@ -164,10 +173,15 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   $("calDayDetail").onclick=e=>{
     const b=e.target.closest("button");if(!b)return;
     if(b.dataset.hours){
-      const row=cells.get(selected)?.records.find(s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours));
-      if(row)answer(row.id,b.dataset.hours);
+      const row=cells.get(selected)?.records.find(needsHours);
+      if(row)answer(row.id,selected,b.dataset.hours);
     }
-    else if(b.hasAttribute("data-later"))advance();
+    else if(b.hasAttribute("data-later")){
+      if(selected===warnings.at(-1)){
+        selected="";render();$("calCheck")?.focus();
+      }else advance();
+      toast(`아직 확인할 날이 ${warnings.length}일 있어요. 달력의 ‘확인할 날’에서 다시 볼 수 있어요.`);
+    }
     else if(b.dataset.extend)editStay(b.dataset.extend,"end");
     else if(b.dataset.move)editStay(b.dataset.move,"move");
     else if(b.dataset.bill)editPayment(b.dataset.bill);

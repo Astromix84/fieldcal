@@ -1,12 +1,12 @@
 // Generated from the public field calendar shell.
-const assets={"annual-files.js": "sha256-WsP7Law/INFyan/xL1Y1s2nAn4QJoAqFrijaxTVqe3k=", "annual.js": "sha256-gfalKDSvyM3TC/OTzK9Ue0mIsNBIVKqq+xMWxXzsR80=", "calendar.css": "sha256-gpNLS8ZiJxMzFYjiooTTu96YwVQQ6r2PJ8PsR7358pk=", "calendar.js": "sha256-Fz6BCbMsU3D36gRQix8jji9AloxI6rCPt8dqEDKmzjM=", "manifest.webmanifest": "sha256-3ieo7i0oQ4d3/vgCzTx405UIo+xxBDuwq/oy3PKYsVM=", "month-board.js": "sha256-squ8t0+9I/1m+dQMXBkQbwVU72xcTuLlFi7u2EJUYrg=", "rates.csv": "sha256-wVPBNYnK32ogm2WFh9toGpPK5QJi38njwdU00m75B4o=", "rules.json": "sha256-r/RcaJHYHhLsOydv79XwSiHjKZqw4JCLyuKWTJ2b0S0=", "teal-192.png": "sha256-eP2VOl/sq4GphGClnEGzs1cu0VL3ujZch+b/DAyzM/U=", "teal-512.png": "sha256-AIpR6RnjKQFY9dv2zjas1yPc29nTAfz7Ule+Vd3OSxY=", "teal-maskable-512.png": "sha256-67tnD49NrxkbDbKTyk4jAMqJF537tL08HcxGPkODcoo="};
+const assets={"annual-files.js": "sha256-WsP7Law/INFyan/xL1Y1s2nAn4QJoAqFrijaxTVqe3k=", "annual.js": "sha256-t2SVMmLURA1PE+M7v6c9sm+gy/hi70nwCOUrLMg4TcQ=", "calendar.css": "sha256-1Zyd7aNEHSD0NA597AIJMHiWTA2Bq6A9hUI97dPke/g=", "calendar.js": "sha256-nhn4i8JiaTf3pvd++X3bjO8PXlnUdmZJZLN9gh0XgSU=", "manifest.webmanifest": "sha256-lolLCw1qk0TScJpSRipkIOtSy3UebSAXNyXmaxuhnzA=", "month-board.js": "sha256-HvfpTYMZbocUE3e2fLFMSbXoM6PZs9U0xCwSYqyjJhg=", "rates.csv": "sha256-wVPBNYnK32ogm2WFh9toGpPK5QJi38njwdU00m75B4o=", "rules.json": "sha256-r/RcaJHYHhLsOydv79XwSiHjKZqw4JCLyuKWTJ2b0S0=", "teal-192.png": "sha256-eP2VOl/sq4GphGClnEGzs1cu0VL3ujZch+b/DAyzM/U=", "teal-512.png": "sha256-AIpR6RnjKQFY9dv2zjas1yPc29nTAfz7Ule+Vd3OSxY=", "teal-maskable-512.png": "sha256-67tnD49NrxkbDbKTyk4jAMqJF537tL08HcxGPkODcoo="};
 const prefix="fieldcal-shell:"+encodeURIComponent(self.registration.scope)+":";
-const cacheName=prefix+"718dc6157fd4";
+const cacheName=prefix+"e1f3ba7996ec";
 const urls=new Map(Object.entries(assets).map(([file,integrity])=>[
   new URL(file,self.registration.scope).href,integrity
 ]));
 const entry=new URL("index.html",self.registration.scope).href;
-const marker='<meta name="fieldcal-release" content="718dc6157fd4">';
+const marker='<meta name="fieldcal-release" content="e1f3ba7996ec">';
 let preparing;
 async function checkShell(){
   const cache=await caches.open(cacheName);
