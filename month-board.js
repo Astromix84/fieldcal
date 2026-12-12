@@ -1,7 +1,7 @@
 if (!document.currentScript?.dataset.expired) {
 document.currentScript.dataset.started="true";
-window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,countries,esc,isManualPay,
-  newStay,clearFormDates,goToForm,editStay,nextFrom,openPayForDate,saveHome,withLatestRecords,toast,vibrateStep}){
+window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,countries,esc,isManualPay,getDateMode,
+  answer,editPayment,newStay,clearFormDates,goToForm,editStay,nextFrom,openPayForDate,saveHome,withLatestRecords,toast,vibrateStep}){
   const $=id=>document.getElementById(id);
   const weekday=iso=>(new Date(iso+"T00:00:00Z").getUTCDay()+6)%7;
   let month=today().slice(0,7),selected="",homeMode=false,saving=false;
@@ -38,12 +38,19 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
       const trip=stay.kind==="출장";
       const place=trip?[countries[stay.country]||stay.country,stay.city,stay.site].filter(Boolean).map(esc).join(" · "):"";
       return `<p><span class="pill ${trip?"blue":stay.kind==="재택"?"ok":"gray"}">${esc(stay.kind)}</span> ${fmt(stay.start)}${stay.start===stay.end?"":" – "+fmt(stay.end)} ${place}</p>
-        <div class="row"><button class="btn small" type="button" data-edit="${esc(stay.id)}">고치기</button>${trip?`<button class="btn small" type="button" data-next="${esc(stay.id)}">다음 현장</button>`:""}</div>`;
+        <div class="row"><button class="btn small" type="button" data-edit="${esc(stay.id)}">고치기</button>${trip?`<button class="btn small tint" type="button" data-extend="${esc(stay.id)}">끝날 변경</button><button class="btn small" type="button" data-move="${esc(stay.id)}">날짜 이동</button><button class="btn small" type="button" data-next="${esc(stay.id)}">다음 현장</button>`:""}</div>`;
     });
-    const canEndHere=!homeMode&&draft.active&&selected>draft.start;
+    const unknown=day.records.find(s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours));
+    const quick=unknown?'<div class="row"><button class="btn small tint" data-hours="over8">8시간 초과</button><button class="btn small" data-hours="upTo8">8시간 이하</button><button class="btn small" data-later>나중에 확인</button></div>':"";
+    const payments=state.pays.filter(p=>p.date===selected&&isManualPay(p)).map(p=>'<button type="button" class="dayBill" data-bill="'+esc(p.id)+'">'+esc(p.merchant+" · "+(p.cat||p.biz))+' <b>'+esc(p.amount+" "+p.currency)+'</b></button>').join("");
+    const mode=state.editStay&&getDateMode();
+    const canMoveHere=!homeMode&&mode==="move"&&day.records.length&&selected!==draft.start;
+    const canEndHere=!homeMode&&mode!=="move"&&draft.active&&
+      (selected>draft.start||(mode==="end"&&selected===draft.start&&draft.end!==draft.start));
     panel.innerHTML=`<div class="cal-detail-head"><h3>${fmt(selected)} 일정</h3><button class="cal-detail-close" data-close type="button" aria-label="일정 요약 닫기">×</button></div>
-      ${day.warning?`<p class="cal-day-warning">${day.warning}</p>`:""}${lines.join("")}
-      ${day.payCount?`<p>결제 메모 ${day.payCount}건</p>`:""}<div class="row"><button class="btn small" type="button" data-pay>+ 이날 결제 적기</button>
+      ${day.warning?`<p class="cal-day-warning">${day.warning} ${warnings.includes(selected)?(warnings.indexOf(selected)+1)+" / "+warnings.length:""}</p>`:""}${quick}${lines.join("")}
+      ${day.payCount?`<p>결제 메모 ${day.payCount}건</p>`:""}${payments}<div class="row"><button class="btn small" type="button" data-pay>+ 이날 결제 적기</button>
+      ${canMoveHere?`<button class="btn small main" type="button" data-draft-move="${selected}">이 날로 이동</button>`:""}
       ${canEndHere?`<button class="btn small main" type="button" data-draft-end="${selected}">이 날을 끝날로</button>`:""}</div>`;
   }
   function setDraftRange(start,end,{active=true,jumpMonth=false}={}){
@@ -132,9 +139,19 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
       render();return;
     }
     selected=nextSelected;
-    if(day.records.length){render();return}
-    const extend=draft.active&&draft.start===draft.end&&iso>draft.start;
+    if(day.records.length){render();reveal();return}
+    // 날짜 이동에서는 당일 출장도 누른 날짜가 새 첫날이다.
+    const moving=state.editStay&&getDateMode()==="move";
+    const extend=!moving&&draft.active&&draft.start===draft.end&&iso>draft.start;
     newStay(extend?draft.start:iso,iso);
+  }
+  function reveal(){
+    const panel=$("calDayDetail");
+    if(!panel.hidden&&panel.getBoundingClientRect().top>innerHeight-160)panel.scrollIntoView({block:"center"});
+  }
+  function advance(){
+    if(warnings.length)selected=warnings[(warnings.indexOf(selected)+1)%warnings.length];
+    render();reveal()
   }
   function setHomeMode(on){
     homeMode=on;if(!on)picked.clear();selected="";vibrateStep();render();
@@ -142,13 +159,22 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   $("calGrid").onclick=e=>{const b=e.target.closest("[data-date]");if(b)selectDay(b.dataset.date)};
   $("calMonthSummary").onclick=e=>{
     if(!e.target.closest("#calCheck"))return;
-    selected=warnings[0];render();
+    advance();
   };
   $("calDayDetail").onclick=e=>{
     const b=e.target.closest("button");if(!b)return;
-    if(b.dataset.edit)editStay(b.dataset.edit);
+    if(b.dataset.hours){
+      const row=cells.get(selected)?.records.find(s=>s.kind==="출장"&&(s.start===s.end||s.lodging==="숙박없음")&&!["over8","upTo8"].includes(s.dayHours));
+      if(row)answer(row.id,b.dataset.hours);
+    }
+    else if(b.hasAttribute("data-later"))advance();
+    else if(b.dataset.extend)editStay(b.dataset.extend,"end");
+    else if(b.dataset.move)editStay(b.dataset.move,"move");
+    else if(b.dataset.bill)editPayment(b.dataset.bill);
+    else if(b.dataset.edit)editStay(b.dataset.edit);
     else if(b.dataset.next)nextFrom(b.dataset.next);
     else if(b.hasAttribute("data-pay"))openPayForDate(selected);
+    else if(b.dataset.draftMove)newStay(b.dataset.draftMove,b.dataset.draftMove);
     else if(b.dataset.draftEnd)newStay(draft.start,b.dataset.draftEnd);
     else if(b.hasAttribute("data-close")){
       const iso=selected;selected="";render();
@@ -189,7 +215,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     finally{saving=false;render()}
   };
   return {
-    setDraftRange,clearDraft,
+    advance,setDraftRange,clearDraft,
     refresh(days){schedule=days;render()},
     showSaved(iso,{fromReview=false}={}){
       if(fromReview)homeMode=false;

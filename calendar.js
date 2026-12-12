@@ -209,7 +209,30 @@ function toLocal(){
 
 /* ── 현장 달력 ── */
 const fS=$("fStay");
-let endTouched=false,recentPresets=[];
+let endTouched=false,recentPresets=[],dateMode="",returnDate="",pendingPay=null;
+const dirty=new Set();
+const dateParts=[$("s1").parentElement,$("s2").parentElement,$("rangeInfo").parentElement];
+function compactDates(on){
+  dateParts.forEach(el=>el.hidden=on);
+  $("changeDates").hidden=!on;
+  if(on)$("changeDates").textContent=fmt(fS.start.value)+" – "+fmt(fS.end.value||fS.start.value)+" · 날짜 변경";
+}
+$("changeDates").onclick=()=>compactDates(false);
+function conflict(o){
+  return S.stays.find(s=>s.id!==o.id&&s.start<=o.end&&o.start<=s.end&&
+    !(s.kind==="출장"&&o.kind==="출장"&&((s.start<s.end&&s.end===o.start)||(o.start<o.end&&o.end===s.start))));
+}
+function overlapText(o){
+  const s=conflict(o);
+  return s?fmt(s.start>o.start?s.start:o.start)+" ~ "+fmt(s.end<o.end?s.end:o.end)+" · "+(s.site||s.kind)+" 일정과 겹쳐요. 기간을 확인해 주세요.":"";
+}
+function dateNotice(){
+  const note=$("overlapNote"),s=fS.start.value,e=fS.end.value||s,orig=editingOriginal.stays;
+  const change=orig&&(orig.start!==s||orig.end!==e)?fmt(orig.start)+"~"+fmt(orig.end)+" → "+fmt(s)+"~"+fmt(e)+" ("+(dnum(e)-dnum(s)+1)+"일)":"";
+  const missing=kindNow()==="출장"&&usesDayHours("출장",s,e,fS.lodging.value)&&fS.dayHours.value==="unknown";
+  note.textContent=s&&e>=s?[change,overlapText({id:S.editStay,start:s,end:e,kind:kindNow()}),missing?(dnum(e)-dnum(s)+1)+"일 · 외출 시간을 모르면 일당 계산을 보류해요.":""].filter(Boolean).join(" · "):"";
+  note.hidden=!note.textContent;
+}
 function kindNow(){return fS.kind.value}
 function usesDayHours(kind,start,end,lodging){
   return kind==="출장"&&Boolean(start)&&(start===(end||start)||lodging==="숙박없음");
@@ -219,6 +242,7 @@ function savedDayHours(kind,start,end,lodging,value){
   return ["over8","upTo8"].includes(value)?value:"unknown";
 }
 function syncKind(){
+  dateNotice();
   const kind=kindNow(),trip=kind==="출장";
   document.querySelectorAll("#fStay .trip-only").forEach(el=>el.hidden=!trip);
   const dailyReturn=trip&&fS.lodging.value==="숙박없음";
@@ -288,7 +312,7 @@ $("recentSites").addEventListener("click",e=>{
   toast(`'${p.site}' 정보를 채웠어요 · 날짜만 확인하세요`);
 });
 function resetStay(prefill){
-  fS.reset();S.editStay=null;editingOriginal.stays=null;endTouched=false;$("stayTitle").textContent="일정 적기";$("stayCancel").hidden=true;$("stayErr").textContent="";
+  clearDraftData("stays");dateMode="";compactDates(false);fS.reset();S.editStay=null;editingOriginal.stays=null;endTouched=false;$("stayTitle").textContent="일정 적기";$("stayCancel").hidden=true;$("stayErr").textContent="";
   const last=[...S.stays].filter(x=>x.kind==="출장").sort((a,b)=>b.start.localeCompare(a.start))[0];
   fS.start.value=prefill?.start||today();fS.end.value=prefill?.start||today();
   if(last){fS.country.value=prefill?.country||last.country;fS.client.value=last.client||""}
@@ -301,41 +325,85 @@ fS.addEventListener("submit",async e=>{
   if(!validDate(start)||!validDate(end)){$("stayErr").textContent="첫날과 끝날에 연도 네 자리의 날짜를 적어주세요.";return}
   if(end<start){$("stayErr").textContent="끝날이 첫날보다 빨라요";return}
   if(kind==="출장"&&!fS.site.value.trim()){$("stayErr").textContent="현장 이름을 적어주세요";fS.site.focus();return}
-  const trip=kind==="출장",wasEdit=!!S.editStay;
+  const trip=kind==="출장",wasEdit=!!S.editStay,original=editingOriginal.stays;
+  if(wasEdit&&original?.id!==S.editStay){$("stayErr").textContent="편집할 일정을 다시 열어 주세요.";return}
   const o={id:S.editStay||uid(),kind,start,end,country:trip?fS.country.value:"DE",city:trip?fS.city.value.trim():"",site:trip?fS.site.value.trim():"",client:trip?fS.client.value.trim():"",lodging:trip?fS.lodging.value:"",b:trip&&fS.b.checked,l:trip&&fS.l.checked,d:trip&&fS.d.checked,memo:fS.memo.value.trim(),dayHours:savedDayHours(kind,start,end,fS.lodging.value,fS.dayHours.value),saved:new Date().toISOString()};
   const save=$("staySave");if(save.disabled)return;save.disabled=true;
-  try{await put("stays",o,{expected:editingOriginal.stays,expectNew:!wasEdit});resetStay();monthBoard.clearDraft();monthBoard.showSaved(o.start);toast(wasEdit?"일정을 고쳤어요":"현장 일정을 저장했어요")}
+  try{
+    const check=overlapText(o);
+    if(check&&!confirm(check+" 그래도 저장할까요?"))return;
+    await withLatestRecords(()=>{
+      if(check!==overlapText(o))throw Error("일정이 달라졌어요. 다시 확인해 주세요.");
+      return put("stays",o,{locked:true,expected:original,expectNew:!wasEdit});
+    });
+    resetStay();fS.hidden=true;$("openStay").hidden=false;monthBoard.clearDraft();monthBoard.showSaved(o.start);
+    $("calBoard").scrollIntoView({block:"start"});
+    $("todayBox").setAttribute("aria-live","polite");
+    if($("calDayDetail").getBoundingClientRect().top>innerHeight-120)$("calDayDetail").scrollIntoView({block:"center"});
+    $("calDayDetail").insertAdjacentHTML("afterbegin",'<strong class="savedText" role="status">저장했어요</strong>');
+  }
   catch(error){$("stayErr").textContent=error.message+(wasEdit&&!S.editStay?"":" 입력 내용은 그대로예요.")}
   finally{save.disabled=false}
 });
-$("stayCancel").onclick=()=>{resetStay();monthBoard.clearDraft()};
+$("openStay").onclick=()=>{compactDates(false);goToStayForm()};
+$("stayCancel").onclick=()=>{resetStay();monthBoard.clearDraft();fS.hidden=true;$("openStay").hidden=false};
+$("backYear").onclick=async()=>{
+  showTab("year");$("backYear").hidden=true;
+  await window.FieldCalAnnual.run();
+  const review=$("aCalendarAudit");
+  if(review){review.open=true;review.scrollIntoView({block:"center"})}
+};
 function goToStayForm(){
+  fS.hidden=false;$("openStay").hidden=true;
   $("stayTitle").focus({preventScroll:true});
   fS.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
 }
-function editStay(id){
+function editStay(id,mode=""){
   const o=S.stays.find(x=>x.id===id);if(!o)return;
+  const keep=dirty.has("stays")&&S.editStay===id;
+  if(!keep&&!leaveDraft("stays"))return;
+  dateMode=mode;compactDates(false);
+  if(!keep){
   editingOriginal.stays=o;$("stayErr").textContent="";
   S.editStay=id;endTouched=o.end!==o.start;fS.kind.value=o.kind;fS.start.value=o.start;fS.end.value=o.end;fS.country.value=o.country||"DE";fS.city.value=o.city||"";fS.site.value=o.site||"";fS.client.value=o.client||"";fS.lodging.value=o.lodging||"직접결제";fS.b.checked=!!o.b;fS.l.checked=!!o.l;fS.d.checked=!!o.d;fS.memo.value=o.memo||"";
   fS.dayHours.value=o.dayHours||"unknown";
-  $("stayTitle").textContent="일정 고치기";$("stayCancel").hidden=false;syncDraft(true);goToStayForm();
+  }
+  $("stayTitle").textContent="일정 고치기";$("stayCancel").hidden=false;syncDraft(true);
+  if(mode){fS.hidden=false;$("openStay").hidden=true;$("calBoard").scrollIntoView();toast(mode==="end"?"새 끝날을 누르세요":"옮길 첫날을 누르세요")}
+  else goToStayForm();
 }
 function nextFrom(id){
   const o=S.stays.find(x=>x.id===id);if(!o)return;
+  if(!leaveDraft("stays"))return;
   resetStay({start:o.end});fS.kind.value="출장";fS.client.value=o.client||"";
   $("stayTitle").textContent=`${fmt(o.end)}에 이동한 다음 현장`;$("stayCancel").hidden=false;syncDraft(true);goToStayForm();fS.site.focus({preventScroll:true});
 }
 
 const monthBoard=window.createMonthBoard({
+  getDateMode:()=>dateMode,
   state:S,today,shiftDate,fmt,dnum,validDate,countries:CN,esc,isManualPay,editStay,nextFrom,openPayForDate,toast,vibrateStep,
-  goToForm:goToStayForm,withLatestRecords,
+  goToForm(){compactDates(!!fS.start.value&&!S.editStay);goToStayForm()},withLatestRecords,
+  editPayment(id){showTab("pay");editPay(id);amountPreview()},
+  async answer(id,value){
+    const row=S.stays.find(r=>r.id===id);
+    if(!row||row.start!==row.end&&!confirm(fmt(row.start)+"~"+fmt(row.end)+" 전체에 적용할까요?"))return;
+    try{await put("stays",{...row,dayHours:value,saved:new Date().toISOString()},{expected:row});monthBoard.advance()}catch(e){toast(e.message)}
+  },
   newStay(start,end,{scroll=false,fromReview=false}={}){
-    if(fromReview&&S.editStay)resetStay({start});
-    fS.start.value=start;fS.end.value=end;endTouched=start!==end;syncDraft();
+    if(fromReview){
+      if(!leaveDraft("stays"))return;
+      resetStay({start});
+    }
+    const orig=editingOriginal.stays;
+    if(orig&&dateMode==="move")end=shiftDate(start,dnum(orig.end)-dnum(orig.start));
+    else if(orig&&(dateMode==="end"||orig.end!==orig.start)&&start===end&&end>=orig.start)start=orig.start;
+    if(dateMode==="end"&&orig&&end<orig.start){toast("첫날 이후를 골라 주세요");return}
+    fS.start.value=start;fS.end.value=end;endTouched=start!==end;syncDraft();dirty.add("stays");snapshotDrafts();
+    if(dateMode)goToStayForm();
     if(scroll)goToStayForm();
   },
   clearFormDates(){
-    fS.start.value=fS.end.value="";endTouched=false;syncKind();
+    fS.start.value=fS.end.value="";if(!fS.site.value&&!fS.memo.value)clearDraftData("stays");else snapshotDrafts();endTouched=false;syncKind();
   },
   saveHome(start,end){
     return put("stays",{id:uid(),kind:"재택",start,end,country:"DE",city:"",site:"",client:"",lodging:"",
@@ -345,7 +413,7 @@ const monthBoard=window.createMonthBoard({
 
 function openCalendarDate(iso){
   if(!validDate(iso))return;
-  showTab("cal");
+  showTab("cal");$("backYear").hidden=false;
   monthBoard.showSaved(iso,{fromReview:true});
 }
 
@@ -437,7 +505,7 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   const vatText=vat.value?(germanRates.includes(vat.value)?"VAT "+vat.value:vat.value):"VAT 미확인";
   badge.textContent=!business?"개인 지출":(refund?"업무 환불 · ":"")+(ownMeal?"본인 식사":regionText+" · "+vatText);
   badge.dataset.tone=!business?"private":refund?"refund":supplierRegions.includes(region.value)&&vat.value&&!ownMeal?"confirmed":"";
-  const amount=Number(fP.amount.value.replace(",","."));
+  const amount=readAmount();
   const rate=region.value==="독일"&&germanRates.includes(vat.value)?parseInt(vat.value,10):null;
   const threshold=rate===null?800:800*(1+rate/100);
   const asset=business&&fP.biz.value!=="환불"&&fP.cat.value==="장비·소모품"&&payCurrency()==="EUR"&&Math.round(amount*100)>Math.round(threshold*100);
@@ -457,30 +525,49 @@ fP.addEventListener("change",e=>{
   syncPayDetails();
 });
 function resetPay(date=today()){
-  fP.cat.querySelector("option[data-legacy]")?.remove();
-  fP.reset();S.editPay=null;editingOriginal.pays=null;priorHint=null;currencyTouched=false;otherCatExpanded=false;
+  clearDraftData("pays");returnDate="";fP.cat.querySelector("option[data-legacy]")?.remove();
+  fP.reset();$("amountHint").textContent="";S.editPay=null;editingOriginal.pays=null;priorHint=null;currencyTouched=false;otherCatExpanded=false;
   try{const method=localStorage.getItem("fieldcal.lastPayMethod");if([...fP.paymethod.options].some(o=>o.value===method))fP.paymethod.value=method}catch{}
   $("payTitle").textContent="결제 메모";$("payCancel").hidden=true;$("payErr").textContent="";fP.date.value=date;
   $("payMoreDetails").open=false;syncPayDetails("auto","");
 }
-function openPayForDate(date){resetPay(date);showTab("pay")}
+function openPayForDate(date){
+  if(dirty.has("pays")&&!confirm("작성 중인 결제를 비울까요?"))return;
+  resetPay(date);returnDate=date;dirty.add("pays");$("paidNotice").hidden=true;showTab("pay")
+}
 $("payDateQuick").addEventListener("click",e=>{
   const btn=e.target.closest("button[data-pday]");if(!btn)return;
   fP.date.value=shiftDate(today(),Number(btn.dataset.pday));priorHint=null;$("pSeparate").checked=false;syncPayDetails();
 });
 fP.addEventListener("submit",async e=>{
   e.preventDefault();
-  const amt=paymentAmount(fP.amount.value);
+  let amt=readAmount();
+  const raw=fP.amount.value.trim();
+  if(payCurrency()!=="KRW"&&currencyDigits(payCurrency())===2&&/^[1-9]\d{0,2}[,.]\d{3}$/.test(raw)){
+    const decimal=paymentAmount(raw);
+    const whole=Number(raw.replace(/[,.]/,""));
+    const picker=document.createElement("dialog");
+    picker.className="backupCompare";picker.id="amountChoice";
+    picker.innerHTML='<form method="dialog"><h2>어느 금액인가요?</h2><p>'+esc(raw+" "+payCurrency())+'</p><div class="row">'+
+      [decimal,whole].map(v=>'<button class="btn tint" value="'+v+'">'+v.toLocaleString("ko-KR",{minimumFractionDigits:2})+" "+esc(payCurrency())+'</button>').join("")+
+      '<button value="" class="btn" autofocus>다시 적기</button></div></form>';
+    document.body.append(picker);picker.showModal();
+    await new Promise(resolve=>picker.onclose=resolve);picker.remove();
+    if(!picker.returnValue)return;
+    amt=Number(picker.returnValue);
+    fP.amount.value=String(amt);amountPreview()
+  }
   if(!fP.date.value){$("payErr").textContent="날짜를 골라주세요";return}
   if(!validDate(fP.date.value)){$("payErr").textContent="결제일에 연도 네 자리의 날짜를 적어주세요.";return}
   if(fP.biz.value!=="개인"&&fP.cat.value!=="본인 식사"&&$("pInvoiceDate").value&&!validDate($("pInvoiceDate").value)){
     $("payErr").textContent="청구서 날짜에 연도 네 자리의 날짜를 적어주세요.";return;
   }
-  if(amt===null){$("payErr").textContent="금액을 0.01 이상 숫자로 적어주세요";fP.amount.focus();return}
+  if(amt===null){$("payErr").textContent="금액과 구분자를 확인해 주세요. EUR는 0.01 이상이에요";fP.amount.focus();return}
   const currency=payCurrency();
   if(!/^[A-Z]{3}$/.test(currency)){$("payErr").textContent="결제한 통화의 영문 코드 3자를 입력해 주세요 (예: CZK).";$("pCurrencyCode").focus();return}
   if(!fP.merchant.value.trim()){$("payErr").textContent="어디서 쓴 돈인지 적어주세요";fP.merchant.focus();return}
   const wasEdit=!!S.editPay;
+  if(wasEdit&&editingOriginal.pays?.id!==S.editPay){$("payErr").textContent="편집할 결제를 다시 열어 주세요.";return}
   const o={id:S.editPay||uid(),date:fP.date.value,amount:amt,currency,merchant:fP.merchant.value.trim(),biz:fP.biz.value,cat:fP.cat.value,method:fP.paymethod.value,memo:fP.memo.value.trim(),receipt:fP.receipt?fP.receipt.value:"",saved:new Date().toISOString()};
   if(o.biz==="개인"){o.cat="";o.receipt=""}
   else if(o.cat==="본인 식사"){
@@ -502,15 +589,34 @@ fP.addEventListener("submit",async e=>{
   try{
     await put("pays",o,{expected:editingOriginal.pays,expectNew:!wasEdit});
     try{localStorage.setItem("fieldcal.lastPayMethod",o.method)}catch{}
-    resetPay();toast(wasEdit?"결제 메모를 고쳤어요":"결제 메모를 저장했어요");
+    const back=returnDate;
+    resetPay();pendingPay={o,previous};
+    const notice=$("paidNotice");notice.hidden=false;
+    notice.innerHTML="<strong>"+esc(fmt(o.date)+" · "+o.merchant+" "+o.amount+" "+o.currency+" 저장")+'</strong><div class="row"><button class="btn small tint" data-again>'+fmt(o.date)+' 한 건 더</button><button class="btn small" data-back>달력으로</button><button class="btn small" data-revert>되돌리기</button></div>';
+    notice.scrollIntoView({block:"start"});
+    if(back){returnDate=o.date;fP.date.value=o.date;syncPayDetails()}
   }
   catch(error){$("payErr").textContent=error.message+(wasEdit&&!S.editPay?"":" 입력 내용은 그대로예요.")}
   finally{save.disabled=false}
 });
+$("paidNotice").onclick=async e=>{
+  const b=e.target.closest("button");if(!b||!pendingPay)return;
+  const {o,previous}=pendingPay;
+  if(b.hasAttribute("data-again"))openPayForDate(o.date);
+  else if(b.hasAttribute("data-back")){showTab("cal");monthBoard.showSaved(o.date);$("calBoard").scrollIntoView()}
+  else try{
+    if(previous)await put("pays",previous,{expected:o});else await del("pays",o.id,{expected:o,quiet:true});
+    toast("방금 저장을 되돌렸어요");
+  }catch(err){toast(err.message);return}
+  $("paidNotice").hidden=true;
+};
 $("payCancel").onclick=()=>resetPay();
 function editPay(id){
   const o=S.pays.find(x=>x.id===id);if(!o)return;
   if((o.txKey&&!o.linkedManual)||o.memo==="연말 정리에서 표시")return;
+  if(dirty.has("pays")&&id===S.editPay&&editingOriginal.pays===o){fP.scrollIntoView();return}
+  if(!leaveDraft("pays"))return;
+  returnDate="";$("paidNotice").hidden=true;
   editingOriginal.pays=o;$("payErr").textContent="";
   fP.cat.querySelector("option[data-legacy]")?.remove();
   if(o.cat&&![...fP.cat.options].some(option=>option.value===o.cat)){
@@ -527,7 +633,7 @@ function editPay(id){
   $("payMoreDetails").open=o.biz!=="업무"||Boolean(o.region||o.vat||o.invoiceDate||o.memo||o.separatePayment);
   $("pSeparate").checked=!!o.separatePayment;
   fP.receipt.value=o.receipt||"";syncPayDetails(o.region||(priorHint?"auto":""),o.vat||"");
-  $("payTitle").textContent="결제 메모 고치기";$("payCancel").hidden=false;fP.scrollIntoView({behavior:"smooth"});
+  amountPreview();$("payTitle").textContent="결제 메모 고치기";$("payCancel").hidden=false;fP.scrollIntoView({behavior:"smooth"});
 }
 
 /* ── 목록 ── */
@@ -587,7 +693,21 @@ $("payFilterBar").onclick=e=>{
   const button=e.target.closest("[data-pay-filter]");if(!button)return;
   payFilter=button.dataset.payFilter;renderPayList();
 };
+function renderToday(){
+  const now=today(),rows=S.stays.filter(o=>o.start<=now&&o.end>=now);
+  $("todayBox").innerHTML='<strong>오늘 · '+fmt(now)+'</strong><div>'+esc(rows.map(o=>[CN[o.country],o.city,o.site||o.kind].filter(Boolean).join(" · ")).join(" / ")||"첫날과 끝날을 눌러 보세요")+'</div><div class="row">'+
+    (rows.length?'<button class="btn small main" data-today-pay>결제 적기</button>'+(rows[0].kind==="출장"?'<button class="btn small" data-extend>출장 연장</button>':'')+'<button class="btn small" data-edit-today>일정 수정</button>':
+    ["출장","재택","휴무","결제 적기"].map(t=>'<button class="btn small tint">'+t+'</button>').join(""))+'</div>';
+  $("todayBox").onclick=e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.textContent==="결제 적기")return openPayForDate(today());
+    if(rows.length)return editStay(rows[0].id,b.hasAttribute("data-extend")?"end":"");
+    if(dirty.has("stays")&&!confirm("작성 중인 일정을 비울까요?"))return;
+    resetStay();dirty.add("stays");fS.kind.value=b.textContent;syncDraft(true);goToStayForm()
+  };
+}
 function render(){
+  renderToday();
   renderRecent();
   const daysByDate=calendarDays(S.stays);
   monthBoard.refresh(daysByDate);
@@ -673,7 +793,7 @@ function listClick(col,e){
   if(act==="del"){if(it.querySelector(".confirm"))return;const c=document.createElement("div");c.className="confirm";
     const expected=S[col].find(row=>row.id===id);
     const bankChoice=b.textContent==="분류 취소";
-    c.innerHTML=(bankChoice?"분류를 취소할까요? 연말 정리를 다시 실행하면 원거래를 확인할 수 있어요.":"이 기록을 삭제할까요?")+' <button class="btn small danger" data-yes>확인</button><button class="btn small" data-no>그대로 두기</button>';it.append(c);
+    c.innerHTML=(bankChoice?"분류를 취소할까요? 연말 정리를 다시 실행하면 원거래를 확인할 수 있어요.":esc(expected?.site||expected?.merchant||expected?.kind||"")+" "+(expected?.date||expected?.start||"")+" 기록을 삭제할까요?")+' <button class="btn small danger" data-yes>확인</button><button class="btn small" data-no>그대로 두기</button>';it.append(c);
     c.querySelector("[data-yes]").onclick=async event=>{
       const yes=event.currentTarget;yes.disabled=true;
       try{await del(col,id,{expected})}catch(error){toast(error.message)}finally{yes.disabled=false}
@@ -701,6 +821,7 @@ function inkAt(pos){        // pos: 0~3 사이 실수(끌고 있는 중이면 �
   tabInk.style.transform=`translateX(${A.x+(B.x-A.x)*f}px) scaleX(${A.w+(B.w-A.w)*f})`;
 }
 function showTab(name,dir=0){
+  refreshDate();$("toast").classList.remove("show");
   const from=tabNow(),to=TABS.indexOf(name);if(to<0)return;
   tabBtns.forEach((x,k)=>x.setAttribute("aria-selected",String(k===to)));
   tabInk.classList.remove("is-drag");inkAt(to);
@@ -775,35 +896,46 @@ document.fonts?.ready.then(()=>inkAt(tabNow()));
 /* ── 보내기 & 복원 ── */
 const sendHistoryKey="fieldcal.monthlySend";
 const sendInterval=30*864e5;
+const stamp=rows=>Object.fromEntries(rows.map(r=>[r.id,r.saved||""]));
+function backupScope(history){
+  const rows=S.stays.concat(S.pays),now=stamp(rows),prior=history.snapshot||{};
+  const changes=[...new Set([...Object.keys(now),...Object.keys(prior)])].filter(k=>now[k]!==prior[k]).length;
+  const dates=[...S.stays.flatMap(o=>[o.start,o.end]),...S.pays.map(o=>o.date)].sort();
+  $("backupScope").textContent=(dates.length?dates[0]+" ~ "+dates.at(-1)+" · ":"")+"일정 "+S.stays.length+"건 · 결제 "+S.pays.length+"건 · 설정·환율 포함";
+  $("fullStatus").textContent=(history.full?"전체 백업 요청 "+new Date(history.full).toLocaleDateString("ko-KR"):"전체 백업 기록 없음")+" · 변경 "+changes+"건";
+  return changes;
+}
 function renderLastSend(lastSentAt){
   const status=$("lastSendStatus");
   if(lastSentAt===undefined){
     try{lastSentAt=readDeviceSettings(sendHistoryKey).lastSentAt}
     catch{status.textContent="마지막 보내기 날짜를 확인할 수 없어요.";status.classList.remove("is-overdue");return}
   }
+  try{const history=readDeviceSettings(sendHistoryKey);backupScope(history);
+  $("partialStatus").textContent=["일정","결제"].filter(k=>history[k]).map(k=>k+"만 내보내기 "+new Date(history[k]).toLocaleDateString("ko-KR")).join(" · ")}catch{}
   const sent=new Date(lastSentAt);
   const hasDate=Number.isFinite(lastSentAt)&&lastSentAt>0&&Number.isFinite(sent.getTime());
   const localDay=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5;
   const days=hasDate?Math.max(0,localDay(new Date())-localDay(sent)):0;
   status.textContent=hasDate
     ?`마지막 보내기: ${sent.getFullYear()}년 ${sent.getMonth()+1}월 ${sent.getDate()}일 (${days===0?"오늘":days+"일 전"})`
-    :"아직 백업해 보낸 기록이 없어요. 한 달에 한 번 보내두면 안전해요.";
+    :"한 달에 한 번 전체 기록을 백업해 주세요.";
   status.classList.toggle("is-overdue",days>=30);
 }
 function checkSendReminder(onOpen){
   const button=$("monthlySendReminder");
   const records=S.stays.concat(S.pays);
-  if(!records.length){button.hidden=true;return}
   try{
+    if(!records.length&&!localStorage.getItem(sendHistoryKey)){button.hidden=true;return}
     const history=readDeviceSettings(sendHistoryKey);
     const now=Date.now();
-    if(!history.firstRecordAt&&!history.lastSentAt){
+    if(!history.firstRecordAt&&!history.full){
       // Older records may predate the reminder, or lack an edit timestamp.
       history.firstRecordAt=records.reduce((first,row)=>Math.min(first,Date.parse(row.saved)||now),now);
       localStorage.setItem(sendHistoryKey,JSON.stringify(history));
     }
-    const due=now-(history.lastSentAt||history.firstRecordAt)>=sendInterval;
-    const changed=!history.lastSentAt||records.some(row=>Date.parse(row.saved)>history.exportedThrough);
+    const due=now-(history.full||history.firstRecordAt)>=sendInterval;
+    const changed=backupScope(history)>0;
     if(!due||!changed){button.hidden=true;return}
     if(!onOpen||history.shownOn===today()||document.hidden||$("tab-cal").hidden)return;
     history.shownOn=today();
@@ -815,17 +947,18 @@ $("monthlySendReminder").onclick=()=>{
   $("monthlySendReminder").hidden=true;
   showTab("send");
 };
-function recordSuccessfulSend(startedAt){
+function recordSuccessfulSend(startedAt,scope,snapshot){
   if(startedAt===null)return; // A header-only CSV contains no records.
-  $("monthlySendReminder").hidden=true;
+  if(scope==="full")$("monthlySendReminder").hidden=true;
   const now=Date.now();
   renderLastSend(now);
   try{
     const history=readDeviceSettings(sendHistoryKey);
     history.lastSentAt=now;
     // Records edited while the share sheet is open were not in this export.
-    history.exportedThrough=Math.max(history.exportedThrough||0,startedAt);
+    history[scope]=now;if(scope==="full")history.snapshot=snapshot;
     localStorage.setItem(sendHistoryKey,JSON.stringify(history));
+    renderLastSend(now);
   }catch{} // A completed export stays successful if its reminder date cannot be saved.
 }
 const q=v=>{const s=String(v??"");return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
@@ -843,7 +976,7 @@ function payCSV(){
 }
 async function copy(text,label,recordCount){
   const startedAt=recordCount?Date.now():null;
-  try{await navigator.clipboard.writeText(text);recordSuccessfulSend(startedAt);$("sendDone").textContent=`${label}을 복사했어요. 카톡 대화창에 길게 눌러 붙여넣으면 돼요.`;toast(`${label}을 복사했어요`)}
+  try{await navigator.clipboard.writeText(text);recordSuccessfulSend(startedAt,label.includes("달력")?"일정":"결제");$("sendDone").textContent=`${label}을 복사했어요. 카톡 대화창에 길게 눌러 붙여넣으면 돼요.`;toast(`${label}을 복사했어요`)}
   catch(e){$("restore").value=text;$("sendDone").textContent="자동 복사가 안 돼서 아래 칸에 넣어뒀어요. 길게 눌러 전체 선택 후 복사해주세요."}
 }
 function beforeExport(action){
@@ -876,8 +1009,8 @@ async function downloadFile(name,data,mime,opts){
   return "파일 다운로드를 요청했어요.";
 }
 async function save(name,text,mime,trackSend=true){
-  const startedAt=trackSend?Date.now():null;
-  try{const m=await downloadFile(name,mime?text:"\uFEFF"+text,mime,{share:true});recordSuccessfulSend(startedAt);$("sendDone").textContent=m;toast(m.includes("공유")?"공유 창을 열었어요":"파일을 저장했어요")}
+  const startedAt=trackSend?Date.now():null,snapshot=stamp(S.stays.concat(S.pays));
+  try{const m=await downloadFile(name,mime?text:"\uFEFF"+text,mime,{share:true});recordSuccessfulSend(startedAt,mime?"full":name.startsWith("현장")?"일정":"결제",snapshot);$("sendDone").textContent=m;toast(m)}
   catch(e){$("sendDone").textContent=e?.code==="declined"?"저장을 취소했어요.":"파일 저장에 실패했어요. 복사 버튼으로도 보낼 수 있어요."}
 }
 $("dlStay").onclick=beforeExport(()=>save(`현장달력_${today()}.csv`,stayCSV(),null,S.stays.length>0));
@@ -885,7 +1018,9 @@ $("dlPay").onclick=beforeExport(()=>save(`결제메모_${today()}.csv`,payCSV(),
 $("dlAll").onclick=beforeExport(()=>{
   let fx={};try{fx=JSON.parse(localStorage.getItem("fieldcal.fx")||"{}")}catch(e){}
   let priv={};try{priv=JSON.parse(localStorage.getItem("fieldcal.private")||"{}")}catch(e){}
-  const payload=JSON.stringify({version:1,exportedAt:new Date().toISOString(),stays:S.stays,pays:S.pays,fx,private:priv},null,2);
+  let source=localStorage.getItem("fieldcal.origin");
+  if(!source){source=uid();localStorage.setItem("fieldcal.origin",source)}
+  const payload=JSON.stringify({version:1,source,exportedAt:new Date().toISOString(),stays:S.stays,pays:S.pays,fx,private:priv},null,2);
   save(`현장달력_전체백업_${today()}.json`,payload,"application/json;charset=utf-8");
 });
 
@@ -903,6 +1038,22 @@ function currencyDigits(code){
   const digits=new Intl.NumberFormat("en",{style:"currency",currency:code}).resolvedOptions().maximumFractionDigits;
   return Math.max(2,digits);
 }
+function readAmount(){
+  const cur=payCurrency(), digits=currencyDigits(cur);
+  let text=fP.amount.value.trim();
+  if(cur==="KRW"){
+    if(!/^(?:\d+|\d{1,3}(?:[,.]\d{3})+)$/.test(text)||text.includes(",")&&text.includes("."))return null;
+    text=text.replace(/[,.]/g,"");
+  }else if(/^\d{1,3}(?:,\d{3})+\.\d+$/.test(text))text=text.replaceAll(",","");
+  else if(/^\d{1,3}(?:\.\d{3})+,\d+$/.test(text))text=text.replaceAll(".","");
+  else if(/^[1-9]\d{0,2}[.,]\d{3}$/.test(text)&&digits===2&&text.endsWith("000"))return null;
+  return paymentAmount(text,digits);
+}
+function amountPreview(){
+  const v=readAmount();
+  $("amountHint").textContent=!fP.amount.value?"":v===null?"통화와 구분자를 확인해 주세요":v.toLocaleString("ko-KR",{maximumFractionDigits:currencyDigits(payCurrency())})+" "+payCurrency();
+}
+fP.addEventListener("input",amountPreview);
 function paymentAmount(value,precision=2){
   if(typeof value!=="string"&&typeof value!=="number")return null;
   const input=String(value).trim().replace(",",".");
@@ -937,7 +1088,7 @@ function restoredPay(row){
   const bankRow=reviewed&&["N26","Wise"].includes(row.method);
   const legacyBankRow=bankRow&&row.memo==="연말 정리에서 표시";
   const signed=Number(row.signedAmount);
-  const precision=bankRow&&Math.abs(signed)===Number(row.amount)?currencyDigits(currency):2;
+  const precision=currencyDigits(currency);
   const amount=paymentAmount(row.amount,precision);
   if(!validDate(row.date)||amount===null||!currency||!backupBusinesses.has(biz)||(!merchant.trim()&&!legacyBankRow))return null;
   // 통장에서 분류한 행에는 분류 당시의 라벨이 있을 수 있어요.
@@ -980,12 +1131,12 @@ function paymentTotals(records){
 function mergeRecords(col,items){
   return withLatestRecords(()=>mergeLatestRecords(col,items));
 }
-async function mergeLatestRecords(col,items){
+async function mergeLatestRecords(col,items,target=S){
   const fields=col==="stays"?stayFields:payFields,legacyCount=col==="stays"?12:8;
   // Earlier exports have no IDs. Consume each matching row once to preserve two identical rides.
   const signature=o=>JSON.stringify(fields(o).slice(0,legacyCount).map(x=>String(x??"")));
   const available=new Map(),seenIds=new Map(),source=[],applied=[];
-  for(const o of S[col]){
+  for(const o of target[col]){
     const key=signature(o);
     if(!available.has(key))available.set(key,[]);
     available.get(key).push(o);
@@ -1000,8 +1151,8 @@ async function mergeLatestRecords(col,items){
       }
       seenIds.set(id,record.txKey);
     }
-    const byId=id&&S[col].find(x=>x.id===id);
-    const byBank=col==="pays"&&record.txKey&&S.pays.find(x=>x.txKey===record.txKey);
+    const byId=id&&target[col].find(x=>x.id===id);
+    const byBank=col==="pays"&&record.txKey&&target.pays.find(x=>x.txKey===record.txKey);
     if(byId&&byBank&&byId.id!==byBank.id){invalid++;continue}
     source.push(record);
     const existing=byId||byBank||(!id&&available.get(signature(record))?.pop());
@@ -1010,7 +1161,9 @@ async function mergeLatestRecords(col,items){
     }
     record.id=existing?.id||id||uid();
     record.saved=Number.isFinite(Date.parse(saved))?new Date(saved).toISOString():new Date().toISOString();
-    try{await put(col,record,{locked:true})}catch(failure){error=failure.message;break}
+    if(target!==S){
+      if(existing)target[col][target[col].indexOf(existing)]=record;else target[col].push(record);
+    }else try{await put(col,record,{locked:true})}catch(failure){error=failure.message;break}
     applied.push(record);
     if(existing)updated++;else added++;
   }
@@ -1108,16 +1261,130 @@ async function restoreSettings(data,file){
     (invalid?`, 형식 오류 ${invalid}개`:"")+
     (failed?`, 저장 실패 ${failed}개. ${[...new Set(errors)].join(" ")}`:"");
 }
+// A recovery file is valid only for the matching local import. Ordinary backups
+// still merge by modification time; importing an old copy is not an undo.
+const recoveryKey="fieldcal.beforeImport";
+async function restoreCheckpoint(token){
+  if(S.mode!=="local")return {error:"이 기기에 저장한 기록에서만 복구할 수 있어요."};
+  syncLocalRecords();
+  const stored=localStorage.getItem(recoveryKey), saved=JSON.parse(stored||"null");
+  if(!token||token!==saved?.undoToken)return {error:"이 기기의 마지막 복원 직전 파일만 되돌릴 수 있어요."};
+  const check=()=>{
+    if(lastRecordText!==saved.after||localStorage.getItem(recoveryKey)!==stored||
+       localStorage.getItem(saved.sourceKey)!==saved.sourceAfter)
+      throw Error("복원 이후 기록이 바뀌었어요. 현재 기록 보호를 위해 되돌리지 않았어요.");
+  };
+  check();
+  const before=JSON.parse(saved.before);
+  if(!confirm("마지막으로 불러온 기록을 되돌릴까요? 복원 전 일정 "+before.stays.length+"건, 결제 "+before.pays.length+"건으로 돌아가요. 설정과 환율은 유지해요.")){
+    return {error:"되돌리기를 취소했어요."};
+  }
+  await withLatestRecords(()=>{
+    check();
+    saveLocal(before.stays,before.pays);
+    S.stays=before.stays;S.pays=before.pays;
+    if(saved.sourceBefore===null)localStorage.removeItem(saved.sourceKey);
+    else localStorage.setItem(saved.sourceKey,saved.sourceBefore);
+    localStorage.removeItem(recoveryKey);
+    closeDeletedEditors();render();renderLastSend();window.FieldCalAnnual?.invalidate?.(true);
+  });
+  return {results:[],settings:"복원 직전의 일정과 결제로 되돌렸어요."};
+}
+
+// Compare full, identified exports outside the lock. Commit both collections in one write.
+async function compareBackup(data){
+  syncLocalRecords();
+  const before=lastRecordText, next={stays:S.stays.slice(),pays:S.pays.slice()},results=[],missing=[];
+  const key="fieldcal.import."+data.source, old=readDeviceSettings(key);
+  const sourceBefore=localStorage.getItem(key);
+  if(!Number.isFinite(Date.parse(data.exportedAt)))throw Error("전체 백업을 만든 날짜를 확인해 주세요.");
+  if(old.date&&Date.parse(data.exportedAt)<Date.parse(old.date)){
+    throw Error("이 기기에 이미 반영한 파일보다 오래된 백업이에요. 기록을 바꾸지 않았어요.");
+  }
+  const newer=Date.parse(data.exportedAt)>Date.parse(old.date);
+  const base={date:data.exportedAt};
+  for(const col of ["stays","pays"]){
+    const items=data[col].map(row=>({record:col==="stays"?restoredStay(row):restoredPay(row),id:row?.id,saved:row?.saved}));
+    results.push(await mergeLatestRecords(col,items,next));
+    base[col]=stamp(items.filter(i=>i.record&&i.id));
+    if(newer)for(const row of S[col]){
+      if(Object.hasOwn(old[col]||{},row.id)&&!Object.hasOwn(base[col],row.id)){
+        missing.push({row,col,changed:Date.parse(old[col][row.id])!==Date.parse(row.saved)});
+        base[col][row.id]=old[col][row.id];
+      }
+    }
+  }
+  if(results.some(r=>r.invalid))throw Error("읽지 못한 항목이 있어 전체 백업 적용을 중단했어요.");
+  if(S.stays.length||S.pays.length){
+    const panel=document.createElement("dialog");
+    panel.className="backupCompare";
+    panel.innerHTML='<form method="dialog"><h2>전체 백업 비교</h2>'+results.map(r=>"<p>"+esc(formatRestoreSummary(r))+"</p>").join("")+
+      (missing.length?"<strong>이전 파일에만 있던 기록 · 선택 시 삭제</strong>":"")+
+      missing.map(({row,changed},i)=>'<label><input type="checkbox" value="'+i+'" '+(changed?"disabled":"")+'> '+esc([row.date||row.start,row.merchant||row.site||row.kind,row.amount,row.currency,changed?"기기에서 수정됨 · 유지":""].join(" "))+'</label>').join("")+
+      '<p role="status"></p><div class="row"><button value="cancel" class="btn">취소</button><button value="apply" class="btn main">선택 반영</button></div></form>';
+    document.body.append(panel);
+    const selected=new Set();
+    panel.onchange=()=>{
+      selected.clear();for(const input of panel.querySelectorAll(":checked"))selected.add(missing[input.value].row);
+      const pays=next.pays.filter(r=>!selected.has(r));
+      panel.querySelector('[role=status]').textContent="삭제 "+selected.size+"건 · 적용 후 결제 "+pays.length+"건 "+paymentTotals(pays);
+    };
+    panel.onchange();panel.showModal();await new Promise(resolve=>panel.onclose=resolve);panel.remove();
+    if(panel.returnValue!=="apply")return null;
+    for(const {col,row} of missing)if(selected.has(row)){
+      next[col]=next[col].filter(o=>o!==row);delete base[col][row.id];
+    }
+  }
+  await withLatestRecords(()=>{
+    if(lastRecordText!==before||localStorage.getItem(key)!==sourceBefore)throw Error("다른 창에서 변경했어요. 다시 비교해 주세요.");
+    const after=JSON.stringify(next),sourceAfter=JSON.stringify(base);
+    if(after===before){
+      if(newer||!old.date){
+        writeStored(key,base);
+        const previous=readDeviceSettings(recoveryKey);
+        if(previous.undoToken&&previous.after===after&&previous.sourceKey===key&&previous.sourceAfter===sourceBefore){
+          writeStored(recoveryKey,{...previous,sourceAfter});
+        }
+      }
+      return;
+    }
+    const prior=localStorage.getItem(recoveryKey);
+    try{
+      if(before)writeStored(recoveryKey,{undoToken:uid(),before,after,sourceKey:key,sourceBefore,sourceAfter});
+      writeStored(key,base);
+      saveLocal(next.stays,next.pays);
+    }catch(error){
+      for(const [k,v] of [[key,sourceBefore],[recoveryKey,prior]]){
+        if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);
+      }
+      throw error;
+    }
+    Object.assign(S,next);closeDeletedEditors();render();renderLastSend();
+    window.FieldCalAnnual?.invalidate?.();
+  });
+  return results;
+}
+$("previousBackup").onclick=async()=>{
+  try{
+    const old=readDeviceSettings(recoveryKey);
+    if(!old.undoToken&&!old.pays){toast("복원 직전 기록이 없어요");return}
+    const copy=old.undoToken?{...JSON.parse(old.before),undoToken:old.undoToken}:old;
+    toast(await downloadFile("복원직전.json",JSON.stringify(copy),"application/json"));
+  }catch{toast("파일을 받지 못했어요")}
+};
 async function restoreJSONText(text,file){
   let data;
   try{data=JSON.parse(text.replace(/^\uFEFF/,""))}catch(e){return {error:"JSON 백업 파일 형식이 올바르지 않아요"}}
+  if(data?.undoToken)return restoreCheckpoint(data.undoToken);
   if(!data||(!Array.isArray(data.stays)&&!Array.isArray(data.pays)))return {error:"현장 달력 전체 백업 JSON 파일이 아니에요"};
-  const results=[];
-  if(Array.isArray(data.stays)&&data.stays.length){
+  const compare= S.mode==="local"&&Array.isArray(data.stays)&&Array.isArray(data.pays)&&typeof data.source==="string"&&/^[\w-]+$/.test(data.source);
+  const results=compare?await compareBackup(data):[];
+  if(!results)return {error:"복원을 취소했어요."};
+  if(!compare&&Array.isArray(data.stays)&&data.stays.length){
     const items=data.stays.map(o=>({record:restoredStay(o),id:o?.id,saved:o?.saved}));
     results.push(await mergeRecords("stays",items));
   }
-  if(Array.isArray(data.pays)&&data.pays.length){
+  if(!compare&&Array.isArray(data.pays)&&data.pays.length){
     const items=data.pays.map(o=>({record:restoredPay(o),id:o?.id,saved:o?.saved}));
     results.push(await mergeRecords("pays",items));
   }
@@ -1260,10 +1527,160 @@ async function applySetupHash(){
 }
 applySetupHash();addEventListener("hashchange",applySetupHash);
 
+let currentDay=today();
+const draftKey="fieldcal.draft.";
+function leaveDraft(col){
+  if(!dirty.has(col))return true;
+  if(!confirm(col==="stays"?"작성 중인 일정을 비울까요?":"작성 중인 결제를 비울까요?"))return false;
+  clearDraftData(col);return true;
+}
+let tabDraftId=uid();
+try{tabDraftId=sessionStorage.getItem("fieldcal.window")||tabDraftId;sessionStorage.setItem("fieldcal.window",tabDraftId)}catch{}
+function clearDraftData(col){
+  if(!dirty.delete(col))return;
+  try{sessionStorage.removeItem(draftKey+col);localStorage.removeItem(draftKey+col+"."+tabDraftId)}catch{}
+}
+function snapshotDrafts(){
+  try{
+    for(const col of dirty){
+      const form=col==="stays"?fS:fP;
+      const key=draftKey+col+"."+tabDraftId;
+      // Keep an unclaimed draft when the user starts another edit first.
+      const pending=$("resumeDraft").querySelector('[data-draft="'+col+'"]');
+      if(pending?.dataset.key===key){
+        const prior=sessionStorage.getItem(draftKey+col)||localStorage.getItem(key);
+        if(prior){
+          const separate=draftKey+col+"."+uid();
+          localStorage.setItem(separate,JSON.stringify({...JSON.parse(prior),closed:true}));
+          pending.dataset.key=separate;
+        }
+      }
+      const fields=Array.from(form.elements).filter(el=>el.name||el.id).map(el=>[el.id,el.name,el.value,el.checked]);
+      const text=JSON.stringify({fields,orig:editingOriginal[col],returnDate,at:Date.now(),mode:dateMode,detailsOpen:$("payMoreDetails").open});
+      sessionStorage.setItem(draftKey+col,text);
+      localStorage.setItem(key,text);
+    }
+    return true;
+  }catch{return false}
+}
+async function offerDrafts(recheck=false){
+  // Closing a mobile tab may skip pagehide. A browser-held lock ends with the tab.
+  let live;
+  if(navigator.locks?.query){
+    try{
+      const prefix="fieldcal.window.";
+      if(!recheck)navigator.locks.request(prefix+tabDraftId,()=>new Promise(()=>{})).catch(()=>{});
+      const {held}=await navigator.locks.query();
+      live=new Set(held.map(lock=>lock.name).filter(name=>name.startsWith(prefix)).map(name=>name.slice(prefix.length)));
+    }catch{}
+  }
+  // An immediate reopen can precede release of the previous tab's lock.
+  if(!recheck&&live?.size>1)setTimeout(()=>offerDrafts(true),900);
+  for(const col of ["stays","pays"]){
+    if($("resumeDraft").querySelector('[data-draft="'+col+'"]'))continue;
+    let d,key=draftKey+col+"."+tabDraftId;
+    try{
+      d=JSON.parse(sessionStorage.getItem(draftKey+col));
+      if(!d){
+        const drafts=Object.keys(localStorage).filter(k=>k.startsWith(draftKey+col+"."))
+          .map(k=>[k,JSON.parse(localStorage.getItem(k))]).filter(([k,v])=>v?.fields&&(live?!live.has(k.split(".").at(-1)):v.closed)).sort((a,b)=>b[1].at-a[1].at);
+        if(drafts.length)[key,d]=drafts[0];
+      }
+    }catch{}
+    if(!d?.fields||dirty.has(col))continue;
+    const row=document.createElement("div"),stay=col==="stays";
+    row.dataset.draft=col;row.dataset.key=key;
+    row.innerHTML=(stay?"일정":"결제")+" 작성 중 "+'<button class="btn small tint">이어 쓰기</button> <button class="btn small">버리기</button>';
+    $("resumeDraft").hidden=false;$("resumeDraft").append(row);
+    row.onclick=e=>{
+      if(!e.target.closest("button"))return;
+      key=row.dataset.key;
+      if(e.target.textContent==="버리기"){
+        if(key===draftKey+col+"."+tabDraftId)sessionStorage.removeItem(draftKey+col);
+        localStorage.removeItem(key)
+      }
+      else{
+        if(dirty.has(col)){toast("먼저 작성 중인 기록을 저장해 주세요.");return}
+        try{syncLocalRecords()}catch(error){toast(error.message);return}
+        if(d.orig&&!S[col].some(o=>JSON.stringify(o)===JSON.stringify(d.orig))){toast("원본이 변경되었어요. 최신 기록을 확인해 주세요.");return}
+        // Never let a newly resumed form inherit the ID of an unrelated open editor.
+        if(stay)resetStay();else{resetPay();$("paidNotice").hidden=true}
+        showTab(stay?"cal":"pay");
+        if(d.orig)stay?editStay(d.orig.id):editPay(d.orig.id);
+        if((stay?S.editStay:S.editPay)!==(d.orig?.id??null)){toast("기존 기록을 다시 확인해 주세요.");return}
+        const form=stay?fS:fP;
+        for(const [id,name,value,checked] of d.fields){
+          const el=id?$(id):Array.from(form.elements).find(e=>e.name===name&&e.value===value);
+          if(!el||el.form!==form||el.tagName==="BUTTON")continue;
+          if(["radio","checkbox"].includes(el.type))el.checked=checked;else el.value=value;
+        }
+        if(stay){dateMode=d.orig?d.mode||"":"";endTouched=true;syncDraft(true);goToStayForm()}
+        else{
+          returnDate=d.returnDate||"";currencyTouched=true;$("payMoreDetails").open=!!d.detailsOpen;
+          const val=id=>d.fields.find(r=>r[0]===id)?.[2];
+          syncPayDetails(val("pRegion"),val("pVat"));amountPreview()
+        }
+        row.remove();
+        dirty.add(col);if(snapshotDrafts()&&key!==draftKey+col+"."+tabDraftId)localStorage.removeItem(key);
+      }
+      row.remove();$("resumeDraft").hidden=!$("resumeDraft").children.length;
+    };
+  }
+}
+function refreshDate(){
+  if(currentDay===today())return;
+  currentDay=today();
+  if(!dirty.has("stays")&&!S.editStay){resetStay();monthBoard.clearDraft()}
+  if(!dirty.has("pays")&&!S.editPay&&!returnDate)resetPay();
+  render();window.FieldCalAnnual?.refreshYear?.()
+}
+function setupFlow(){
+  const kind=fP.querySelector('[name="biz"]').closest('[role=radiogroup]').parentElement;
+  kind.classList.add("full");fP.querySelector("[data-business]").before(kind);
+  const stickySave=()=>fS.classList.toggle("editing",!$("tab-cal").hidden&&fS.getBoundingClientRect().top<180);
+  addEventListener("scroll",stickySave,{passive:true});
+  const recent=$("recentSites");
+  const more=document.createElement("button");more.type="button";more.textContent="더 보기";more.className="chip";
+  $("recentWrap").append(more);more.onclick=()=>more.textContent=recent.classList.toggle("expanded")?"접기":"더 보기";
+  $("lodge").parentElement.after($("dayHoursField"));
+  stickySave();
+  $("tab-send").prepend($("dlAll").closest(".card"));
+  
+  if($("appUpdateCard")){
+    const shortcut=document.createElement("button");
+    shortcut.className="btn small tint";shortcut.textContent="앱 업데이트로";
+    shortcut.onclick=()=>$("appUpdateCard").scrollIntoView({block:"center"});
+    $("deviceSettingsDetails").append(shortcut)
+  }
+  $("settingsLink").onclick=()=>{
+    showTab("send");$("deviceSettingsDetails").open=true;$("deviceSettingsDetails").scrollIntoView({block:"center"});
+  };
+  $("blankPayment").onclick=()=>openPayForDate(fS.start.value);
+  for(const [form,col] of [[fS,"stays"],[fP,"pays"]]){
+    const remember=()=>{dirty.add(col);queueMicrotask(snapshotDrafts)};
+    form.oninput=remember;
+    form.onchange=remember;
+    form.addEventListener("click",e=>{if(e.target.closest(".chip,.pay-cat,[data-preset]"))remember()});
+  }
+  addEventListener("pagehide",event=>{
+    if(snapshotDrafts()&&!event.persisted)for(const col of dirty){
+      const key=draftKey+col+"."+tabDraftId;
+      try{localStorage.setItem(key,JSON.stringify({...JSON.parse(sessionStorage.getItem(draftKey+col)),closed:true}))}catch{}
+    }
+  });
+  addEventListener("pageshow",refreshDate);
+  document.addEventListener("visibilitychange",()=>document.hidden?snapshotDrafts():refreshDate());
+  document.addEventListener("click",e=>{
+    const button=e.target.closest("#offlineApply,#appCheckUpdate");
+    if(button&&/지금 업데이트|새로고침/.test(button.textContent)&&!snapshotDrafts()){
+      e.stopImmediatePropagation();toast("임시 저장 실패 · 먼저 기록을 저장해 주세요")
+    }
+  },true);
+}
 /* ── 시작 ── */
 checkStorageProtection();
 try{syncLocalRecords()}catch{/* The persistent warning keeps damaged records recoverable. */}
-resetStay();resetPay();render();
+setupFlow();resetStay();resetPay();render();offerDrafts();
 checkSendReminder(true);
 window.addEventListener("storage",event=>{
   if(event.storageArea!==localStorage)return;

@@ -2,7 +2,12 @@
 if (!document.currentScript?.dataset.expired) window.FieldCalFiles=(()=>{
 document.currentScript.dataset.started = "true";
 /* ── 기본 도구 ── */
-const cents=x=>Math.round(x*100);
+// Round half cents away from zero on both sides of a refund.
+function cents(x){
+  const [significand,exponent="0"]=String(Math.abs(x)).split("e");
+  const units=Math.round(Number(significand+"e"+(Number(exponent)+2)));
+  return x<0&&units?-units:units;
+}
 const eur=c=>(c<0?"-":"")+(Math.abs(c)/100).toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
 const plain=c=>(c/100).toFixed(2);
 function num(t){
@@ -13,6 +18,13 @@ function num(t){
   if(s.includes(",")&&s.includes("."))s=s.lastIndexOf(",")>s.lastIndexOf(".")?s.replace(/\./g,""):s.replace(/,/g,"");
   const value=Number(s.replace(",","."));
   return Number.isSafeInteger(Math.round(value*100))?value:null;
+}
+function currencyAmount(raw,currency){
+  if(currency!=="KRW")return num(raw);
+  let text=String(raw??"").trim();
+  if(/^[+-]?\d{1,3}(?:(?:,\d{3})+|(?:\.\d{3})+)$/.test(text))text=text.replace(/[.,]/g,"");
+  const value=num(text);
+  return Number.isSafeInteger(value)?value:null;
 }
 function day(t){
   const s=String(t??"").trim().split(/[T ](?=\d{2}:\d{2})/,1)[0];
@@ -154,6 +166,9 @@ function bankTable(text,file,kind,audit){
   const has=names=>names.some(s=>keys.includes(s.toLowerCase()));
   const dates=kind==="N26"?bankDates:["Date",...wiseBooking,...wiseFinished,...wiseCreated];
   const amounts=kind==="N26"?n26Amounts:has(["Direction"])?["Source amount (after fees)","Target amount (after fees)"]:["Amount"];
+  if(kind==="N26"&&(has(["TransferWise ID","Wise ID","Source amount (after fees)"])||has(["Currency"])&&!has(["Amount (EUR)","Betrag (EUR)"]))){
+    audit.push([file,header?.line||1,"파일 오류","N26 유로 명세가 아니에요. Wise 명세는 Wise 칸에 넣어 주세요."]);return [];
+  }
   if(!header||header.malformed||new Set(keys).size!==keys.length||!has(dates)||!has(amounts)){
     audit.push([file,header?.line||1,"파일 오류","날짜·금액 열 또는 CSV 제목 행을 확인해 주세요. 파일을 제외했어요."]);
     return [];
@@ -177,7 +192,7 @@ function wiseFields(row){
   const direction=pick(row,"Direction").toUpperCase(),out=direction==="OUT";
   const amountText=pick(row,direction?(out?"Source amount (after fees)":"Target amount (after fees)"):"Amount");
   const currency=pick(row,direction?(out?"Source currency":"Target currency"):"Currency").toUpperCase();
-  let amount=num(amountText);
+  let amount=currencyAmount(amountText,currency);
   if(direction&&amount!==null)amount=out?-Math.abs(amount):Math.abs(amount);
   return {direction,out,amountText,amount,currency};
 }
@@ -219,7 +234,7 @@ function loadN26(texts,year,audit=[],names=[]){
       const party=pick(r,"Partner Name","Partnername","Payee","Empfänger","Zahlungsempfänger");
       const details=[pick(r,"Payment Reference","Verwendungszweck","Zahlungsreferenz"),pick(r,"Type","Transaction type","Transaktionstyp","Typ")].filter(Boolean).join(" ");
       const currency=pick(r,"Original Currency","Type Foreign Currency","Original Currency Code","Originalwährung").toUpperCase()||"EUR";
-      const original=num(pick(r,"Original Amount","Amount (Foreign Currency)","Originalbetrag"));
+      const original=currencyAmount(pick(r,"Original Amount","Amount (Foreign Currency)","Originalbetrag"),currency);
       const t=tx("N26",when,cents(amount),party,details,currency,original);
       t.bankId=bankId(r);
       rows.push(t);
@@ -231,12 +246,22 @@ function loadWise(texts,year,warn,manualRates,audit=[],names=[]){const files=[],
   const tables=texts.map((t,i)=>bankTable(t,names[i]||"Wise CSV","Wise",audit));
   const settled=r=>!pick(r,"Status")||["COMPLETED","OUTGOING_PAYMENT_SENT","FUNDS_CONVERTED"].includes(pick(r,"Status").toUpperCase());
   indexWiseDates(tables,settled);
-  for(const table of tables)for(const {row:r,dates,dateGroup} of table){
+  for(const table of tables)for(const {row:r,dates,dateGroup,cash,file,line} of table){
     if(!settled(r))continue;
     if(dateGroup&&(dateGroup.best.size!==1||!dateGroup.best.has(dates.when)))continue;
     const m=pick(r,"Description","Reference").match(/converted\s+([\d.,]+)\s+EUR\s+to\s+([\d.,]+)\s+([A-Z]{3})/i);
     if(!m)continue;
-    const {when}=dates,eur=num(m[1]),foreign=num(m[2]);
+    const {when}=dates,foreign=currencyAmount(m[2],m[3].toUpperCase());
+    let eur=num(m[1]);
+    // A grouped EUR total like "1,000" needs evidence from the debit column.
+    if(/^[1-9]\d{0,2}(?:,\d{3})+$|^[1-9]\d{0,2}(?:\.\d{3})+$/.test(m[1])){
+      const grouped=Number(m[1].replace(/[,.]/g,""));
+      if(cash.currency==="EUR"&&cash.amount===-grouped)eur=grouped;
+      else{
+        audit.push([file,line,"제외","Wise 환전 문구의 유로 금액이 모호해서 이 환율을 제외했어요."]);
+        continue;
+      }
+    }
     if(when&&eur>0&&foreign>0)(conv[m[3].toUpperCase()]??=[]).push([when,foreign/eur]);
   }
   for(const k in conv)conv[k].sort((a,b)=>a[0].localeCompare(b[0]));

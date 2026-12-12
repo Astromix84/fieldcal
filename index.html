@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="dfd2a96b7bc1">
+<meta name="fieldcal-release" content="718dc6157fd4">
 </head>
 <body>
 <header class="top">
@@ -26,7 +26,7 @@
         <img class="logo" src="teal-192.png" width="28" height="28" alt="">
         현장 달력
       </h1>
-      <p class="state" id="state" role="status"></p>
+      <p class="state" id="state" role="status"></p><button class="settingsLink" type="button" id="settingsLink">설정</button>
     </div>
     <div id="startup" class="state">
       <span id="startupMessage" role="status">현장 달력을 여는 중…</span>
@@ -44,9 +44,11 @@
 </header>
 
 <main inert>
+<div id="resumeDraft" class="card" hidden></div>
 <div class="inapp-warn" id="inappWarn" role="alert" hidden></div>
 <section id="tab-cal">
   <button id="monthlySendReminder" class="btn tint" type="button" hidden>이번 달 보내기를 아직 안 했어요 · 보내기 열기</button>
+  <div id="todayBox" class="card"></div>
   <section class="card" id="calBoard" aria-labelledby="calMonthLabel">
     <div class="cal-head">
       <div class="cal-nav">
@@ -66,16 +68,18 @@
     <div id="calDraftBar" hidden>
       <span id="calDraftText" role="status"></span>
       <div class="row">
-        <button class="btn small tint" type="button" id="calGoForm">일정 적기로</button>
+        <button id="blankPayment" class="btn small" type="button">결제 적기</button><button class="btn small tint" type="button" id="calGoForm">일정 적기로</button>
         <button type="button" id="calDraftClear" aria-label="선택 해제">×</button>
       </div>
     </div>
     <div class="row" id="calHomeActions" hidden><button class="btn main" id="calHomeSave" type="button" disabled>선택한 0일 재택 저장</button><button class="btn" type="button" id="calHomeCancel">취소</button></div>
     <div id="calDayDetail" tabindex="-1" hidden></div>
   </section>
-  <form class="card" id="fStay" novalidate>
+  <button class="btn tint" id="openStay" type="button">+ 일정 직접 적기</button>
+  <button class="btn tint" id="backYear" type="button" hidden>연말 정리로 돌아가기</button>
+  <form class="card" id="fStay" novalidate hidden>
     <h2 id="stayTitle" tabindex="-1">일정 적기</h2>
-    <p class="hint">이동일은 앞 일정 끝날과 다음 첫날을 같은 날로 적어주세요.</p>
+    <button id="changeDates" type="button" class="btn tint full" hidden></button><p id="overlapNote" role="status" hidden></p>
     <div class="chip-block" id="recentWrap" hidden>
       <p class="chip-title">최근 현장 빠르게 채우기</p>
       <div class="chips" id="recentSites"></div>
@@ -107,9 +111,9 @@
       <p class="full hint" id="dayHelp" style="margin:-2px 0 4px" hidden></p>
       <div class="full trip-only"><label for="cc">출장 나라</label><select id="cc" name="country"></select></div>
       <div class="trip-only"><label for="city">도시</label><input id="city" name="city" list="cities" autocomplete="off" placeholder="예: 도시 이름"></div>
-      <div class="trip-only"><label for="site">현장</label><input id="site" name="site" list="sites" autocomplete="off" placeholder="예: 현장 이름"></div>
+      <div class="trip-only"><label for="site">현장 <small>필수</small></label><input id="site" name="site" list="sites" autocomplete="off" placeholder="예: 현장 이름"></div>
       <div class="trip-only"><label for="client">고객</label><input id="client" name="client" list="clients" autocomplete="off" placeholder="예: 고객사 이름"></div>
-      <div class="trip-only"><label for="lodge">숙소</label><select id="lodge" name="lodging"><option>직접결제</option><option>회사제공</option><option>숙박없음</option></select></div>
+      <div class="trip-only"><label for="lodge">숙박 여부</label><select id="lodge" name="lodging"><option>직접결제</option><option>회사제공</option><option value="숙박없음">매일 귀가</option></select></div>
       <div class="full trip-only"><label>숙박비·출장비에 포함된 식사</label>
         <div class="checks">
           <label><input type="checkbox" name="b"><span>아침</span></label>
@@ -121,7 +125,7 @@
       <div class="full"><label for="m1">메모</label><input id="m1" name="memo" autocomplete="off" placeholder="특이사항 (선택)"></div>
     </div>
     <p class="err" id="stayErr" role="alert"></p>
-    <div class="row"><button class="btn main" type="submit" id="staySave">저장하기</button><button class="btn" type="button" id="stayCancel" hidden>취소</button></div>
+    <div class="row saveRow"><button class="btn main" type="submit" id="staySave">저장하기</button><button class="btn" type="button" id="stayCancel" hidden>취소</button></div>
   </form>
   <datalist id="clients"></datalist>
   <datalist id="cities"></datalist>
@@ -130,6 +134,7 @@
 </section>
 
 <section id="tab-pay" hidden>
+  <div class="card" id="paidNotice" hidden></div>
   <form class="card" id="fPay" novalidate>
     <h2 id="payTitle">결제 메모</h2>
     <p class="hint">현금·한국카드·Wise 결제를 적어요. N26은 통장에서 읽어요.</p>
@@ -140,7 +145,7 @@
       </div>
       <div class="pay-field">
         <label for="p2">금액</label>
-        <input id="p2" name="amount" inputmode="decimal" placeholder="예: 25.50" required>
+        <input id="p2" name="amount" inputmode="decimal" placeholder="예: 25.50" required><small id="amountHint" role="status"></small>
       </div>
       <div class="full chips" id="payDateQuick">
         <button type="button" class="chip ghost" data-pday="0">오늘</button>
@@ -196,7 +201,7 @@
       </details>
     </div>
     <p class="err" id="payErr" role="alert"></p>
-    <div class="row"><button class="btn main" type="submit">저장하기</button><button class="btn" type="button" id="payCancel" hidden>취소</button></div>
+    <div class="row saveRow"><button class="btn main" type="submit">저장하기</button><button class="btn" type="button" id="payCancel" hidden>취소</button></div>
   </form>
   <div id="payFilterBar" class="mode" role="group" aria-label="결제 메모 표시" hidden>
     <button type="button" data-pay-filter="manual">직접 메모</button>
@@ -213,12 +218,12 @@
   </div>
   <div class="card">
     <h2>이 앱 기록 백업 · 보내기</h2>
-    <p id="lastSendStatus" class="hint" role="status">아직 백업해 보낸 기록이 없어요. 한 달에 한 번 보내두면 안전해요.</p>
+    <p id="backupScope"></p><strong id="fullStatus"></strong><p id="lastSendStatus" class="hint" role="status">아직 백업해 보낸 기록이 없어요. 한 달에 한 번 보내두면 안전해요.</p>
     <button class="btn main export-btn" type="button" id="dlAll">전체 기록 백업 보내기 (카톡·파일)</button>
     <p class="note" id="sendHint">현장 달력·결제 메모·설정이 파일 하나로 한 번에 보내져요.</p>
     <details id="sendMoreDetails" class="mini-help">
       <summary>달력·결제 메모 따로 보내기 (CSV·복사)</summary>
-      <div class="export-grid">
+      <p id="partialStatus"></p><div class="export-grid">
         <button class="btn" type="button" id="cpStay">현장 달력 복사</button>
         <button class="btn" type="button" id="cpPay">결제 메모 복사</button>
         <button class="btn export-btn" type="button" id="dlStay">현장 달력 CSV</button>
@@ -248,7 +253,7 @@
       <div id="restoreFields"></div>
       <div class="row"><button type="button" class="btn main" id="applyRestoreChoice">선택한 값 적용</button><button type="button" class="btn" id="skipRestoreChoice">모두 유지</button></div>
     </div>
-    <p class="done" id="restoreDone" role="status"></p>
+    <button type="button" class="btn small" id="previousBackup">복원 직전 기록 받기</button><p class="done" id="restoreDone" role="status"></p>
   </div>
   <div class="card">
     <details id="deviceSettingsDetails" class="mini-help" open>
@@ -320,7 +325,13 @@
     <div class="row"><button class="btn main" type="button" id="aGo">정리하기</button></div>
     <p class="done" id="aMsg" role="status"></p>
   </div>
+  <nav id="yearSteps" hidden aria-label="정리 단계">
+    <button data-jump="aYear">1 자료</button><button data-jump="aChk">2 분류</button><button data-jump="aSum">3 검토</button><button data-jump="aXlsx">4 파일</button>
+  </nav>
+  <div id="aChk"></div>
   <div class="card" id="aOut" hidden>
+    <div id="workLeft"></div>
+    <button class="btn tint" id="undoBatch" hidden>방금 확정 되돌리기</button>
     <h2>정리 결과</h2>
     <div id="aSum"></div>
     <div id="aFx"></div>
@@ -329,14 +340,13 @@
     <section id="aApprove" aria-labelledby="aApproveTitle" hidden>
       <h3 id="aApproveTitle"></h3>
       <p class="hint">자동 추천된 업무비용이에요. 확인 후 확정해야 Sorted에 올릴 CSV에 들어가요.</p>
-      <button id="aApproveAll" type="button" class="btn main"></button>
       <div id="aApproveGroups"></div>
+      <button id="aApproveAll" type="button" class="btn main"></button>
     </section>
     <h3 class="file-sub" id="aCatsTitle" hidden>Sorted에 올릴 CSV</h3>
     <div class="row" id="aCats"></div>
     <p class="note" id="aExportNote" role="status"></p>
   </div>
-  <div id="aChk"></div>
 </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

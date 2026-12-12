@@ -624,3 +624,96 @@ main>section.is-moving{transition:transform .2s cubic-bezier(.22,.8,.24,1),opaci
 }
 /* 다크모드: 회색 칩·버튼도 윤곽이 보이게 */
 .chip.ghost,.sw .chip:not([aria-pressed=true]),.btn:not(.main):not(.tint):not(.danger){box-shadow:inset 0 0 0 1px var(--field-rim)}
+
+
+/* 날짜별 기록과 검토 */
+.settingsLink,.dayBill,#workLeft button,#yearSteps button{
+  border:0;border-radius:12px;background:var(--soft);color:var(--ink);
+  font:inherit;font-size:.84rem;font-weight:700;min-height:44px;min-width:44px;padding:7px 12px;cursor:pointer}
+.settingsLink{color:var(--blue-ink);background:none;padding:0}
+#todayBox{padding:14px 17px;border-left:4px solid var(--blue);line-height:1.55}
+#todayBox strong,#amountHint,#fullStatus{color:var(--blue-ink)}
+#todayBox>div:not(.row),#backupScope,#partialStatus{font-size:.87rem;color:var(--mute);margin:3px 0}
+#todayBox .row,#calDayDetail .row,#paidNotice .row,#calDraftBar .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#todayBox .row button,.dayBill{flex:auto}
+.dayBill{display:flex;justify-content:space-between;width:100%;margin-top:6px;text-align:left;gap:6px;flex-wrap:wrap}
+#overlapNote{font-size:.87rem;padding:10px;border-radius:10px;background:light-dark(#fff3dd,#422d15);color:light-dark(#84410b,#ffda98)}
+#fPay #payDateQuick .chip,.pay-cat,.sw .chip,.btn.small,#recentSites button{min-height:44px;min-width:44px}
+#fStay.editing .saveRow,#fPay .saveRow{position:sticky;bottom:0;z-index:4}
+.saveRow{padding:10px 0 max(10px,env(safe-area-inset-bottom));background:var(--card)}
+input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#paidNotice,#calDayDetail,#deviceSettingsDetails{scroll-margin-block:144px 96px}
+.toast{bottom:calc(92px + env(safe-area-inset-bottom));pointer-events:none}
+.backupCompare{background:var(--card);color:var(--ink);border:none;border-radius:20px;width:min(92%,500px);padding:24px;max-height:84dvh}
+.backupCompare::backdrop{background:#10282880}
+.backupCompare label,.allEntries label{display:flex;align-items:center;gap:8px;min-height:44px}
+.backupCompare input,.allEntries input{appearance:auto;display:inline;width:20px;height:20px;flex:none;accent-color:var(--blue)}
+#yearSteps,#workLeft{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+#yearSteps button,#workLeft button{flex:1 auto;color:var(--blue-ink)}
+#workLeft button:disabled{color:var(--mute);font-weight:500}
+#yearSteps button:hover,#workLeft button:enabled:hover{box-shadow:inset 0 0 0 2px currentColor}
+#undoBatch{width:100%;margin-bottom:12px}
+#deck:not(:has(.fin)){height:auto;touch-action:pan-y}
+#deck .sw.top{position:relative;inset:auto;min-height:17rem;overflow:visible}
+#deck .sw:not(.top){display:none}
+#deck .big{font-size:clamp(1.25rem,7vw,2rem);white-space:nowrap}
+#deck .chips{margin-top:6px}
+#deck details{touch-action:pan-y}
+#deck summary{color:var(--blue-ink);font-size:.87rem;font-weight:700;padding:12px 0;cursor:pointer}
+#deck .dates li{flex-wrap:wrap}
+#deck .dates{overflow:visible}
+#calDraftBar{flex-wrap:wrap}
+#calDraftBar .row{flex:1 1 auto;justify-content:flex-end}
+#calDraftBar .btn{white-space:normal}
+#changeDates{margin-block:8px;width:100%}
+@media(max-width:365px){
+  #fPay .pay-field,#s1:where(input),#fStay .grid>div:has(#s1,#s2){grid-column:1/-1}
+  #todayBox .row button{padding-inline:10px}
+}
+@media(min-width:1000px){
+  main:has(#tab-year:not([hidden])){max-width:1380px}
+  #tab-year:not([hidden]):has(#aOut:not([hidden])){display:grid;grid-template-columns:minmax(0,1.6fr) minmax(350px,1fr);gap:18px;align-items:start}
+  #tab-year>.card:first-child,#yearSteps{grid-column:1/-1}
+  #tab-year:has(#aOut:not([hidden]))>.card:first-child{max-height:320px;overflow:auto}
+  #tab-year #aOut{grid-column:2;position:sticky;top:115px;max-height:calc(100dvh - 140px);overflow:auto}
+  #aChk{grid-column:1;min-width:0}
+  #aChkList .item{display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,1.4fr);gap:6px 14px}
+  #aChkList .item>*{grid-column:1}
+  #aChkList .item>.acts{grid-column:2;grid-row:1/4;align-self:center}
+}
+
+#bulkBar{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:10px}
+#bulkBar select{flex:1}
+#aChkList input[type=checkbox]{width:22px;height:22px;appearance:auto;accent-color:var(--blue);flex:none}
+.savedText{color:var(--blue-ink);font-size:.85rem}
+#fStay:not(.editing) #overlapNote:empty{display:none}
+#deck .allEntries[open] .dates{max-height:16rem;overflow:auto}
+#deck .sw.top:has(details[open]){touch-action:pan-y}
+#deck .big{font-size:min(1.8rem,7vw)}
+#yearSteps button{background:var(--blue-bg)}
+#workLeft button:enabled{background:var(--blue-bg)}
+#calDayDetail .row button{flex:auto}
+#dayHoursField{scroll-margin-block:150px 90px}
+#paidNotice strong,#todayBox,.dayBill{overflow-wrap:anywhere}
+#openStay,#backYear{width:100%;margin-bottom:12px}
+#recentSites:not(.expanded)>button:nth-child(n+4),#recentWrap:not(:has(#recentSites button:nth-child(4)))>button{display:none}
+#recentWrap>button{margin-top:8px;min-height:44px}
+#stayList .acts .danger,#payList .acts .danger{margin-inline-start:auto}
+#stayTitle small{color:var(--mute)}
+#fStay .saveRow{scroll-margin-bottom:120px}
+#yearSteps [aria-current=step]{background:var(--blue);color:white}
+#workLeft button{font-variant-numeric:tabular-nums}
+#amountHint:not(:empty){display:block;min-height:1.3em}
+#fPay .pay-field input{flex:none}
+@media(max-width:480px){#fPay .pay-field input{padding-inline:9px}}
+#calBoard{scroll-margin-top:116px}
+#todayBox:not(:has([data-today-pay])) .row button:first-child{background:var(--blue);color:white}
+#tab-year>.card:first-child{scroll-padding:14px}
+#yearSteps button{font-weight:700}
+#fStay .saveRow,#fPay .saveRow{border-radius:12px}
+#yearSteps{scroll-margin-top:132px}
+#todayBox .row button{min-height:44px}
+#bulkBar{align-items:center}
+#calDayDetail .cal-day-warning{font-weight:600}
+#fStay #changeDates{font-variant-numeric:tabular-nums}
+#calDraftBar .row{margin:0}
+@media(max-width:389px){#calDraftBar .row{width:100%}#calDraftBar .btn{flex:auto}}
