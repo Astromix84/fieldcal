@@ -156,8 +156,8 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     host.innerHTML=`<section class="panel">${meta}<div class="round-hero">
       <div class="date-line"><b>${esc(t.when)} · ${esc(t.source)}</b><span class="tagline">${income?"입금":"출금"}</span></div>
       <h2>${esc(t.party||t.text||"이름 없는 거래")}</h2>
-      <strong class="figure">${esc(eur(Math.abs(t.c)))}€</strong>
-      <p class="fineprint">${esc([t.cur!=="EUR"&&t.orig!=null?Math.abs(t.orig)+" "+t.cur:"",reviewLabel(t),context].filter(Boolean).join(" · "))}</p></div>
+      <strong class="figure">${esc(!t.c&&t.orig?FC.ui.flow(t.orig,t.cur):FC.ui.flow(t.c/100))}</strong>
+      <p class="fineprint">${esc([t.cur!=="EUR"&&t.orig!=null&&t.c?FC.ui.flow(t.orig,t.cur):"",reviewLabel(t),context].filter(Boolean).join(" · "))}</p></div>
       <h3>${category?"어떤 비용인가요?":label}</h3><div class="round-actions">
       ${category?'<select id="roundCat" aria-label="비용 분류"><option value="">분류를 선택하세요</option>'+opts+'</select><button class="btn main" data-answer="confirm" disabled>분류 저장</button>'+action("back","다시 고르기"):choices+(tax?"":settle("이동","내 계좌끼리 이체"))}
       ${action("skip","잘 모르겠어요 · 나중에 확인","tint")}</div>

@@ -1,7 +1,7 @@
 // The compact entry screens reuse the regular forms, their validators and draft storage.
 if (!document.currentScript?.dataset.expired) {
 document.currentScript.dataset.started="true";
-window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,shiftDate,syncKind,syncDraft,resetStay,compactDates,
+window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption,clearStayError,showStayError,validDate,shiftDate,syncKind,syncDraft,resetStay,compactDates,
   leaveDraft,openPayForDate,syncPayDetails,payCurrency,readAmount,currencyDigits,goToStayForm,navigate,remember}){
   const {icon,money}=ui;
   const quick=$("quickEntry"),cal=$("tab-cal"),pay=$("tab-pay");
@@ -158,11 +158,6 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   ];
   const common=[fS.querySelector('[aria-label="종류"]'),$("changeDates"),$("dayHelp")];
   const extra=$("extraPlace");
-  const clearSiteError=()=>{
-    if(stage===1&&fS.site.value.trim()&&$("stayErr").textContent==="현장 이름을 적어 주세요.")$("stayErr").textContent="";
-  };
-  fS.site.addEventListener("input",clearSiteError);
-  $("recentSites").addEventListener("click",()=>queueMicrotask(clearSiteError));
   extra.onclick=()=>{
     const open=extra.getAttribute("aria-expanded")!=="true";
     extra.setAttribute("aria-expanded",String(open));
@@ -186,8 +181,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   function reviewContent(){
     const from=fS.start.value,end=fS.end.value||from;
     const count=dnum(end)-dnum(from)+1;
-    const showDate=s=>new Date(s+"T12:00").toLocaleDateString("ko-KR",{month:"long",day:"numeric",...(s.slice(0,4)!==today().slice(0,4)?{year:"numeric"}:{})});
-    const dates=showDate(from)+(count>1?" ~ "+showDate(end):"");
+    const dates=dateCaption(from,end);
     const line=(title,value,step)=>`<button type="button" class="summary-line" data-stage="${step}"><span>${title}</span><b>${esc(value)}</b>${icon("ChevronRight",17)}</button>`;
     const daily=Object.entries(JSON.parse($("stayDays").value||"{}")).filter(([d])=>d>=from&&d<=end).map(([,answers])=>answers);
     const meals=["b","l","d"].map((k,n)=>{
@@ -215,9 +209,12 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     const prev=stage;
     stage=n;
     fS.dataset.phase=String(n);extra.hidden=n!==1;
+    if(n===1&&(fS.city.value.trim()||fS.client.value.trim())){
+      extra.setAttribute("aria-expanded","true");extra.textContent="도시와 고객사 접기";
+    }
     cal.classList.add("guided-trip");progress.hidden=host.hidden=false;review.hidden=n!==4;
     ui.syncHeader();
-    $("stayErr").textContent="";
+    clearStayError();
     $("stayTitle").textContent=["","어느 현장에 가세요?","언제부터 언제까지인가요?","숙소와 식사를 확인해 주세요","출장 내용을 확인해 주세요"][n];
     const single=fS.start.value===(fS.end.value||fS.start.value);
     if(n===3&&single)$("stayTitle").textContent="외출 시간과 식사를 알려 주세요";
@@ -244,7 +241,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   previous.type="button";previous.className="btn";previous.dataset.stage="3";previous.textContent="이전";previous.hidden=true;
   $("staySave").before(previous);
   function tripNext(){
-    const error=(input,text)=>{$("stayErr").textContent=text;input.focus()};
+    const error=showStayError;
     if(stage===1&&!fS.site.value.trim())return error(fS.site,"현장 이름을 적어 주세요.");
     if(stage===2){
       if(!validDate(fS.start.value))return error(fS.start,"첫날을 확인해 주세요.");

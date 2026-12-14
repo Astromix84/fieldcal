@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="94001e2b6c2c">
+<meta name="fieldcal-release" content="7d6024f9c2a6">
 </head>
 <body>
 <header class="top">
@@ -93,9 +93,8 @@
   <p class="fineprint">두 화면 모두 모든 기능을 쓸 수 있어요.<br>설정에서 언제든 바꿀 수 있어요.</p>
 </section>
 <button id="monthlySendReminder" class="btn tint" type="button" hidden>백업할 기록이 있어요 · 전체 백업 열기</button>
-<section id="tab-today" hidden>
-  <div id="todayBox" aria-live="polite"></div>
-</section>
+<p id="savedResult" class="sr-only" role="status" aria-atomic="true"></p>
+<section id="tab-today" hidden><div id="todayBox"></div></section>
 <section id="tab-records" hidden></section>
 <section id="tab-overview" hidden></section>
 <section id="tab-transactions" hidden></section>
@@ -110,16 +109,18 @@
         <h2 id="calMonthLabel" aria-live="polite">월간 달력</h2>
         <button type="button" id="calNext" aria-label="다음 달">›</button>
       </div>
-      <div class="cal-nav">
-        <button type="button" id="calHomeMode" aria-pressed="false">평일 재택 선택</button>
-      </div>
+    </div>
+    <div class="cal-current">
+      <strong id="calNowLabel"></strong>
+      <button type="button" id="calToday" class="chip" aria-label="오늘로 이동">오늘로</button>
     </div>
     <p id="calHomeBar" hidden>집에서 일한 날짜를 톡톡 눌러 고르세요. 주말을 빼고 여러 날을 한 번에 저장해요.</p>
-    <div class="cal-meta"><div id="calMonthSummary"></div>
-      <button type="button" id="calToday" class="chip" hidden>오늘</button>
+    <div id="calSwipe">
+      <div class="cal-week" aria-hidden="true"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
+      <div class="cal-window">
+        <div class="cal-grid" id="calGrid" role="group" aria-label="날짜 선택"></div>
+      </div>
     </div>
-    <div class="cal-week" aria-hidden="true"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
-    <div class="cal-grid" id="calGrid" role="group" aria-label="날짜 선택"></div>
     <div id="calDraftBar" hidden>
       <span id="calDraftText" role="status"></span>
       <div class="row">
@@ -128,9 +129,13 @@
       </div>
     </div>
     <div class="row" id="calHomeActions" hidden><button class="btn main" id="calHomeSave" type="button" disabled>선택한 0일 재택 저장</button><button class="btn" type="button" id="calHomeCancel">취소</button></div>
+    <div class="cal-meta">
+      <div id="calMonthSummary"></div>
+      <button type="button" id="calHomeMode" aria-pressed="false">평일 재택 선택</button>
+    </div>
     <div id="calDayDetail" tabindex="-1" hidden></div>
   </section>
-  <div id="stayStart"><button type="button" class="btn main" id="startTrip">출장 추가</button><button class="btn" id="openStay" type="button">일정 직접 입력</button></div>
+  <div id="stayStart"><button type="button" class="btn main" id="startTrip">출장 추가</button><button class="btn" id="openStay" type="button">한 화면에서 입력</button></div>
   <button class="btn tint" id="backYear" type="button" hidden>연말 정리로 돌아가기</button>
   <form class="card" id="fStay" novalidate hidden>
     <div id="tripProgress" hidden></div>
@@ -151,8 +156,8 @@
       <div class="full range-bar">
         <p id="rangeInfo"></p>
         <div class="chips" id="dateQuick" aria-label="빠른 기간 선택">
-          <button type="button" class="chip ghost" data-dur="today">오늘</button>
-          <button type="button" class="chip ghost" data-dur="0">당일</button>
+          <button type="button" class="chip ghost" data-dur="today">시작·끝을 오늘로</button>
+          <button type="button" class="chip ghost" data-dur="0">시작일 하루만</button>
           <button type="button" class="chip ghost" data-dur="1">1박2일</button>
           <button type="button" class="chip ghost" data-dur="2">2박3일</button>
           <button type="button" class="chip ghost" data-dur="4">4박5일</button>
@@ -283,11 +288,11 @@
 </section>
 
 <section id="tab-send" hidden>
-  <div class="card">
-    <h2>올해 정리</h2>
-    <div class="stat" id="stats"></div>
+  <div class="backup-switch" role="group" aria-label="백업과 복원 바로가기">
+    <button type="button" class="btn" data-backup-to="backupCreate">백업하기</button>
+    <button type="button" class="btn tint" data-backup-to="backupImport">백업 불러오기</button>
   </div>
-  <div class="card">
+  <div class="card" id="backupCreate" tabindex="-1">
     <h2>전체 기록 백업</h2>
     <p id="backupScope"></p>
     <strong id="fullStatus"></strong>
@@ -305,7 +310,7 @@
     </details>
     <p class="done" id="sendDone" role="status"></p>
   </div>
-  <div class="card">
+  <div class="card" id="backupImport" tabindex="-1">
     <h2>이 앱 백업 불러오기</h2>
     <p class="hint">현장 달력에서 받은 파일을 고르거나 복사해 둔 내용을 붙여넣으세요. 통장 파일은 연말 정리에서 불러와요.</p>
     <div class="dropzone" data-drop="restoreFile">
@@ -330,6 +335,10 @@
     <button type="button" class="btn small" id="previousBackup" aria-describedby="undoHint">되돌리기용 파일 받기</button>
     <p id="undoHint" class="sub-hint">마지막 전체 백업 복원 직전의 일정과 지출로 돌아가려면 이 파일을 같은 기기와 브라우저에서 다시 불러오세요. 복원 뒤 기록이 바뀌면 되돌릴 수 없어요. 설정과 환율은 그대로예요.</p>
   </div>
+  <div class="card">
+    <h2>올해 정리</h2>
+    <div class="stat" id="stats"></div>
+  </div>
   <button id="backupSettingsLink" type="button" aria-haspopup="dialog" aria-controls="settingsDialog">
     <span>자동 분류 설정</span>
     <span aria-hidden="true">›</span>
@@ -345,7 +354,7 @@
       <div><label for="aYear">정리할 해</label><select id="aYear"></select></div>
       <div class="annual-cache">
         <p id="fileSessionStatus" role="status"></p>
-        <button id="clearAnnualFiles" class="btn small" type="button" hidden>선택한 파일 모두 지우기</button>
+        <button id="clearAnnualFiles" class="btn small" type="button" hidden>이 탭의 파일 모두 빼기</button>
       </div>
       <fieldset class="file n26-report" data-drop="aN26">
         <legend class="sr-only">N26 거래내역 CSV</legend>
@@ -363,7 +372,7 @@
         <div class="file-pick">
           <button type="button" class="btn file-btn" data-pick="aN26">파일 선택</button>
           <span class="file-name" aria-live="polite" id="aN26n">선택된 파일 없음</span>
-          <button type="button" class="btn small danger" data-clear="aN26" hidden>지우기</button>
+          <button type="button" class="btn small danger" data-clear="aN26" hidden>목록에서 빼기</button>
         </div>
       </fieldset>
       <div class="file" data-drop="aWise">
@@ -374,7 +383,7 @@
         <div class="file-pick">
           <button type="button" class="btn file-btn" data-pick="aWise">파일 선택</button>
           <span class="file-name" aria-live="polite" id="aWisen">선택된 파일 없음</span>
-          <button type="button" class="btn small danger" data-clear="aWise" hidden>지우기</button>
+          <button type="button" class="btn small danger" data-clear="aWise" hidden>목록에서 빼기</button>
         </div>
       </div>
       <div class="file" data-drop="aSorted">
@@ -385,7 +394,7 @@
         <div class="file-pick">
           <button type="button" class="btn file-btn" data-pick="aSorted">파일 선택</button>
           <span class="file-name" aria-live="polite" id="aSortedn">선택된 파일 없음</span>
-          <button type="button" class="btn small danger" data-clear="aSorted" hidden>지우기</button>
+          <button type="button" class="btn small danger" data-clear="aSorted" hidden>목록에서 빼기</button>
         </div>
       </div>
     </div>

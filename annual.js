@@ -18,11 +18,16 @@ document.currentScript.dataset.started = "true";
   const label=title.querySelector('.file-title-text');
   label.textContent=bank+(id==="aSorted"?" 장부":" 거래내역");
   const note=document.createElement('small');
-  note.textContent=format+(id==="aWise"?" · 있는 경우":id==="aSorted"?" · 중복 확인용":"");
+  note.textContent=format+(id==="aWise"?" · 사용한 경우":id==="aSorted"?" · 기존 거래와 중복 확인":" · 입출금 분류");
   label.append(note);
   const top=document.createElement("div");top.className="source-row";box.insertBefore(top,title);top.append(title,upload);
   upload.setAttribute('aria-label',bank+' '+format+' 파일 선택');
   upload.textContent="파일 선택";
+  const state=document.createElement("p");
+  state.id=id+"Retention";state.className="file-retention";state.hidden=true;pick.after(state);
+  const remove=pick.querySelector("[data-clear]");
+  remove.textContent="목록에서 빼기";
+  remove.setAttribute("aria-label",bank+" 파일을 이 탭의 목록에서 빼기");
   if(id==="aSorted")pick.before(helper);
  }
  previousHelp.remove();
@@ -57,7 +62,7 @@ function markStep(id){
 }
 function jump(id){
   markStep(id);
-  const target=$(id);
+  const target=id==="aXlsx"?$("exportReadiness"):$(id);
   if(target)target.scrollIntoView({block:"start"});
 }
 $("yearSteps").onclick=e=>{
@@ -75,7 +80,13 @@ $("undoBatch").onclick=async()=>{
   }
 };
 const filesHeading=$("aXlsx").parentElement.previousElementSibling;
-$("aCatsTitle").before(filesHeading,$("aXlsx").parentElement);
+const readiness=document.createElement("section");
+readiness.id="exportReadiness";
+readiness.setAttribute("aria-label","파일을 받기 전에 확인할 내용");
+readiness.innerHTML='<strong id="exportYear"></strong><p id="exportCounts"></p>';
+readiness.append($("aExportNote"));
+$("aCatsTitle").before(readiness,filesHeading,$("aXlsx").parentElement);
+$("aXlsx").setAttribute("aria-describedby","exportYear exportCounts aExportNote");
 
 let settingsSnapshot=null, privateSettings={}, settingsWarnings=[];
 function refreshInputs(){
@@ -102,7 +113,7 @@ function refreshInputs(){
 }
 
 const {
-    cents, eur, plain, num, day, dn, ds, addMonths, parseCSV, readTable, pick,
+    cents, eur:reportEur, plain, num, day, dn, ds, addMonths, parseCSV, readTable, pick,
     unzip, xlsx, toCSV, tx, nativeMoney, loadN26, loadWise
 }=FieldCalFiles;
 
@@ -485,7 +496,7 @@ function reconcileAllowances(pd,ledger,rates,rec,issues){
     if(["금액 다름","Sorted에만 있음","중복 확인"].includes(status)){
       rec.push(["출장 일당 · "+status,row?d:"",row?row.amt/100:"","",row?FLAT:"",d,amount/100,
         matches.map(r=>r.Description).join(" · "),FLAT]);
-      issues.push([d,`출장 일당 · ${status} (달력 ${eur(row?.amt||0)}€ · Sorted ${eur(amount)}€${matches.length>1?", "+matches.length+"건":""})`]);
+      issues.push([d,`출장 일당 · ${status} (달력 ${reportEur(row?.amt||0)}€ · Sorted ${reportEur(amount)}€${matches.length>1?", "+matches.length+"건":""})`]);
     }
   }
   return totals;
@@ -703,7 +714,7 @@ function invalidate(resetCache=false){
     A.parsed=null;A.chkQuery="";A.reviewLimit=80;D.bank=[];
     // Do not keep the last file's transactions in a hidden list or its click handlers.
     for(const id of ["aApprove","aChk","workLeft"])$(id).onclick=null;
-    for(const id of ["aSum","aFx","aApproveGroups","aCats","aExportNote","workLeft","tab-round","tab-transactions","tab-overview","tab-guide"])$(id).replaceChildren();
+    for(const id of ["aSum","aFx","aApproveGroups","aCats","aExportNote","exportYear","exportCounts","workLeft","tab-round","tab-transactions","tab-overview","tab-guide"])$(id).replaceChildren();
     $("aApproveTitle").textContent=$("aApproveAll").textContent=$("aCatsTitle").textContent="";
     if(!fileCount())FC.ui.forgetSearch();
   }
@@ -806,7 +817,7 @@ async function calculate(current,silent){
   const missingLodging=lodge.filter(r=>r[5]==="직접결제"&&r[7].includes("결제 미확인")).length;
   if(missingLodging)warn.push(`직접결제 출장 중 숙박 결제가 연결되지 않은 출장 ${missingLodging}건이 있어요 (엑셀 ‘출장숙소’ 확인)`);
   if(ho.length&&allowance?.rentCount)
-    warn.push(`Sorted에 서재 임대료(Rent · Home office)가 ${allowance.rentCount}건(${eur(allowance.rent)}€) 있어요. 같은 기간에 서재 비용과 재택 일당을 중복 공제하지 않도록 적용 기간을 확인해 주세요.`);
+    warn.push(`Sorted에 서재 임대료(Rent · Home office)가 ${allowance.rentCount}건(${reportEur(allowance.rent)}€) 있어요. 같은 기간에 서재 비용과 재택 일당을 중복 공제하지 않도록 적용 기간을 확인해 주세요.`);
   if(allowance?.aggregate)warn.push("출장 일당 합산 입력으로 날짜별 CSV를 보류했어요. 달력과 Sorted의 합계를 확인해 주세요.");
   if(allowance?.partialAggregate)warn.push("출장 일당에 여러 날을 묶어 적은 행이 있어 날짜별 일당 CSV를 보류했어요. 달력과 Sorted의 날짜·금액을 확인해 주세요.");
   if(S?.pending.length)warn.push(`Sorted에 승인 대기 비용 ${S.pending.length}건이 있어요. 중복 등록을 막기 위해 겹칠 수 있는 거래는 Sorted에 올릴 CSV에서 빼뒀어요.`);
@@ -832,7 +843,7 @@ async function calculate(current,silent){
   const allowanceNotes=[];
   if(allowance){
     for(const [label,cal,book,summaryLabel] of [["출장 일당",pdC,allowance.travel,"Sorted 일당 합계(비교용)"],["재택 일당",hoC,allowance.home,"Sorted 재택 일당 합계(비교용)"]]){
-      const detail=`달력 ${eur(cal)}€ · Sorted ${eur(book)}€ · 차액 ${eur(cal-book)}€`;
+      const detail=`달력 ${reportEur(cal)}€ · Sorted ${reportEur(book)}€ · 차액 ${reportEur(cal-book)}€`;
       sum.push([summaryLabel,book/100,detail]);
       allowanceNotes.push(label+" · "+detail);
     }
@@ -898,6 +909,7 @@ window.FieldCalAnnual={refreshYear(){
   entered:renderTools,fileCount,modeChanged};
 
 /* ── 화면 ── */
+const eur=c=>FC.ui.amountNumber(c/100);
 function costSources(rows,travel,home){
   // Linked notes already belong to one bank row. Only standalone notes form a second source.
   const totals=new Map();
@@ -996,7 +1008,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     const items=visible.map(([t,i])=>{
       const details=[t.source==="결제 메모"?"지출 기록":t.source,t.party&&t.text!==t.party?t.text:"",reviewLabel(t),t.note].filter(Boolean).join(" · ");
       const pill=t.c>0?'<span class="pill blue">입금</span>':'<span class="pill warn">확인</span>';
-      return `<div class="item" data-i="${i}"><div class="item-head">${!t.memoConflict&&t.txKey&&t.c<0&&reviewType(t)==="out"&&!FC.pays.some(m=>m.txKey===t.txKey)?`<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey)?"checked":""} aria-label="${esc(t.when+" "+t.party+" 선택")}">`:""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-","/"))}</span></div><span class="amt${t.c>0?" pos":""}">${t.c>0?"+":""}${esc(eur(t.c))}€</span></div><span class="what"><b>${esc(t.party||t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
+      return `<div class="item" data-i="${i}"><div class="item-head">${!t.memoConflict&&t.txKey&&t.c<0&&reviewType(t)==="out"&&!FC.pays.some(m=>m.txKey===t.txKey)?`<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey)?"checked":""} aria-label="${esc(t.when+" "+t.party+" 선택")}">`:""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-","/"))}</span></div><span class="amt${t.c>0?" pos":""}">${esc(FC.ui.flow(t.c/100))}</span></div><span class="what"><b>${esc(t.party||t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
     });
     const remaining=indexed.length-visible.length;
     const more=remaining?`<div class="row"><button type="button" class="btn" style="flex:1" data-more>다음 ${Math.min(80,remaining)}건 보기 (남은 ${remaining}건)</button></div>`:"";
@@ -1133,10 +1145,15 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
   $("aCatsTitle").hidden=!links.length;
   let exportNote=A.out.fresh?freshUploadNote(A.out.year):"Sorted 장부 ZIP을 읽지 못해 파일 생성을 보류했어요. ‘자료 → Sorted 장부 ZIP’에서 파일을 확인해 주세요.";
   if(A.out.compared)exportNote=links.length
-    ?"위 CSV 파일을 Sorted의 비용 가져오기(Import)에 올린 뒤, 설명에 적힌 판매처 위치·부가세를 확인하고 승인해 주세요. (EUR 기준, 환불은 음수 차감)"
+    ?"비용별 CSV를 Sorted에 올린 뒤 판매처 위치와 부가세를 확인해 주세요. 환불은 비용에서 빼요."
     :"이번 대조에서 Sorted에 올릴 CSV로 정리된 비용이 없어요.";
-  if(A.out.pending.length&&!links.length)exportNote="위 추천 비용을 확인·확정하면 Sorted에 올릴 CSV 버튼이 열려요."+(A.out.fresh?" "+freshUploadNote(A.out.year):"");
-  $("aExportNote").textContent=(A.out.pending.length?"추천 미확정 "+A.out.pending.length+"건 제외 · ":"")+exportNote;
+  if(n&&!links.length&&(A.out.compared||A.out.fresh))exportNote="추천 비용을 확인·확정하면 Sorted에 올릴 CSV 버튼이 열려요."+(A.out.fresh?" "+freshUploadNote(A.out.year):"");
+  const unverified=!A.out.compared;
+  const checklist=[chk.length&&"미분류 "+chk.length+"건",n&&"추천 미확정 "+n+"건",candidates.length&&"중복 후보 "+candidates.length+"건"].filter(Boolean);
+  $("exportYear").textContent=A.out.year+"년 · "+(A.out.compared?"장부 대조 완료":A.out.fresh?"장부 대조 전":"장부 읽기 실패");
+  $("exportCounts").textContent=checklist.length?"장부용 CSV에서 제외 · "+checklist.join(" · "):"분류할 거래와 미확정 추천이 없어요.";
+  readiness.classList.toggle("needs-review",unverified||!!checklist.length||!!A.out.summary.errors);
+  $("aExportNote").textContent=exportNote;
   const review=uploadable.filter(t=>t.confirmed&&approvalCheck(t));
   if(review.length){
     const list=review.map(t=>`<li>${esc(t.when)} · ${esc(t.party||t.text)} · ${esc(eur(-t.c))}€<br>${esc(approvalCheck(t))}</li>`).join("");
@@ -1517,7 +1534,7 @@ const fileSlots={aN26:"n26",aWise:"wise",aSorted:"sorted"};
 const fileIds=Object.keys(fileSlots);
 const sessionKey="fieldcal.annualFiles.v1."+location.pathname.replace(/index\.html$/,"");
 const fileStatus=$("fileSessionStatus");
-const noFiles="선택한 파일은 이 탭에서 새로고침해도 유지돼요. 공용 기기에서는 작업 후 지워 주세요.";
+const noFiles="선택한 파일은 이 탭에만 임시 보관해요. 공용 기기에서는 작업 후 목록에서 빼 주세요.";
 let fileVersion=0;
 const slotFiles=id=>id==="aSorted"?(A.files.sorted?[A.files.sorted]:[]):A.files[fileSlots[id]];
 function assignFiles(id,files){
@@ -1581,8 +1598,14 @@ async function validateSlot(id,year,version){
   if(move)$(id+"Move").hidden=false;
   return problem;
 }
-function sessionMessage(text,failed=false){
+function sessionMessage(text,failed=false,retention=""){
   fileStatus.textContent=text;fileStatus.classList.toggle("session-failed",failed);
+  for(const id of fileIds){
+    const note=$(id+"Retention"),has=slotFiles(id).length>0;
+    note.hidden=!has||!retention;
+    note.textContent=has?retention:"";
+    note.classList.toggle("file-error",failed);
+  }
 }
 function forgetFiles(){
   try{sessionStorage.removeItem(sessionKey)}catch{}
@@ -1613,7 +1636,7 @@ async function updateSelection(restored=false,changed=""){
   if(!restored)forgetFiles();
   const count=fileIds.reduce((n,id)=>n+slotFiles(id).length,0);
   $("clearAnnualFiles").hidden=!count;
-  sessionMessage(count?"파일을 확인하고 있어요.":noFiles);
+  sessionMessage(count?"파일을 확인하고 있어요.":noFiles,false,count?"확인 중…":"");
   const reports=await Promise.all(fileIds.map(id=>validateSlot(id,year,version)));
   if(version!==fileVersion)return;
   if(changed&&!restored&&FC.ui.active==="year"){
@@ -1630,7 +1653,7 @@ async function updateSelection(restored=false,changed=""){
     forgetFiles();
     $("aMsg").textContent=reports.filter(Boolean).join(" ");
     $("aMsg").classList.add("file-error");
-    sessionMessage("오류가 있는 파일을 바꾸거나 지워 주세요. 지금 선택한 파일은 새로고침하면 사라져요.",true);
+    sessionMessage("오류가 있는 파일을 다시 고르거나 목록에서 빼 주세요. 지금 선택한 파일은 새로고침하면 사라져요.",true,"새로고침하면 다시 선택해야 해요");
     return;
   }
   if(!count&&!restored&&year===String(new Date().getFullYear()))return;
@@ -1645,11 +1668,11 @@ async function updateSelection(restored=false,changed=""){
       if(saved.length>4*1024*1024)throw Error("quota");
       sessionStorage.setItem(sessionKey,saved);
     }
-    if(count)sessionMessage((restored?year+"년 파일 "+count+"개를 다시 불러왔어요. 아래에서 거래 분류를 시작하면 다시 계산해요.":"파일 "+count+"개는 이 탭을 새로고침해도 유지돼요.")+" 공용 기기에서는 작업 후 지워 주세요.");
+    if(count)sessionMessage((restored?year+"년 파일 "+count+"개를 다시 불러왔어요. 거래 분류를 시작하면 다시 계산해요.":"파일 "+count+"개는 이 탭을 새로고침해도 유지돼요.")+" 목록에서 빼도 기기의 원본 파일은 남아요.",false,restored?"이 탭에서 다시 불러왔어요":"이 탭에 보관됨 · 새로고침해도 유지");
   }catch{
     if(version!==fileVersion)return;
     forgetFiles();
-    sessionMessage("브라우저의 저장 공간이나 권한이 부족해요. 지금은 쓸 수 있지만 새로고침하면 파일과 연도를 다시 선택해야 해요.",true);
+    sessionMessage("브라우저의 저장 공간이나 권한이 부족해요. 지금은 쓸 수 있지만 새로고침하면 파일과 연도를 다시 선택해야 해요.",true,"임시 보관 실패 · 새로고침하면 다시 선택");
   }
 }
 async function resumeAnnualFiles(){
@@ -1677,8 +1700,10 @@ for(const id of fileIds){
   const out=$(id+"n"),pick=out.parentElement;
   const alert=document.createElement("p");alert.id=id+"Problem";alert.className="file-error";alert.hidden=true;
   alert.setAttribute("role","alert");pick.after(alert);
-  $(id).setAttribute("aria-describedby",out.id+" "+alert.id);
-  document.querySelector('[data-pick="'+id+'"]').setAttribute("aria-describedby",out.id+" "+alert.id);
+  const upload=document.querySelector('[data-pick="'+id+'"]');
+  const described=out.id+" "+alert.id+" "+id+"Retention";
+  $(id).setAttribute("aria-describedby",described);
+  upload.setAttribute("aria-describedby",described);
   if(id!=="aSorted"){
     const other=id==="aN26"?"aWise":"aN26";
     const move=document.createElement("button");
@@ -1697,11 +1722,15 @@ for(const id of fileIds){
     A.files[fileSlots[id]]=id==="aSorted"?files[0]||null:files;
     updateSelection(false,id);
   };
-  document.querySelector('[data-clear="'+id+'"]').onclick=()=>{assignFiles(id,[]);updateSelection()};
+  document.querySelector('[data-clear="'+id+'"]').onclick=()=>{
+    assignFiles(id,[]);updateSelection();upload.focus({preventScroll:true});
+    FC.toast(id.slice(1)+" 파일을 목록에서 뺐어요. 원본은 그대로예요.");
+  };
 }
 $("clearAnnualFiles").onclick=()=>{
   for(const id of fileIds)assignFiles(id,[]);
-  updateSelection();sessionMessage("이 탭에서 파일을 지웠어요. 기기의 원본 파일과 저장한 기록은 그대로예요.");
+  updateSelection();sessionMessage("이 탭의 파일을 모두 뺐어요. 기기의 원본 파일과 저장한 기록은 그대로예요.");
+  document.querySelector('[data-pick="aN26"]').focus({preventScroll:true});
 };
 $("aGo").onclick=run;
 const y=new Date().getFullYear();$("aYear").innerHTML=[y,y-1,y-2].map(v=>`<option>${v}</option>`).join("");
