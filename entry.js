@@ -11,12 +11,19 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     fast="";quick.inert=false;quick.replaceChildren();quick.hidden=true;
     fP.hidden=false;pay.classList.remove("quick-mode","quick-saved");
   }
-  function amountLabel(){
+  function amountLabel(typed=false){
     const s=fP.amount.value;
     const [left,right]=s.split(".");
     const cur=payCurrency();
     const value=Number(left||0).toLocaleString("ko-KR")+(right!=null?"."+right:"");
-    $("quickAmount").textContent=value+({EUR:"€",GBP:"£",KRW:"원"}[cur]||" "+cur);
+    const unit=({EUR:"€",GBP:"£",KRW:"원"}[cur]||" "+cur);
+    const output=$("quickAmount");
+    if(typed&&!ui.motionOff()){
+      const digit=document.createElement("span");
+      digit.className="new-digit";digit.textContent=value.slice(-1);
+      output.replaceChildren(value.slice(0,-1),digit,unit);
+      ui.motion.animate(digit,[{opacity:.55,transform:"translateY(3px)"},{opacity:1,transform:"none"}],120);
+    }else output.textContent=value+unit;
     $("quickAmount").classList.toggle("lengthy",$("quickAmount").textContent.length>9);
     $("quickAmount").classList.toggle("empty-value",!s);
     const n=readAmount(),places=cur==="KRW"?0:currencyDigits(cur);
@@ -57,6 +64,13 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
       <div class="quick-pad" role="group" aria-label="금액 입력">${["1","2","3","4","5","6","7","8","9",".","0","delete"].map(k=>`<button type="button" data-digit="${k}" ${k==="delete"?'aria-label="한 자리 지우기"':""}>${k==="delete"?icon("Delete",25):k}</button>`).join("")}</div>
       <button class="btn main" id="quickSave"></button>`;
     amountLabel();window.scrollTo({top:0,behavior:"instant"});
+    const vehicle=quick.querySelector(".q-top img");
+    const entryFrames={
+      "택시":[{transform:"translateX(-6px) scale(.9)"},{transform:"translateX(1px) scale(1.04)",offset:.63},{transform:"none"}],
+      "기차":[{transform:"translateY(-5px) scale(.78)",opacity:.55},{transform:"translateY(1px) scale(1.02)",opacity:1,offset:.72},{transform:"none"}],
+      "주차":[{transform:"translateX(-8px)"},{transform:"translateX(1px) rotate(3deg)",offset:.67},{transform:"none"}]
+    };
+    ui.motion.animate(vehicle,entryFrames[name],390,{fill:"backwards",delay:60});
   }
   function startQuick(name){
     if(!Object.hasOwn(expenses,name)||!openPayForDate(today()))return;
@@ -70,7 +84,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     else if(value==="."&&!s.includes(".")&&maxFraction)s=(s||"0")+".";
     else if(/^\d$/.test(value)&&(s.includes(".")?s.split(".")[1].length<maxFraction:s.length<10))s=s==="0"?value:s+value;
     else return;
-    fP.amount.value=s;amountLabel();remember("pays");
+    fP.amount.value=s;amountLabel(value!=="delete");remember("pays");
   }
   function toFull(){
     endQuick();$("payMoreDetails").open=true;

@@ -1430,7 +1430,6 @@ async function decide(dir,value,label){
   if(!FC.ui.motionOff()){el.style.transform=`translate(${move==="right"?"56px":move==="left"?"-56px":"0"},${move==="up"?"-46px":"0"})`;el.style.opacity="0";
     const st=el.querySelector(move==="left"?".no":".yes");if(move!=="up"&&st){if(dir==="pick"&&label)st.textContent=value==="이동"?"내 계좌끼리 이체":label;st.style.opacity=1}}
   const done=[],before={...c.state};
-  const animation=FC.ui.motionOff()?Promise.resolve():new Promise(resolve=>setTimeout(resolve,180));
   const updated=await changeReview(async current=>{
     if(dir==="up"){
       c.state.parked=c.state.later||D.cards.length===1;
@@ -1452,11 +1451,12 @@ async function decide(dir,value,label){
       c.state.excluded=new Set();c.state.later=false;
     }
     FC.vibrateStep();
-    await animation;
   });
   if(!updated)return;
   if(!D.cards.length&&!D.remaining)FC.toast?.("거래 분류를 마쳤어요.");
-  document.querySelector("#deck .sw.top")?.focus({preventScroll:true});
+  const nextCard=document.querySelector("#deck .sw.top");
+  nextCard?.focus({preventScroll:true});
+  FC.ui.motion.enter(nextCard);
 }
 async function undo(){
   const h=D.hist.at(-1);if(!h)return;
@@ -1482,11 +1482,18 @@ document.addEventListener("keydown",e=>{
 async function save(name,data){
   try{
     $("aMsg").textContent=await FC.downloadFile(name,data);
-    return true;
   }catch(error){
     $("aMsg").textContent=error?.code==="declined"||error?.name==="AbortError"?"저장을 취소했어요":"파일을 저장하지 못했어요. 브라우저 다운로드 권한을 확인해 주세요.";
     return false;
   }
+  // A browser download request isn't proof the file has been written. Keep the actual message.
+  if(FC.ui.active==="year"){
+    FC.toast($("aMsg").textContent);
+    const toast=$("toast");
+    toast.insertAdjacentHTML("afterbegin",'<svg class="file-confirm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM14 2v6h5"/><path class="motion-check" d="m8 14 2.5 2.5L16 11"/></svg>');
+    FC.ui.motion.saved(toast);
+  }
+  return true;
 }
 $("aXlsx").onclick=()=>resultsCurrent()&&save(`${A.out.year}_연간정리.xlsx`,xlsx(A.out.sheets));
 $("aPd").onclick=()=>resultsCurrent()&&save(`일당_전체계산_검토용_${A.out.year}.csv`,A.out.pdCSV);
@@ -1529,6 +1536,14 @@ function showFileState(id,files,problem="",checking=false){
   const has=files.length>0;
   label.textContent=has?(files.length>1?files.length+"개 · ":"")+files.map(f=>f.name).join(", ")+(checking?" · 확인 중":""):"선택된 파일 없음";
   label.classList.toggle("has-files",has&&!problem&&!checking);
+  if(has&&!problem&&!checking){
+    label.insertAdjacentHTML("afterbegin",`<svg class="imported-file" viewBox="0 0 28 26" aria-hidden="true">
+      <path fill="#164cb7" d="M1 7a3 3 0 0 1 3-3h6l3 3h11a3 3 0 0 1 3 3v11H1Z"/>
+      <g class="sheet-in-folder"><rect x="7" y="2" width="15" height="18" rx="2" fill="#fff"/><path d="M10 6h9M10 9h7" stroke="#72aeff" stroke-width="1.5" stroke-linecap="round"/></g>
+      <rect x="1" y="11" width="26" height="14" rx="3" fill="#2272eb"/>
+      <path class="motion-check" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m10 18 2.5 2.5L18 15"/>
+    </svg>`);
+  }
   clear.hidden=!has;
   const alert=$(id+"Problem");
   alert.textContent=problem;alert.hidden=!problem;
@@ -1592,7 +1607,7 @@ async function decodeAnnualFile({name,type,modified,compressed,content}){
   const data=compressed?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer():bytes;
   return new File([data],name,{type,lastModified:modified});
 }
-async function updateSelection(restored=false){
+async function updateSelection(restored=false,changed=""){
   const version=++fileVersion,year=$("aYear").value;
   invalidate(true);
   if(!restored)forgetFiles();
@@ -1601,6 +1616,16 @@ async function updateSelection(restored=false){
   sessionMessage(count?"파일을 확인하고 있어요.":noFiles);
   const reports=await Promise.all(fileIds.map(id=>validateSlot(id,year,version)));
   if(version!==fileVersion)return;
+  if(changed&&!restored&&FC.ui.active==="year"){
+    const folder=$(changed+"n").querySelector(".imported-file");
+    if(folder){
+      FC.ui.motion.animate(folder.querySelector(".sheet-in-folder"),[
+        {transform:"translate(1px,-7px) rotate(5deg)",opacity:.4},
+        {transform:"translateY(1px)",opacity:1,offset:.72},{transform:"none"}
+      ],390);
+      FC.ui.motion.saved(folder);
+    }
+  }
   if(reports.some(Boolean)){
     forgetFiles();
     $("aMsg").textContent=reports.filter(Boolean).join(" ");
@@ -1662,7 +1687,7 @@ for(const id of fileIds){
     move.onclick=()=>{
       const chosen=[...slotFiles(other),...slotFiles(id)];
       assignFiles(other,chosen);assignFiles(id,[]);
-      updateSelection();
+      updateSelection(false,other);
       $(other+"n").closest(".file").scrollIntoView({block:"center"});
     };
     alert.after(move);
@@ -1670,7 +1695,7 @@ for(const id of fileIds){
   $(id).onchange=e=>{
     const files=[...e.target.files];
     A.files[fileSlots[id]]=id==="aSorted"?files[0]||null:files;
-    updateSelection();
+    updateSelection(false,id);
   };
   document.querySelector('[data-clear="'+id+'"]').onclick=()=>{assignFiles(id,[]);updateSelection()};
 }

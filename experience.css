@@ -442,9 +442,7 @@ nav.tabs button span{line-height:1.34}
   }
   :root:not([data-motion=off]) :is(.shortcut-grid button,.quick-pad button,.choice-card,.chip,.cal-nav button,#settingsLink,#pageBack):active{transform:scale(.96);transition-duration:65ms}
   :root:not([data-motion=off]) :is(.route-line,.course-item,.tx-line,.summary-line,.dayBill,.btn):enabled:active{transform:scale(.985);transition-duration:65ms}
-  :root:not([data-motion=off]) .success-icon svg path{stroke-dasharray:32;animation:check-mark .32s var(--settle)}
   :root:not([data-motion=off]) dialog[open]::backdrop{animation:veil .2s ease-out}
-  @keyframes check-mark{from{stroke-dashoffset:32}to{stroke-dashoffset:0}}
   @keyframes veil{from{opacity:0}to{opacity:1}}
   /* Put stationary chrome in its own layers. Never clip it out of the snapshot. */
   header.top{view-transition-name:field-header}
@@ -516,9 +514,13 @@ html[data-page="today"] main{padding-top:4px;padding-bottom:calc(var(--nav-heigh
 #todayBox .sheet{padding:var(--inside);background:var(--card);border-radius:25px;box-shadow:none;min-width:0}
 #todayBox .sheet h2,#todayBox .sheet h3{letter-spacing:-.042em;margin:0;line-height:1.33;font-weight:740}
 #todayBox .sheet h3,#todayBox .rowtitle{font-size:1.3rem}
-.work-head{display:flex;justify-content:space-between;gap:5px;align-items:center}
+.work-head{display:flex;justify-content:space-between;gap:9px;align-items:center}
 .work-head>div{min-width:0}
-.work-head img{width:clamp(66px,21vw,98px);height:auto;transform:rotate(7deg);margin:13px 2px 0 0}
+.work-art{display:block;flex:none;width:clamp(66px,21vw,98px);aspect-ratio:1;transform:rotate(7deg);margin:13px 2px 0 0;pointer-events:none}
+.work-art :is(img,svg){display:block;width:100%;height:100%;overflow:visible}
+.work-art img{transform-origin:50% 12%}
+.work-art [data-part]{transform-box:view-box;transform-origin:50% 66.67%}
+.work-art [data-part=beach]{transform-origin:47% 61%}
 #todayBox .sheet h2{margin-top:8px;font-size:clamp(1.66rem,7.36vw,1.97rem);font-weight:760;word-break:keep-all;overflow-wrap:anywhere;line-height:1.31}
 .today-label{font-size:1.01rem;color:var(--mute);font-weight:590;display:flex;flex-wrap:wrap;align-items:center;gap:6px;line-height:1.55}
 .today-label span{font-size:.86rem;font-weight:680;color:var(--blue-ink)}
@@ -557,6 +559,13 @@ html[data-page="today"] main{padding-top:4px;padding-bottom:calc(var(--nav-heigh
 .save-note{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:-7px 0 4px}
 .save-note span{display:flex;gap:5px;align-items:center;color:var(--blue-ink);font-weight:650}
 .save-note button{font-size:.93rem;font-weight:580;min-height:44px;color:var(--mute);text-decoration:underline;text-underline-offset:3px}
+.confirmed-pay{display:flex;gap:7px;align-items:center;line-height:1.5}
+#quickAmount .new-digit{display:inline-block;vertical-align:baseline}
+@media (prefers-reduced-motion:no-preference){
+ :root:not([data-motion=off]) :is(.pay-cat,.seg span,.checks span,.strip b){
+   transition:transform .13s ease-out,background-color .15s ease-out,color .15s ease-out,box-shadow .15s ease-out}
+ :root:not([data-motion=off]) :is(.pay-cat,.seg label,.checks label):active{transform:scale(.97)}
+}
 .dash-intro .ico-pad:has(img){float:right;width:72px;height:72px;margin:2px 0 14px 10px;background:none}
 .dash-intro h3{font-size:1.66rem;line-height:1.36}
 .dash-intro p{clear:both}
@@ -641,7 +650,7 @@ html:has(#tab-pay:is(.quick-mode,.quick-saved):not([hidden]),#tab-cal:is(.guided
 }
 @media (max-width:360px){
  :root{--inside:17px;--gutter:12px}
- .work-head img{width:61px;margin-right:0}
+ .work-art{width:61px;margin-right:0}
  .rides .ride{width:46px;height:46px}
  #todayBox .sheet h2{font-size:1.52rem}
  #tab-start button.choice-card{padding:15px;gap:9px}
@@ -650,11 +659,11 @@ html:has(#tab-pay:is(.quick-mode,.quick-saved):not([hidden]),#tab-cal:is(.guided
  .bill-edit .ride{width:37px;height:37px}
  .strip{margin-inline:-9px}
 }
-:root[data-size=xlarge] .work-head img{width:54px}
+:root[data-size=xlarge] .work-art{width:54px}
 :root[data-size=xlarge] #todayBox .sheet h2{font-size:1.5rem}
 :root[data-size=xlarge] #quickEntry #quickAdjust{font-size:.93rem}
 @media (max-width:370px){
- :root[data-size=xlarge] .work-head img{display:none}
+ :root[data-size=xlarge] .work-art{width:clamp(40px,14vw,52px)}
  :root[data-size=xlarge] .rides{margin-inline:-12px}
  :root[data-size=xlarge] .strip b{font-size:.95rem}
 }
@@ -698,11 +707,9 @@ html:has(#tab-pay:is(.quick-mode,.quick-saved):not([hidden]),#tab-cal:is(.guided
 #calBoard .cal-day.is-selected{box-shadow:inset 0 0 0 2px var(--blue)}
 #calBoard .cal-day.is-today:not(.is-selected):not(.is-picked){box-shadow:none}
 #calBoard .cal-day.is-today:not(.is-selected):not(.is-picked) .cal-num{color:var(--blue-ink)}
-#todayBox:has(.just) .sheet{padding-block:17px}
+/* Don't move the schedule or the shortcut buttons when the confirmation appears. */
 #todayBox:has(.just) .week-box{padding-block:9px}
 #todayBox:has(.just) .strip{margin-top:1px}
-#todayBox:has(.just) .workset{margin-top:16px}
-#todayBox:has(.just) .rides{margin-top:13px}
 #todayBox:has(.just) .rides+.line-item{margin-top:12px}
 @media(prefers-reduced-motion:no-preference){
  :root:not([data-motion=off]) nav.tabs button .glyph{transition:color .15s ease,transform .2s var(--settle)}

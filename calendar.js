@@ -787,7 +787,7 @@ fP.addEventListener("submit",async e=>{
     resetPay();pendingPay={o,previous};
     const notice=$("paidNotice");notice.hidden=false;
     const action=o.biz==="환불"?"환불받음":o.biz==="개인"?"개인 지출 저장":"지출 저장";
-    notice.innerHTML="<strong>"+esc(fmt(o.date)+" · "+o.merchant+" "+o.amount+" "+o.currency+" "+action)+'</strong><div class="row"><button class="btn small tint" data-again>'+fmt(o.date)+' 지출 추가</button><button class="btn small" data-back>달력 보기</button><button class="btn small" data-revert>'+(previous?"수정 전으로":"방금 추가 취소")+'</button></div>';
+    notice.innerHTML='<strong class="confirmed-pay">'+ui.icon("CircleCheck",21)+esc(fmt(o.date)+" · "+o.merchant+" "+o.amount+" "+o.currency+" "+action)+'</strong><div class="row"><button class="btn small tint" data-again>'+fmt(o.date)+' 지출 추가</button><button class="btn small" data-back>달력 보기</button><button class="btn small" data-revert>'+(previous?"수정 전으로":"방금 추가 취소")+'</button></div>';
     if(rapid && o.date===today() && ui.active==="pay"){
       notice.hidden=true;pendingPay=null;S.recentPay=o;S.previousPay=previous||null;
       showTab("today");vibrateStep();
@@ -795,11 +795,12 @@ fP.addEventListener("submit",async e=>{
       if(line){
         if(line.getBoundingClientRect().bottom>innerHeight-document.querySelector("nav.tabs").offsetHeight)line.scrollIntoView({block:"center",behavior:"instant"});
         line.querySelector(".bill-edit").focus({preventScroll:true});
+        ui.motion.saved(line);
       }
       return;
     }
     if(rapid)entry.quickSaved(o,!!previous);
-    if(ui.active==="pay")ui.motion.enter(notice);
+    if(ui.active==="pay"){ui.motion.enter(notice);ui.motion.saved(notice)}
     if(ui.active==="pay")window.scrollTo({top:0,behavior:"instant"});
     vibrateStep();
     if(back){returnDate=o.date;fP.date.value=o.date;syncPayDetails()}
@@ -847,13 +848,19 @@ $("todayBox").addEventListener("click",async e=>{
   }
   if(!b.dataset.undoFast||b.dataset.undoFast!==S.recentPay?.id)return;
   const target=S.recentPay,previous=S.previousPay;
+  const oldRow=b.closest(".line-item");
+  const oldHeight=oldRow.offsetHeight;
   b.disabled=true;
   try{
     if(previous)await put("pays",previous,{expected:target});
     else await del("pays",target.id,{expected:target,quiet:true});
     if(S.recentPay===target){
       S.recentPay=null;S.previousPay=null;
-      if(ui.active==="today")ui.render();
+      if(ui.active==="today"){
+        ui.render();
+        if(previous)ui.motion.enter($("todayBox").querySelector(".bill-edit"));
+        else ui.motion.collapse($("todayBox").querySelector(".rides"),oldHeight);
+      }
     }
     toast(previous?"수정 전 금액과 내용으로 되돌렸어요":"방금 적은 지출을 되돌렸어요");
     $("todayBox").querySelector("[data-fast]")?.focus({preventScroll:true});
@@ -1000,7 +1007,8 @@ function renderPayList(){
     const rcPill=o.receipt==="있음"?'<span class="pill ok">영수증 있음</span>':o.receipt==="없음"?'<span class="pill bad">영수증 없음</span>':"";
     const kindClass=({"업무":"출장","수입":"수입","기타수입":"수입","환불":"환불","개인":"개인"})[o.biz]||"휴무";
     return `<div class="item k-${kindClass}" data-id="${esc(o.id)}">
-      <div class="item-head"><div class="item-meta"><span class="pill ${bizPill}">${esc(o.biz)}</span>${rcPill}${o.separatePayment?'<span class="pill gray">별도 결제</span>':""}${o.linkedManual?'<span class="pill gray">통장 연결</span>':""}<span class="when">${fmt(o.date)}</span></div><span class="amt">${esc(o.amount)} ${esc(o.currency)}</span></div>
+      <div class="item-head"><div class="item-meta"><span class="pill ${bizPill}">${esc(o.biz)}</span>${rcPill}${o.separatePayment?'<span class="pill gray">별도 결제</span>':""}${o.linkedManual?'<span class="pill gray">통장 연결</span>':""}</div>
+      <div class="payment-figures"><span class="when">${fmt(o.date)}</span><span class="amt">${esc(o.amount)} ${esc(o.currency)}</span></div></div>
       <span class="what"><b>${esc(o.merchant)}</b></span><span class="sub">${payCardMeta(o)}</span>
       <span class="acts">${!isManualPay(o)?'<button class="btn small danger" data-act="del">분류 취소</button>':'<button class="btn small" data-act="edit">기록 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">삭제</button>'}</span></div>`}).join("")).join(""):`<p class="empty">현금·Wise·한국 카드로 낸 업무비가 있으면 적어주세요.</p>`;
 }

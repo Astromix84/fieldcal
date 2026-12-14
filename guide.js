@@ -168,8 +168,12 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     if(earlier&&ui.active==="round"){
       ui.motion.progress(host.querySelector("progress"),previous);
       if(categoryOpen!==category)ui.motion.enter(host.querySelector(".round-actions"),category?1:-1);
-      if(earlier!==host.querySelector(".round-hero h2").textContent||q.done!==previous)
-        ui.motion.enter(host.querySelector(".round-hero"),previous>q.done?-1:1);
+      if(earlier!==host.querySelector(".round-hero h2").textContent||q.done!==previous){
+        const distance=previous>q.done?-8:8;
+        ui.motion.animate(host.querySelector(".round-hero"),[
+          {opacity:.54,transform:"translateY("+distance+"px)"},{opacity:1,transform:"none"}
+        ],215);
+      }
     }
     if(category)$("roundCat").onchange=e=>{
       const b=host.querySelector("[data-answer=confirm]");b.disabled=!e.target.value;

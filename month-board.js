@@ -165,7 +165,35 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   function setHomeMode(on){
     homeMode=on;if(!on)picked.clear();selected="";vibrateStep();render();
   }
-  $("calGrid").onclick=e=>{const b=e.target.closest("[data-date]");if(b)selectDay(b.dataset.date)};
+  function markSelection(iso){
+    const ui=window.FieldCal.ui;
+    if(ui.motionOff()||document.hidden)return;
+    const grid=$("calGrid"),day=grid.querySelector(`[data-date="${iso}"][aria-pressed="true"]`);
+    if(!day)return;
+    // The actual value, outline and accessible label are already updated. Animate only the paint.
+    const span=day.classList.contains("is-draft-end")?[...grid.querySelectorAll(".is-draft-mid")]:[];
+    const sweep=Math.min(180,span.length*32);
+    span.forEach((cell,i)=>{
+      ui.motion.animate(cell,[{backgroundColor:"var(--card)"},{backgroundColor:"var(--blue-bg)"}],145,
+        {delay:i*sweep/span.length,fill:"backwards"});
+    });
+    const wash=document.createElement("span");
+    wash.className="date-wash";
+    wash.setAttribute("aria-hidden","true");
+    day.prepend(wash);
+    const pulse=ui.motion.animate(wash,[
+      {clipPath:"circle(5% at center)",opacity:0},
+      {clipPath:"circle(42% at center)",opacity:.22,offset:.42},
+      {clipPath:"circle(75% at center)",opacity:0}
+    ],260,{delay:sweep,fill:"backwards"});
+    if(pulse)pulse.finished.then(()=>wash.remove(),()=>wash.remove());
+    else wash.remove();
+  }
+  $("calGrid").onclick=e=>{
+    const b=e.target.closest("[data-date]");if(!b)return;
+    selectDay(b.dataset.date);
+    markSelection(b.dataset.date);
+  };
   $("calMonthSummary").onclick=e=>{
     if(!e.target.closest("#calCheck"))return;
     advance();

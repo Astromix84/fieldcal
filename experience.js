@@ -110,12 +110,13 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   const motion=(()=>{
     const playing=new Map();
     const ease="cubic-bezier(.2,.72,.25,1)";
-    function animate(el,frames,duration=210){
-      if(!el||!el.animate||document.hidden||motionOff())return;
+    function animate(el,frames,duration=210,options={}){
+      if(!el?.animate||document.hidden||motionOff()||!el.isConnected||!el.getClientRects().length)return;
       playing.get(el)?.cancel();
-      const anim=el.animate(frames,{duration,easing:ease});
+      const anim=el.animate(frames,{duration,easing:ease,...options});
       playing.set(el,anim);
       anim.oncancel=anim.onfinish=()=>{if(playing.get(el)===anim)playing.delete(el)};
+      return anim;
     }
     function settle(){
       for(const anim of playing.values())anim.cancel();
@@ -123,6 +124,58 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     }
     reduce.addEventListener?.("change",settle);
     window.addEventListener("pagehide",settle);
+    // The home contents are redrawn on storage sync, file restoration and every tab visit.
+    // A new day or a different schedule can introduce a new illustration, once per launch.
+    const introduced=new Set();
+    function intro(){
+      if(active!=="today"||document.hidden||document.querySelector("main").inert)return;
+      const art=$("todayBox").querySelector(".work-art");
+      if(!art||!art.offsetWidth)return;
+      const type=art.dataset.scene,key=today()+"/"+type;
+      if(introduced.has(key))return;
+      introduced.add(key);
+      if(motionOff()||S.recentPay||document.querySelector("dialog[open]"))return;
+      const part=art.querySelector("[data-part]")||art.querySelector("img");
+      const spring={delay:150,easing:"linear",fill:"backwards"};
+      if(type==="case"){
+        // Pivot at the handle, with a smaller return swing. The title and actions stay put.
+        animate(part,[
+          {transform:"translateY(0) rotate(0deg)",offset:0,easing:"ease-out"},
+          {transform:"translateY(-3px) rotate(-13deg)",offset:.27,easing:"ease-in-out"},
+          {transform:"translateY(-1px) rotate(6deg)",offset:.60,easing:"ease-in-out"},
+          {transform:"translateY(0) rotate(-2deg)",offset:.83,easing:"ease-out"},
+          {transform:"none",offset:1}
+        ],560,spring);
+      }else if(type==="trip"){
+        animate(part,[{transform:"translateY(-5px) rotate(-4deg)"},{transform:"translateY(1px) rotate(1deg)",offset:.65},{transform:"none"}],410,{delay:90,fill:"backwards"});
+      }else if(type==="laptop"){
+        animate(part,[{transform:"perspective(180px) rotateX(-74deg)"},{transform:"perspective(180px) rotateX(6deg)",offset:.73},{transform:"none"}],500,{delay:110,fill:"backwards"});
+      }else if(type==="beach"){
+        animate(part,[{transform:"none",easing:"ease-in-out"},{transform:"rotate(8deg)",offset:.35,easing:"ease-in-out"},{transform:"rotate(-3deg)",offset:.7,easing:"ease-out"},{transform:"none"}],610,spring);
+      }
+    }
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)settle();else intro()});
+    function saved(host){
+      if(!host)return;
+      const tick=host.querySelector(".motion-check")||host.querySelector(".glyph path");
+      const row=host.querySelector(".bill-edit");
+      if(row)animate(row,[{opacity:.4,transform:"translateY(7px)"},{opacity:1,transform:"none"}],230);
+      if(tick){
+        tick.setAttribute("pathLength","1");
+        animate(tick,[{strokeDasharray:"1 1",strokeDashoffset:1},{strokeDasharray:"1 1",strokeDashoffset:0}],280,{delay:host.matches(".imported-file")?220:60,fill:"backwards"});
+      }
+    }
+    // Only close the space after the write succeeds. No stale amount or interactive copy.
+    function collapse(after,height){
+      if(!after||motionOff()||document.hidden||!height)return;
+      const space=document.createElement("div");
+      space.setAttribute("aria-hidden","true");
+      space.style.overflow="hidden";
+      after.after(space);
+      const anim=animate(space,[{height:height+"px"},{height:"0px"}],205);
+      if(anim)anim.finished.then(()=>space.remove(),()=>space.remove());
+      else space.remove();
+    }
     function enter(el,direction=0){
       const from=direction?"translateX("+direction*10+"px)":"translateY(6px)";
       animate(el,[{transform:from,opacity:.64},{transform:"none",opacity:1}],220);
@@ -153,7 +206,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       animate(fill,
         [{transform:"scaleX("+previous/bar.max+")"},{transform:"scaleX("+to/bar.max+")"}],260);
     }
-    return {animate,enter,page,switchTab,settle,progress};
+    return {animate,enter,page,switchTab,settle,progress,intro,saved,collapse};
   })();
   const temporary="설정을 기기에 저장하지 못했어요. 이번 창에서만 적용돼요.";
   let volatilePrefs=false;
@@ -219,6 +272,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     if(!restoring&&!back)window.scrollTo({top:0,behavior:"instant"});
     render();
     if(!restoring&&from&&from!==page)motion.page($("tab-"+page),back);
+    if(page==="today")motion.intro();
     return page;
   }
   function goBack(){
@@ -314,6 +368,30 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     return rows.map(p=>`<button type="button" class="route-line bill-line" data-bill-id="${esc(p.id)}"><span class="ico-pad">${icon(entryIcon(p))}</span><span class="line-copy"><b>${esc(p.merchant)}</b><small>${esc([withDate&&fmt(p.date),p.biz,p.method,p.separatePayment?"별도 지출":p.linkedManual?"통장 연결":""].filter(Boolean).join(" · "))}</small></span><strong>${p.biz==="환불"?"환불 ":""}${esc(money(p.amount,p.currency))}</strong>${icon("ChevronRight",16)}</button>`).join("");
   }
   const art=(name,size=48)=>`<img width="${size}" height="${size}" class="art" alt="" src="${window.FcArt[name]}" draggable="false">`;
+  // The bundled, licensed illustrations use separate paths for the moving and fixed parts.
+  // Keep the base of the laptop and the beach still. Never parse record data as SVG.
+  const artParts=new Map();
+  function homeArt(scene){
+    const name=scene==="trip"?"case":scene;
+    if(!artParts.has(name)){
+      let picture=art(name,88);
+      if(name==="laptop"||name==="beach"){
+        const source=atob(window.FcArt[name].split(",")[1]);
+        const svg=new DOMParser().parseFromString(source,"image/svg+xml").documentElement;
+        const paths=svg.querySelectorAll("g > path");
+        const parts=name==="laptop"?[2]:[0,3,4];
+        if(parts.every(i=>paths[i])){
+          const moving=document.createElementNS(svg.namespaceURI,"g");
+          moving.setAttribute("data-part",name);
+          for(const i of parts)moving.append(paths[i]);
+          paths[1].parentNode.append(moving);
+          picture=svg.outerHTML;
+        }
+      }
+      artParts.set(name,picture);
+    }
+    return `<span class="work-art" data-scene="${scene}" aria-hidden="true">${artParts.get(name)}</span>`;
+  }
   const rideIcon=title=>({"택시":"taxi","기차":"train","주차":"park","기타":"add"}[title]||"receipt");
   const rideText=title=>({"택시":"택시비","기차":"기차표","주차":"주차비"}[title]||title);
   function weekStrip(now) {
@@ -334,7 +412,8 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const head=new Date(now+"T12:00").toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long"});
     const meta=trip?[CN[current.country],current.city,ongoing?fmt(current.start)+" ~ "+fmt(current.end):"당일 출장"].filter(Boolean).join(" · "):"";
     const heading=!current?"오늘은 어디서<br>일하셨어요?":rows.length>1?"오늘 일정 "+rows.length+"건":trip?esc(current.site)+"<br>출장 중이에요":current.kind==="재택"?"오늘은 재택근무예요":"오늘은 쉬는 날이에요";
-    const pic=current?.kind==="재택"?"laptop":current?.kind==="휴무"?"beach":"case";
+    const pic=trip?"trip":current?.kind==="재택"?"laptop":current?.kind==="휴무"?"beach":"case";
+    const existingArt=$("todayBox").querySelector(".work-art");
     const schedule=!current?`<div class="workset"><button type="button" data-kind="출장" class="btn main">출장</button><button type="button" data-kind="재택" class="btn">재택</button><button type="button" data-kind="휴무" class="btn">휴무</button></div>`:
       rows.length>1?rows.map(o=>shortcut('data-stay-id="'+esc(o.id)+'"',"CalendarDays",o.site||o.kind,fmt(o.start)+" ~ "+fmt(o.end))).join(""):
       `${meta?'<p class="trip-meta">'+esc(meta)+'</p>':""}<div class="workset exist">${trip?'<button class="btn tint" data-home-extend="'+esc(current.id)+'">출장 연장</button>':""}<button class="btn" data-stay-id="${esc(current.id)}">일정 수정</button></div>`;
@@ -351,8 +430,9 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
           <strong>${p.biz==="환불"?"환불 ":""}${esc(money(p.amount,p.currency))}</strong>${icon("ChevronRight",18)}
         </button>${note}</div>`;
     }).join("");
-    $("todayBox").innerHTML=`<section class="sheet work-box"><div class="work-head"><div><div class="today-label">${head}${ongoing&&rows.length===1?'<span>출장 '+(dnum(now)-dnum(current.start)+1)+'일째</span>':""}</div><h2>${heading}</h2></div>${art(pic,88)}</div>${draftLink("stays","cal","일정")}${schedule}</section>
+    $("todayBox").innerHTML=`<section class="sheet work-box"><div class="work-head"><div><div class="today-label">${head}${ongoing&&rows.length===1?'<span>출장 '+(dnum(now)-dnum(current.start)+1)+'일째</span>':""}</div><h2>${heading}</h2></div>${homeArt(pic)}</div>${draftLink("stays","cal","일정")}${schedule}</section>
     <section class="sheet cost-box"><div class="cost-head"><h3>${todayBills.length?"오늘 쓴 돈":"지출 적기"}</h3>${todayBills.length?'<b>'+esc(totals(todayBills))+'</b>':''}</div>${draftLink("pays","pay","지출")}${quick}${list}</section>${weekStrip(now)}`;
+    if(existingArt?.dataset.scene===pic)$("todayBox").querySelector(".work-art").replaceWith(existingArt);
   }
 
 

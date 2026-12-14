@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="5e22cce7a04e">
+<meta name="fieldcal-release" content="94001e2b6c2c">
 </head>
 <body>
 <header class="top">
@@ -502,6 +502,7 @@
     document.querySelector("main").inert = false;
     tabs.inert = false;
     document.getElementById("startup").hidden = true;
+    window.FieldCal.ui.motion.intro();
   }
   start().catch(error => {
     message.textContent = location.protocol === "file:"
