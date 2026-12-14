@@ -41,6 +41,10 @@ nav.tabs button[aria-selected=true] svg{stroke-width:2.5}
 nav.tabs button.has-draft::after{top:7px;right:calc(50% - 22px);width:7px;height:7px}
 nav.tabs button:focus-visible{outline-offset:-1px}
 main{max-width:684px;padding:16px var(--gutter) calc(var(--nav-space,var(--nav-height)) + 38px)}
+/* Short menus still own the blank area above the fixed navigation. */
+html:is([data-page=today],[data-page=cal],[data-page=records],[data-page=overview],[data-page=transactions],[data-page=year]) main{
+  min-height:calc(100dvh - var(--tabs-height) - var(--nav-space,var(--nav-height)))
+}
 #fStay.editing .saveRow,#fPay .saveRow{bottom:var(--nav-space,var(--nav-height));padding-block:5px}
 #fPay .saveRow,#fStay .saveRow{margin-bottom:-6px}
 #fPay .saveRow .btn,#fStay .saveRow .btn{min-height:49px}
@@ -207,7 +211,7 @@ progress::-webkit-progress-value{background:var(--blue);border-radius:99px}
 #yearTools{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);flex-wrap:wrap;margin-bottom:10px}
 #yearTools .text-link{font-size:.87rem}
 #yearSteps button,#workLeft button{min-height:46px}
-#yearSteps{position:sticky;top:var(--tabs-height);z-index:7;padding-block:6px;background:var(--bg);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#yearSteps{position:sticky;top:calc(var(--tabs-height) - var(--peek-offset,0px));z-index:7;padding-block:6px;background:var(--bg);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 #yearSteps button{padding:6px 3px;line-height:1.3}
 #tab-year :is(#aOut,#aSum,#aApprove,#aXlsx,#aCats,#aChk,#aCalendarAudit,#undoBatch){scroll-margin-top:calc(var(--tabs-height) + 74px)}
 #tab-year .file-pick,#yearInputs .file{scroll-margin-top:var(--under-tabs)}
@@ -328,7 +332,7 @@ progress::-webkit-progress-value{background:var(--blue);border-radius:99px}
  #yearInputs .row{justify-content:flex-end}
  #yearInputs #aGo{max-width:360px}
  #yearInputs #aMsg{text-align:right}
- #tab-year:has(#aOut:not([hidden])) #aOut{top:calc(var(--tabs-height) + 70px);max-height:calc(100dvh - var(--tabs-height) - var(--nav-height) - 88px)}
+ #tab-year:has(#aOut:not([hidden])) #aOut{top:calc(var(--tabs-height) + 70px - var(--peek-offset,0px));max-height:calc(100dvh - var(--tabs-height) - var(--nav-height) - 88px)}
  #aOut :is(#aSum,#aApprove,#aXlsx,#aCats){scroll-margin-top:12px}
  #tab-year #yearSteps{grid-column:1/-1;margin:0}
 }
@@ -796,12 +800,42 @@ input::placeholder,textarea::placeholder,#tab-cal.guided-trip #fStay #site::plac
 
 
 /* The calendar slides inside a stationary header and day-of-week row. */
-#calSwipe,#calSwipe button,nav.tabs,nav.tabs button{touch-action:pan-y pinch-zoom}
+#calBoard,#calBoard button,nav.tabs,nav.tabs button{touch-action:pan-y pinch-zoom}
 .cal-window{position:relative;overflow:clip;margin:-4px;padding:4px}
 .cal-peek{position:absolute;top:4px;left:4px;right:4px;pointer-events:none}
 .cal-peek::before{content:"";position:absolute;inset:0 auto 0 -4px;width:2px;border-radius:2px;background:var(--line)}
 .cal-peek.previous::before{left:auto;right:-4px}
-.cal-grid.swiping,.cal-peek,main>section.swiping{user-select:none;will-change:translate}
+.cal-grid.swiping,.cal-peek,main>section.swiping{user-select:none;-webkit-user-select:none;will-change:translate}
+main.swipe-frame{overflow-x:visible;clip-path:inset(-100vh 0)}
+/* The preview keeps its hidden attribute. Only this fixed, inert instance is
+   painted, at the scroll position and content width of its own tab. */
+main>section.tab-peek[hidden][inert]{
+  display:block!important;position:fixed;inset:0;z-index:9;margin:0 auto;
+  max-width:684px;overflow:hidden;overflow-anchor:none;pointer-events:none;
+  --peek-offset:calc(var(--tabs-height) + var(--peek-padding,16px));
+  padding:var(--peek-offset) var(--gutter) calc(var(--nav-space,var(--nav-height)) + 38px);
+  user-select:none;-webkit-user-select:none;will-change:translate
+}
+#tab-today.tab-peek[hidden]{--peek-padding:4px;padding-bottom:calc(var(--nav-height) + 22px)}
+@media(max-height:600px){#tab-cal.tab-peek{--peek-padding:5px}}
+@media(min-height:790px) and (max-width:580px){#tab-year.tab-peek{--peek-padding:6px}}
+@media(min-width:900px){main>:is(#tab-overview,#tab-transactions).tab-peek[hidden]{max-width:1100px}}
+@media(min-width:1000px){
+  #tab-year.tab-peek[hidden]{max-width:1380px}
+  #tab-year.tab-peek[hidden]:has(#aOut:not([hidden])){display:grid!important;grid-template-columns:minmax(0,1.6fr) minmax(350px,1fr);gap:18px;align-items:start}
+}
+@media(min-width:1024px) and (min-height:560px){
+  main>:is(#tab-cal,#tab-transactions).tab-peek[hidden]{container:field-layout / inline-size;max-width:1168px}
+}
+nav.tabs.swiping{user-select:none;-webkit-user-select:none}
+nav.tabs.choosing-tab::before{
+  content:"";position:absolute;left:var(--tab-center);width:var(--tab-width);
+  transform:translateX(-50%);top:5px;bottom:calc(5px + env(safe-area-inset-bottom));
+  background:var(--blue-bg);border-radius:var(--radius-button);pointer-events:none
+}
+nav.tabs.choosing-tab button:not(.swipe-target),nav.tabs.choosing-tab button:not(.swipe-target) .glyph{color:var(--mute)}
+nav.tabs.choosing-tab button .glyph{transition:none}
+nav.tabs.choosing-tab .swipe-target{font-weight:760}
 nav.tabs button.swipe-target,nav.tabs button.swipe-target .glyph{color:var(--blue-ink)}
 #calMonthSummary .home{color:var(--mute)}
 .expense-math{margin:6px 0 0;font-size:.9rem;color:var(--mute);line-height:1.55;overflow-wrap:anywhere}
@@ -924,7 +958,7 @@ html.short-keyboard #tab-cal.guided-trip #fStay>:is(#tripActions,.saveRow):not([
   #tab-cal:not(.guided-trip,.simple-day),#tab-transactions{max-width:none}
   #tab-cal #calBoard{display:grid;align-items:start;grid-template-columns:minmax(0,1.3fr) minmax(360px,1fr);gap:var(--space-6);background:transparent;box-shadow:none;border:0;padding:0}
   .cal-main,.cal-side{background:var(--card);border-radius:var(--radius-panel);padding:var(--space-5)}
-  .cal-side,#txAside{position:sticky;top:calc(var(--tabs-height) + var(--space-4));max-height:calc(100dvh - var(--tabs-height) - var(--nav-space,var(--nav-height)) - 44px);overflow:auto}
+  .cal-side,#txAside{position:sticky;top:calc(var(--tabs-height) + var(--space-4) - var(--peek-offset,0px));max-height:calc(100dvh - var(--tabs-height) - var(--nav-space,var(--nav-height)) - 44px);overflow:auto}
   #calBoard #calDayDetail{padding:0;margin:0;background:none}
   #calBoard #calDayDetail .btn:not(.main,.tint),#calBoard #calDayDetail .dayBill{background:var(--subtle)}
   #calBoard #calDayDetail h3,.cal-side #calIdle h3{font-size:1.16rem;line-height:1.4}

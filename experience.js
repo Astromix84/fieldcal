@@ -102,8 +102,10 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     root.dataset.mode=prefs.mode||"start";
     scheduleHeading();
   }
-  // Navigation is synchronous. A completed swipe uses the same route as a tab tap.
-  let swipeDirection=0;
+  // Only a menu visit restores a reading position. Deep links, editors and
+  // Back have their own focus or scroll target.
+  const tabOffsets=new Map();
+  let tabVisit=null;
   const reduce=matchMedia("(prefers-reduced-motion:reduce)");
   const motionOff=()=>prefs.motion==="off"||reduce.matches;
   const motion=(()=>{
@@ -181,21 +183,19 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     }
     function page(el,back){
       settle();
-      if(swipeDirection){
-        animate(el,[{opacity:.86,transform:"translateX("+swipeDirection*24+"px)"},{opacity:1,transform:"none"}],190);
-        return;
-      }
+      if(tabVisit?.sliding)return;
       if(back){enter(el,-1);return}
       animate(el,[{opacity:.70,transform:"translateY(4px)"},{opacity:1,transform:"none"}],205);
     }
-    function switchTab(target){
-      const change=()=>navigate(target);
+    function switchTab(target,sliding=false){
       if(active===target){
         settle();
+        tabOffsets.delete(target);
         if(window.scrollY>0)window.scrollTo({top:0,behavior:motionOff()?"instant":"smooth"});
         return;
       }
-      change();
+      tabVisit={target,sliding};
+      try{navigate(target)}finally{tabVisit=null}
     }
     function progress(bar,previous){
       if(!bar||previous==null||motionOff()||!bar.animate)return;
@@ -249,7 +249,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     if(!Object.hasOwn(menus,mode))return;
     const same=prefs.mode===mode;
     persist({mode});$("settingsDialog").close();
-    if(!same){trail=[];buildNav();window.FieldCalAnnual?.modeChanged?.();navigate(initial())}
+    if(!same){trail=[];tabOffsets.clear();buildNav();window.FieldCalAnnual?.modeChanged?.();navigate(initial())}
     if(volatilePrefs)toast(temporary);
   }
   function buildNav(){
@@ -318,6 +318,9 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     if(!prefs.mode)page="start";
     else if(!Object.hasOwn(names,page))page=initial();
     const from=active;
+    if(from!==page&&isRoot(from)&&!restoring&&!$("tab-"+from).matches(".guided-trip,.simple-day")){
+      tabOffsets.set(from,Math.max(0,window.scrollY));
+    }
     if(active==="round"&&page!=="round")window.FieldCalAnnual?.pause?.();
     if(page==="round"&&restoring)page="guide";
     if(!restoring&&!back&&page!==active){
@@ -331,8 +334,8 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     for(const section of document.querySelectorAll('main > section[id^="tab-"]'))section.hidden=section.id!=="tab-"+page;
     active=page;
     reflect(page);rememberRoute();
-    if(!restoring&&!back)window.scrollTo({top:0,behavior:"instant"});
     render();
+    if(!restoring&&!back)window.scrollTo({top:tabVisit?.target===page?tabOffsets.get(page)||0:0,behavior:"instant"});
     if(!restoring&&from&&from!==page)motion.page($("tab-"+page),back);
     if(page==="today")motion.intro();
     return page;
@@ -410,7 +413,11 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       if(tab){tab.classList.add("has-draft");tab.setAttribute("aria-description","이어서 쓸 기록이 있어요")}
     }
     box.hidden=!box.querySelector("[data-draft]:not([hidden])");
-    document.querySelectorAll('[data-draft-link]').forEach(b=>{
+    syncDraftLinks(document);
+  }
+  function syncDraftLinks(scope){
+    const box=$("resumeDraft");
+    scope.querySelectorAll('[data-draft-link]').forEach(b=>{
       const col=b.dataset.draftLink;
       const draft=box.querySelector('[data-draft="'+col+'"]');
       b.hidden=!draft&&!dirty.has(col);
@@ -421,7 +428,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
           (iso.slice(0,4)===today().slice(0,4)?"":iso.slice(0,4)+"년 ")+fmt(iso):"";
       }
     });
-    const work=$("todayBox").querySelector(".work-box");
+    const work=scope.querySelector("#todayBox .work-box");
     if(work){
       const stay=!!work.querySelector(".draft-link:not([hidden])");
       const pay=!!$("todayBox").querySelector(".cost-box .draft-link:not([hidden])");
@@ -562,7 +569,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     $("todayBox").innerHTML=`<section class="sheet work-box" ${conflict?"data-conflict":""}><div class="work-head"><div><div class="today-label">${head}${ongoing&&rows.length===1?'<span>출장 '+(dnum(now)-dnum(current.start)+1)+'일째</span>':""}</div><h2>${heading}</h2></div>${homeArt(pic)}</div>${draftLink("stays","cal","일정")}${schedule}</section>
     <section class="sheet cost-box"><div class="cost-head"><h3>${todayBills.length?expense.label:"지출 적기"}</h3>${todayBills.length?'<b>'+esc(expense.value)+'</b>':''}</div>${expense.detail?'<p class="expense-math">'+esc(expense.detail)+'</p>':""}${draftLink("pays","pay","지출")}${quick}${list}</section>${weekStrip(now)}`;
     if(existingArt?.dataset.scene===pic)$("todayBox").querySelector(".work-art").replaceWith(existingArt);
-    motion.amount("today",now,$("todayBox").querySelector(".cost-head>b"));
+    if(active==="today")motion.amount("today",now,$("todayBox").querySelector(".cost-head>b"));
   }
 
 
@@ -614,10 +621,10 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       <div><section class="panel"><div class="line-title"><h3>기기에 저장한 기록</h3><button class="text-link" data-go="cal">달력 ${icon("ChevronRight",16)}</button></div>${metrics(yr)}${draftLink("stays","cal","일정")}</section>
       <div class="panel links">${link("send","CloudUpload","백업·복원","가족이 보낸 기록을 불러올 수 있어요")}${link("guide","ListChecks","단계별 연말 정리")}${link("today","CalendarPlus","오늘 일정·지출 입력")}</div></div></div>`;
     if(!summary)$("tab-overview").querySelector(".dashboard-grid").classList.add("single");
-    $("tab-overview").querySelectorAll(".overview-figures strong").forEach((el,i)=>motion.amount("overview"+i,yr,el));
+    if(active==="overview")$("tab-overview").querySelectorAll(".overview-figures strong").forEach((el,i)=>motion.amount("overview"+i,yr,el));
   }
   let filter="전체",search="",limit=60;
-  function forgetSearch(){filter="전체";search="";limit=60}
+  function forgetSearch(){filter="전체";search="";limit=60;tabOffsets.delete("transactions")}
   // Keep a single detail node so a resize cannot reset selection or attach a
   // second edit action. Narrow screens keep the details below their list row.
   const expandedTx=()=>$("txRows")?.querySelector('button[data-tx][aria-expanded="true"]');
@@ -709,21 +716,24 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     $("txFilter").onchange=e=>{filter=e.target.value;limit=60;draw()};
     draw();
   }
-  function render(){
+  function drawPage(page){
     const annual=window.FieldCalAnnual?.state;
-    if(annual?.processing&&!annual.out&&["overview","transactions","guide"].includes(active)){
-      $("tab-"+active).innerHTML=notice("loading",yearValue()+"년 자료를 정리하고 있어요","읽기가 끝나면 거래와 합계를 함께 보여 드릴게요.");
-      syncDrafts();return;
+    if(annual?.processing&&!annual.out&&["overview","transactions","guide"].includes(page)){
+      $("tab-"+page).innerHTML=notice("loading",yearValue()+"년 자료를 정리하고 있어요","읽기가 끝나면 거래와 합계를 함께 보여 드릴게요.");
+      return;
     }
-    if(active==="today")home();
-    if(active==="records"){
+    if(page==="today")home();
+    if(page==="records"){
       records();
-      motion.amount("records",month,$("tab-records").querySelector(".figure"));
+      if(active===page)motion.amount("records",month,$("tab-records").querySelector(".figure"));
     }
-    if(active==="overview")overview();
-    if(active==="transactions")transactions();
-    if(active==="guide")window.FieldCalAnnual?.guide?.();
-    if(active==="round")window.FieldCalAnnual?.round?.();
+    if(page==="overview")overview();
+    if(page==="transactions")transactions();
+    if(page==="guide")window.FieldCalAnnual?.guide?.();
+    if(page==="round")window.FieldCalAnnual?.round?.();
+  }
+  function render(){
+    drawPage(active);
     syncDrafts();
   }
   function shortcutBack(page){
@@ -756,27 +766,20 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     }
   });
   document.addEventListener("change",e=>{
+    if(e.target.matches("select[data-year],#aYear")){
+      for(const key of ["overview","transactions","year"])tabOffsets.delete(key);
+    }
     if(!e.target.matches("select[data-year]"))return;
     $("aYear").value=e.target.value;$("aYear").dispatchEvent(new Event("change"));render();
   });
-  // Lock a touch to the surface it started on. The annual review deck owns its
-  // own gestures, and the OS retains screen edges, pinching and vertical scroll.
-  let gesture=null,suppressTap=false,releaseTimer=0;
+  // Decide what owns a drag at pointerdown. A tab bar is a direct picker;
+  // only a page or a month moves in the direction of the finger.
   const field="input,textarea,select,[contenteditable=true]";
-  const blocked=field+",label,summary,details,dialog,a,form,[data-noswipe],.deck,.sw,.file,.dropzone,.quick-pad,[inert]";
+  const nativeDrag="input,textarea,[contenteditable=true],dialog,a,[data-noswipe],.deck,.sw,[inert]";
+  const stayPut="select,label,summary,details,form,.file,.dropzone,.quick-pad,#txDetail";
+  const main=document.querySelector("main");
   const activePointers=new Set();
-  function clearSlide(g){
-    if(g.month)delete $("calMonthLabel").dataset.preview;
-    g.peek?.remove();g.peek=null;
-    g.target?.classList.remove("swipe-target");
-    g.node.style.removeProperty("translate");
-    g.node.classList.remove("swiping");
-  }
-  function cancelGesture(){
-    if(gesture)clearSlide(gesture);
-    gesture=null;
-  }
-  function resetTouches(){activePointers.clear();cancelGesture()}
+  let gesture=null,finishing=null,suppressTap=false,releaseTimer=0;
   function suppressClick(){
     suppressTap=true;clearTimeout(releaseTimer);
     releaseTimer=setTimeout(()=>suppressTap=false,420);
@@ -787,113 +790,287 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     }
   },true);
   function canSlide(){
-    return prefs.mode&&active!=="start"&&!document.hidden&&!document.querySelector("dialog[open],main[inert],#calBoard[inert],#staySave:disabled,#fPay [type=submit]:disabled")&&
+    return prefs.mode&&active!=="start"&&!document.hidden&&!document.querySelector("dialog[open],main[inert],#calBoard[inert],#staySave:disabled,#fPay [type=submit]:disabled,#aChk[inert]")&&
       !document.activeElement?.matches(field)&&!window.getSelection()?.toString()&&
       (window.visualViewport?.scale??1)<=1.01;
   }
+  // Use the actual adjacent section, still hidden to routing and assistive
+  // technology. No new IDs, controls, history entries or copies of bank files.
+  function showPane(page,y,outgoing=false){
+    const pane=$("tab-"+page);
+    if(!pane.hidden||pane.inert)return null;
+    if(!outgoing){
+      drawPage(page);
+      syncDraftLinks(pane);
+    }
+    pane.inert=true;
+    pane.setAttribute("aria-hidden","true");
+    pane.classList.add("tab-peek");
+    pane.scrollTop=y;
+    return pane;
+  }
+  function dropPeek(node){
+    if(!node)return;
+    if(node.classList.contains("cal-peek")){node.remove();return}
+    node.classList.remove("tab-peek");
+    node.style.removeProperty("translate");
+    node.removeAttribute("aria-hidden");
+    node.inert=false;
+  }
+  const at=x=>x+"px 0";
+  function finishMotion(node,from,to,ms){
+    return motion.animate(node,[{translate:at(from)},{translate:at(to)}],ms);
+  }
+  // On a landscape or tablet screen the neighbouring tabs can have different
+  // widths. Keep their gutters together and reveal only the travelled distance.
+  const crop=px=>"inset(-100vh "+px+"px)";
+  function clearFrame(){
+    main.classList.remove("swipe-frame");
+    main.style.removeProperty("clip-path");
+  }
+  function finishFrame(g,ms,commit){
+    if(!g.framed)return;
+    main.classList.add("swipe-frame");
+    const start=g.inset+(commit?g.span-g.width:0);
+    return motion.animate(main,[{clipPath:crop(start)},{clipPath:crop(0)}],ms);
+  }
+  // A new touch can interrupt a settling page. Its previous completion callback
+  // must not remove the same element when it is used for a later preview.
+  function settleSlide(animations,pane){
+    const pending=animations.filter(Boolean);
+    if(!pending.length){dropPeek(pane);clearFrame();return}
+    const done=()=>{
+      if(finishing!==done)return;
+      finishing=null;
+      for(const anim of pending)anim.cancel();
+      dropPeek(pane);
+      clearFrame();
+    };
+    finishing=done;
+    Promise.allSettled(pending.map(a=>a.finished)).then(done);
+  }
+  function highlight(g,next){
+    if(g.highlight===next)return;
+    g.highlight?.classList.remove("swipe-target");
+    g.highlight=next;
+    next?.classList.add("swipe-target");
+  }
+  function clearSlide(g){
+    if(g.guard)return;
+    if(g.framed)clearFrame();
+    if(g.month)delete $("calMonthLabel").dataset.preview;
+    highlight(g,null);
+    if(g.bar){
+      nav.classList.remove("choosing-tab");
+      nav.style.removeProperty("--tab-center");
+      nav.style.removeProperty("--tab-width");
+    }
+    dropPeek(g.peek);g.peek=null;
+    for(const part of g.parts)part.style.removeProperty("translate");
+    g.node.classList.remove("swiping");
+  }
+  function cancelGesture(){
+    finishing?.();
+    if(gesture){
+      if(gesture.locked)suppressClick();
+      clearSlide(gesture);
+      gesture=null;
+    }
+  }
+  function resetTouches(){activePointers.clear();cancelGesture()}
   function begin(e){
-    if(!["touch","pen"].includes(e.pointerType))return;
+    if(!["touch","pen"].includes(e.pointerType)){
+      if(e.pointerType==="mouse")suppressTap=false;
+      return;
+    }
+    finishing?.();
     activePointers.add(e.pointerId);
     if(activePointers.size>1||!e.isPrimary){cancelGesture();return}
     suppressTap=false;
     const t=e.target,x=e.clientX;
-    if(x<24||x>innerWidth-24||e.button!==0||!canSlide()||t.closest(blocked))return;
-    const month=active==="cal"&&!!t.closest("#calSwipe");
+    if(x<24||x>innerWidth-24||e.button!==0||!canSlide()||t.closest(nativeDrag))return;
+    const bar=nav.contains(t);
+    const month=active==="cal"&&!!t.closest("#calBoard");
     const editor=active==="cal"&&(!$("fStay").hidden||!$("calHomeActions").hidden||$("tab-cal").matches(".guided-trip,.simple-day"));
-    if(!month&&(!isRoot(active)||editor||t.closest("button")&&!t.closest("nav.tabs")||
-       !t.closest("main,nav.tabs")&&t!==document.body&&t!==root))return;
-    // Horizontal lists keep native scrolling. A gesture never jumps between owners.
+    if(!bar&&!main.contains(t))return;
+    // Native horizontal lists and the review deck keep their own gestures.
     for(let p=t;p&&p!==document.body;p=p.parentElement){
       if(p.scrollWidth>p.clientWidth+2&&/auto|scroll/.test(getComputedStyle(p).overflowX))return;
     }
-    const node=month?$("calGrid"):$("tab-"+active);
-    gesture={id:e.pointerId,month,node,page:active,x,y:e.clientY,dx:0,step:0,
-      width:node.getBoundingClientRect().width,time:e.timeStamp,lastX:x,lastTime:e.timeStamp,velocity:0,locked:false};
+    // A fast sideways drag over a file picker must neither change tabs nor
+    // start a native fling that eats the user's next tap.
+    if(t.closest(stayPut)||!month&&(!isRoot(active)||editor)){
+      gesture={guard:true,id:e.pointerId,x,y:e.clientY,locked:false};
+      return;
+    }
+    const node=bar?nav:month?$("calGrid"):$("tab-"+active);
+    const parts=[node];
+    if(!bar&&!month){
+      for(const id of ["monthlySendReminder","resumeDraft","inappWarn"]){
+        const part=$(id);if(part.offsetHeight)parts.push(part);
+      }
+    }
+    const width=(month?node:main).getBoundingClientRect().width;
+    gesture={id:e.pointerId,month,bar,node,parts,page:active,x,y:e.clientY,dx:0,step:0,
+      width,span:width+(month?6:0),lastX:x,lastTime:e.timeStamp,velocity:0,locked:false,offset:0};
+  }
+  function trackBar(g,x,y){
+    const {bounds,buttons}=g;
+    if(y<bounds.top-12||y>bounds.bottom+12||x<buttons[0].left-12||x>buttons.at(-1).right+12){
+      highlight(g,null);nav.classList.remove("choosing-tab");return;
+    }
+    const nearest=buttons.reduce((a,b)=>Math.abs(x-a.center)<=Math.abs(x-b.center)?a:b);
+    highlight(g,nearest.button);
+    const center=motionOff()?nearest.center:Math.max(buttons[0].center,Math.min(buttons.at(-1).center,x));
+    nav.style.setProperty("--tab-center",center-bounds.left+"px");
+    nav.classList.add("choosing-tab");
+  }
+  function adjacent(g,step){
+    dropPeek(g.peek);g.peek=null;g.step=step;
+    if(!g.month){
+      if(g.framed)clearFrame();
+      g.framed=false;g.span=g.width;
+      const index=menu().findIndex(([id])=>id===g.page);
+      g.target=nav.children[index+step];
+      if(g.target&&!motionOff()){
+        const page=g.target.dataset.tab;
+        g.peek=showPane(page,tabOffsets.get(page)||0);
+        if(g.peek){
+          g.span=(g.width+g.peek.getBoundingClientRect().width)/2;
+          g.framed=g.span<root.clientWidth;
+          if(g.framed)main.classList.add("swipe-frame");
+        }
+      }
+    }else if(!motionOff()){
+      const next=monthBoard.previewMonth(step);
+      g.peek=document.createElement("div");g.peek.className="cal-grid cal-peek";
+      g.peek.inert=true;g.peek.setAttribute("aria-hidden","true");
+      g.peek.innerHTML=next.html;
+      g.peek.classList.toggle("previous",step<0);
+      g.node.after(g.peek);
+      g.label=next.label;
+    }
   }
   function drag(e){
     const g=gesture;if(!g||e.pointerId!==g.id)return;
+    if(g.guard&&g.locked)return;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
     if(!g.locked){
       if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;
       if(Math.abs(dx)<1.5*Math.abs(dy)){cancelGesture();return}
-      g.locked=true;g.node.classList.add("swiping");
+      g.locked=true;
+      if(g.guard)return;
+      motion.settle();
+      g.node.classList.add("swiping");
       try{g.node.setPointerCapture(e.pointerId)}catch{}
+      if(g.bar){
+        g.bounds=nav.getBoundingClientRect();
+        g.buttons=Array.from(nav.children,button=>{
+          const {left,right}=button.getBoundingClientRect();
+          return {button,left,right,center:(left+right)/2};
+        });
+        nav.style.setProperty("--tab-width",Math.min(104,g.buttons[0].right-g.buttons[0].left-6)+"px");
+      }
     }
+    if(g.bar){trackBar(g,e.clientX,e.clientY);return}
     if(e.timeStamp>g.lastTime){
       g.velocity=(e.clientX-g.lastX)/(e.timeStamp-g.lastTime);
       g.lastX=e.clientX;g.lastTime=e.timeStamp;
     }
-    g.dx=Math.sign(dx)*Math.min(Math.abs(dx),g.width);
-    const step=dx<0?1:-1;
-    if(step!==g.step){
-      g.target?.classList.remove("swipe-target");g.step=step;
-      if(!g.month){
-        const index=menu().findIndex(([id])=>id===active);
-        g.target=nav.children[index+step];
-        g.target?.classList.add("swipe-target");
-      }else if(!motionOff()){
-        if(!g.peek){
-          g.peek=document.createElement("div");g.peek.className="cal-grid cal-peek";
-          g.peek.inert=true;g.peek.setAttribute("aria-hidden","true");g.node.after(g.peek);
-        }
-        const next=monthBoard.previewMonth(step);
-        g.peek.innerHTML=next.html;
-        g.peek.classList.toggle("previous",step<0);
-        g.label=next.label;
+    const step=dx<0?1:dx>0?-1:g.step;
+    if(step!==g.step)adjacent(g,step);
+    g.dx=Math.sign(dx)*Math.min(Math.abs(dx),g.span);
+    const distance=Math.abs(g.dx);
+    // Only mark a tab once lifting here, even after a pause, will select it.
+    // A velocity-only flick is decided on release.
+    g.ready=distance>=g.width*.25;
+    if(!g.month)highlight(g,g.ready?g.target:null);
+    if(motionOff())return;
+    g.offset=g.month||g.target?g.dx:Math.tanh(dx/95)*18;
+    for(const part of g.parts)part.style.translate=at(g.offset);
+    if(g.peek){
+      g.peek.style.translate=at(g.offset+step*g.span);
+      if(g.framed){
+        g.inset=(g.width-g.span)*distance/g.span;
+        main.style.clipPath=crop(g.inset);
+      }
+      if(g.month){
+        if(g.ready)$("calMonthLabel").dataset.preview=g.label;
+        else delete $("calMonthLabel").dataset.preview;
       }
     }
-    if(motionOff())return;
-    const offset=g.month?g.dx:Math.tanh(dx/160)*(g.target?68:14);
-    g.node.style.translate=offset+"px 0";
-    if(g.peek){
-      g.peek.style.translate=(offset+step*(g.width+6))+"px 0";
-      if(Math.abs(g.dx)>=g.width*.25)$("calMonthLabel").dataset.preview=g.label;
-      else delete $("calMonthLabel").dataset.preview;
-    }
+  }
+  function rewind(g){
+    const peek=g.peek;g.peek=null;
+    const edge=g.step*g.span;
+    clearSlide(g);
+    const animations=g.parts.map(el=>finishMotion(el,g.offset,0,170));
+    if(peek)animations.push(finishMotion(peek,g.offset+edge,edge,170));
+    if(g.framed)animations.push(finishFrame(g,170,false));
+    settleSlide(animations,peek);
+  }
+  function finishMonth(g){
+    // Keep the old days in the other half of the window while the new grid
+    // settles. The destination grid remains the only interactive one.
+    const peek=g.peek,old=peek?[...g.node.childNodes]:[];
+    g.peek=null;
+    clearSlide(g);
+    monthBoard.swipeMonth(g.step);
+    if(!peek)return;
+    peek.replaceChildren(...old);
+    const edge=g.step*g.span;
+    settleSlide([finishMotion(g.node,g.offset+edge,0,195),finishMotion(peek,g.offset,-edge,195)],peek);
+  }
+  function finishPage(g){
+    const y=window.scrollY,edge=g.step*g.span,name=g.target.dataset.tab;
+    clearSlide(g);
+    motion.switchTab(name,true);
+    if(active!==name||motionOff())return;
+    const outgoing=showPane(g.page,y,true);
+    const ms=Math.round(170+55*(1-Math.abs(g.offset/g.span)));
+    const animations=[finishMotion($("tab-"+name),g.offset+edge,0,ms)];
+    if(outgoing)animations.push(finishMotion(outgoing,g.offset,-edge,ms));
+    if(g.framed)animations.push(finishFrame(g,ms,true));
+    settleSlide(animations,outgoing);
   }
   function end(e){
     activePointers.delete(e.pointerId);
     const g=gesture;if(!g||g.id!==e.pointerId)return;
     if(g.locked)suppressClick();
+    if(g.guard){gesture=null;return}
     if(!g.locked||e.type==="pointercancel"||g.page!==active||!canSlide()){cancelGesture();return}
-    const distance=Math.abs(g.dx),velocity=e.timeStamp-g.lastTime<100?-g.step*g.velocity:0;
-    const commit=(g.month||g.target)&&(distance>=g.width*.25||distance>=48&&velocity>=.55);
-    const preview=g.peek,offset=g.dx,from=parseFloat(g.node.style.translate)||0;
+    // Some browsers coalesce the final move into the up event.
+    if(g.bar)trackBar(g,e.clientX,e.clientY);
+    else if(e.clientX!==g.lastX)drag(e);
     gesture=null;
-    if(!commit){
-      if(preview){
-        g.peek=null;
-        const a=motion.animate(preview,[{translate:(offset+g.step*(g.width+6))+"px 0"},{translate:g.step*(g.width+6)+"px 0"}],155);
-        if(a)a.finished.then(()=>preview.remove(),()=>preview.remove());else preview.remove();
-      }
+    if(g.bar){
+      const name=g.highlight?.dataset.tab;
       clearSlide(g);
-      motion.animate(g.node,[{translate:from+"px 0"},{translate:"0 0"}],155);
-      return;
+      if(!name||name===active)return;
+      if(exitTimer){$("toast").classList.remove("show");armBack()}
+      motion.switchTab(name);return;
     }
-    clearSlide(g);
+    const velocity=e.timeStamp-g.lastTime<100?-g.step*g.velocity:0;
+    const commit=(g.month||g.target)&&(g.ready||Math.abs(g.dx)>=48&&velocity>=.55);
+    if(!commit){rewind(g);return}
     if(exitTimer){$("toast").classList.remove("show");armBack()}
-    if(g.month){
-      monthBoard.swipeMonth(g.step);
-      motion.animate(g.node,[{translate:(offset+g.step*(g.width+6))+"px 0"},{translate:"0 0"}],190);
-    }else{
-      swipeDirection=g.step;
-      try{motion.switchTab(g.target.dataset.tab)}finally{swipeDirection=0}
-    }
+    if(g.month)finishMonth(g);else finishPage(g);
   }
   document.addEventListener("pointerdown",begin,{passive:true,capture:true});
   document.addEventListener("pointermove",drag,{passive:true,capture:true});
-  // Chromium may otherwise start a fling after a fast horizontal release and
-  // consume the next tap to stop it. Never cancel vertical, edge or pinch input.
-  for(const surface of [document.querySelector("main"),nav]){
+  // Prevent a horizontal fling consuming the following tap. Vertical scroll,
+  // native back at the edges, pinch and form controls stay with the browser.
+  for(const surface of [main,nav]){
     surface.addEventListener("touchmove",e=>{
       if(gesture?.locked&&e.touches.length===1&&e.cancelable)e.preventDefault();
     },{passive:false});
   }
   for(const kind of ["pointerup","pointercancel"])document.addEventListener(kind,end,true);
   document.addEventListener("lostpointercapture",e=>{
-    if(gesture?.locked&&gesture.id===e.pointerId&&gesture.node===e.target){suppressClick();cancelGesture()}
+    if(gesture?.locked&&gesture.id===e.pointerId&&gesture.node===e.target)cancelGesture();
   },true);
   for(const kind of ["pagehide","blur","orientationchange"])window.addEventListener(kind,resetTouches);
+  reduce.addEventListener?.("change",resetTouches);
   document.addEventListener("visibilitychange",resetTouches);
   nav.onclick=e=>{const b=e.target.closest("[data-tab]");if(b)motion.switchTab(b.dataset.tab)};
   nav.onkeydown=e=>{
