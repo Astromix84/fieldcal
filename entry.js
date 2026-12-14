@@ -196,7 +196,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       <button type="button" class="text-link" data-full>영수증·상세 입력 ${icon("ChevronRight",16)}</button></div>
       <h2 id="quickTitle">${expenses[name][0]}, 얼마였어요?</h2>
       <output id="quickAmount" aria-label="금액"></output></div>
-      <button type="button" id="quickAdjust" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span><b id="changeLabel">변경</b></button>
+      <button type="button" id="quickAdjust" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span><b id="changeLabel">결제 정보 변경</b></button>
 
 
       <div class="quick-fields" id="quickFields">
@@ -260,7 +260,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     if(b.id==="quickAdjust"){
       const expand=b.getAttribute("aria-expanded")!=="true";
       b.setAttribute("aria-expanded",String(expand));
-      $("changeLabel").textContent=expand?"접기":"변경";
+      $("changeLabel").textContent=expand?"접기":"결제 정보 변경";
       if(expand)ui.motion.enter($("quickFields"));
       return;
     }
@@ -399,7 +399,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   }
   function prepareLodging(){
     if(ui.prefs.lodging!=="ask"||fS.lodging.querySelector("[data-ask]"))return;
-    const ask=new Option("숙소를 골라 주세요","");ask.dataset.ask="";ask.disabled=true;
+    const ask=new Option("선택해 주세요","");ask.dataset.ask="";ask.disabled=true;
     fS.lodging.add(ask);fS.lodging.value="";
   }
   function startTrip(keepDates=false){
@@ -409,7 +409,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     }
     startedInCalendar=ui.active==="cal";
     compactDates(false);fS.kind.value="출장";
-    prepareLodging();
+    if(!fS.lodging.value)prepareLodging();
     fS.hidden=false;$("openStay").hidden=true;
     navigate("cal");syncDraft(true);tripStage(1);
     if(startedInCalendar)ui.motion.enter(fS);
@@ -468,7 +468,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   }
 
 
-  $("startTrip").onclick=()=>startTrip(!$("calDraftBar").hidden&&!S.editStay&&!!fS.start.value);
+  $("startTrip").onclick=()=>startTrip(true);
   $("todayBox").onclick=e=>{
     const b=e.target.closest("button");if(!b)return;
     if(b.dataset.kind)startDay(b.dataset.kind);
@@ -501,7 +501,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     if(stage<=1)return false;
     tripStage(stage-1);remember("stays");return true;
   }
-  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,tripNext,restore,previousStep,syncChoices,
+  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,prepareLodging,tripNext,restore,previousStep,syncChoices,
     get startedInCalendar(){return startedInCalendar},
     get stage(){return stage},get fast(){return fast}};
 };

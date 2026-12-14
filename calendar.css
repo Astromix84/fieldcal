@@ -463,7 +463,8 @@ html:has(#settingsDialog[open]){overflow:hidden}
 #settingsForm .sub-hint{margin:6px 0 14px;line-height:1.5}
 #settingsForm .row{margin-top:18px}
 #settingsForm .row button{min-height:46px}
-#settingsCancel{min-width:28%}
+#settingsLeave button{display:flex;width:100%;justify-content:center;align-items:center;margin-top:10px;min-height:var(--target)}
+#settingsLeave [data-leave=discard]{color:var(--bad-ink)}
 #pvDone{margin:12px 0 0;color:var(--bad-ink);font-size:.875rem;font-weight:600}
 #pvDone:empty{display:none}
 #backupSettingsLink{

@@ -402,10 +402,13 @@ function syncKind(){
   const durLabels=trip&&!dailyReturn?{"1":"1박2일","2":"2박3일","4":"4박5일"}:{"1":"2일","2":"3일","4":"5일"};
   const info=$("rangeInfo"),s=fS.start.value,e=fS.end.value||s;
   const duration=s&&e>=s?dnum(e)-dnum(s):-1;
+  // A duration needs an explicit first day, especially when viewing another month.
+  $("dateQuick").hidden=!s;
   document.querySelectorAll("#dateQuick button[data-dur]").forEach(b=>{
     const dur=b.dataset.dur;
     if(durLabels[dur])b.textContent=durLabels[dur];
-    if(dur==="today"){b.removeAttribute("aria-pressed");return}
+    if(dur==="today"){b.hidden=s===today();b.textContent="오늘로 변경";b.removeAttribute("aria-pressed");return}
+    if(dur==="0")b.textContent=s===today()?"오늘 하루":"첫날 하루만";
     const pressed=duration===Number(dur);
     b.setAttribute("aria-pressed",String(pressed));
   });
@@ -484,6 +487,7 @@ function resetStay(prefill){
   loadDayAnswers();
   fS.country.value=prefill?.country||(ui.prefs.country==="recent"?last?.country||"DE":ui.prefs.country);
   if(ui.prefs.lodging!=="ask")fS.lodging.value=ui.prefs.lodging;
+  else entry.prepareLodging();
   syncKind();
 }
 fS.addEventListener("submit",async e=>{
@@ -519,10 +523,17 @@ fS.addEventListener("submit",async e=>{
   catch(error){$("stayErr").textContent=error.message+(wasEdit&&!S.editStay?"":" 입력 내용은 그대로예요.")}
   finally{save.disabled=false}
 });
-$("openStay").onclick=()=>{compactDates(false);$("stayCancel").hidden=false;goToStayForm()};
+$("openStay").onclick=()=>{
+  if(!dirty.has("stays")&&!S.editStay){
+    const now=today();
+    fS.start.value=fS.end.value=monthBoard.visibleMonth===now.slice(0,7)?now:"";
+    endTouched=false;syncKind();
+  }
+  compactDates(false);$("stayCancel").hidden=false;goToStayForm();
+};
 $("stayCancel").onclick=()=>{
   const fromToday=!!S.homeStay&&S.homeStay===S.editStay&&ui.active==="cal";
-  resetStay();monthBoard.clearDraft();fS.hidden=true;$("openStay").hidden=false;
+  resetStay();fS.hidden=true;monthBoard.clearDraft();$("openStay").hidden=false;
   if(fromToday)showTab("today");
 };
 $("backYear").onclick=async()=>{
@@ -532,6 +543,7 @@ $("backYear").onclick=async()=>{
   if(review){review.open=true;review.scrollIntoView({block:"center"})}
 };
 function goToStayForm(){
+  $("startTrip").hidden=!!S.editStay;
   fS.hidden=false;$("openStay").hidden=true;
   $("stayTitle").focus({preventScroll:true});
   const top=fS.getBoundingClientRect().top;
@@ -549,6 +561,7 @@ function editStay(id,mode=""){
   fS.dayHours.value=o.dayHours||"unknown";
   loadDayAnswers(o);
   }
+  $("startTrip").hidden=true;
   $("stayTitle").textContent=mode==="move"?"일정 전체 옮기기":mode==="end"?"마지막 날 변경":"일정 수정";$("stayCancel").hidden=false;syncDraft(true);
   if(mode){fS.hidden=false;$("openStay").hidden=true;$("calBoard").scrollIntoView();toast(mode==="end"?"새 마지막 날을 누르세요":"옮길 첫날을 누르세요")}
   else goToStayForm();
@@ -599,12 +612,24 @@ const monthBoard=window.createMonthBoard({
   }
 });
 
-function openCalendarDate(iso){
-  if(!validDate(iso))return;
-  if(entry.stage||$("tab-cal").classList.contains("simple-day")){
-    if(!leaveDraft("stays"))return;
-    $("stayCancel").click();
+// An audit link or Back can leave a live form. Retain the draft before resetting it.
+function parkDraft(col){
+  if(!dirty.has(col))return true;
+  if($("resumeDraft").querySelector('[data-draft="'+col+'"]')||!snapshotDrafts()){
+    toast(col==="stays"?"작성 중인 일정을 먼저 저장해 주세요.":"작성 중인 지출을 먼저 저장해 주세요.");
+    return false;
   }
+  dirty.delete(col);
+  offerDrafts(true,col);
+  return true;
+}
+function pauseStay(){
+  if(!parkDraft("stays"))return false;
+  $("stayCancel").click();
+  return true;
+}
+function openCalendarDate(iso){
+  if(!validDate(iso)||!fS.hidden&&!pauseStay())return;
   showTab("cal");$("backYear").hidden=false;
   monthBoard.showSaved(iso,{fromReview:true});
 }
@@ -615,7 +640,7 @@ function openYearCalendar(year){
   if(!dirty.has("stays")&&!S.editStay){
     monthBoard.visitMonth(target||(today().startsWith(year)?today().slice(0,7):year+"-01"));
   }
-  $("returnGuide").hidden=false;$("backYear").hidden=true;
+  $("returnGuide").hidden=false;$("backYear").hidden=true;ui.syncHeader();
 }
 
 /* ── 결제 메모 ── */
@@ -768,7 +793,8 @@ function resetPay(date=today()){
   $("payMoreDetails").open=false;syncPayDetails("auto","");
 }
 function openPayForDate(date){
-  if(!leaveDraft("pays"))return;
+  // Starting a separate expense from Today or a calendar day keeps the previous draft.
+  if(!parkDraft("pays"))return;
   resetPay(date);returnDate=date;$("paidNotice").hidden=true;showTab("pay");return true;
 }
 $("payDateQuick").addEventListener("click",e=>{
@@ -1850,14 +1876,9 @@ function openSettings(event){
   settingsBody.scrollTop=0;
 }
 $("settingsLink").onclick=$("backupSettingsLink").onclick=openSettings;
-$("settingsClose").onclick=$("settingsCancel").onclick=()=>settingsDialog.close();
 settingsDialog.onclose=()=>{
   if(settingsDialog.open)return;
   try{showDeviceSettings(loadPrivate())}catch(error){$("pvDone").textContent=error.message}
-};
-// The dialog has no padding. Only a click on its backdrop targets the dialog itself.
-settingsDialog.onclick=e=>{
-  if(e.target===settingsDialog&&!settingsChanged())settingsDialog.close();
 };
 $("settingsForm").oninput=()=>{
   const {clients,names}=settingsValues();
@@ -1990,6 +2011,10 @@ async function offerDrafts(recheck=false,ownDraft=""){
     row.dataset.draft=col;row.dataset.key=key;
     const draftDate=Array.isArray(d.fields)&&d.fields.find(field=>field?.[0]===(stay?"s1":"p1"))?.[2];
     if(/^\d{4}-\d{2}-\d{2}$/.test(draftDate))row.dataset.date=draftDate;
+    if(!stay&&Array.isArray(d.fields)){
+      const val=id=>d.fields.find(field=>field?.[0]===id)?.[2]||"";
+      row.dataset.subject=ui.draftSubject(val);
+    }
     row.innerHTML='<button type="button" data-resume>'+(stay?"일정":"지출")+' 이어 쓰기</button><button type="button" data-discard>초안 버리기</button>';
     $("resumeDraft").append(row);syncDraftRows();
     row.onclick=e=>{
@@ -2116,14 +2141,7 @@ function backWithin(page){
   if(entry.previousStep())return true;
   if(!fS.hidden){
     const stayHere=entry.startedInCalendar||!entry.stage&&!$("tab-cal").classList.contains("simple-day");
-    if(dirty.has("stays")){
-      if(!snapshotDrafts()||$("resumeDraft").querySelector('[data-draft="stays"]')){
-        toast("작성 중인 일정을 먼저 저장해 주세요.");return true;
-      }
-      dirty.delete("stays");
-      offerDrafts(true,"stays");
-    }
-    $("stayCancel").click();
+    if(!pauseStay())return true;
     if(ui.active==="today")return true;
     if(stayHere){window.scrollTo({top:0,behavior:"instant"});ui.motion.enter($("calBoard"));return true}
     return false;

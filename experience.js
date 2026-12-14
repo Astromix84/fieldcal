@@ -291,7 +291,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   function reflect(page){
     root.dataset.page=page;
     const editor=page==="cal"&&$("tab-cal").matches(".guided-trip,.simple-day");
-    const child=editor||page!=="start"&&!menu().some(([n])=>n===page);
+    const child=editor||(page==="cal"&&!$("returnGuide").hidden)||page!=="start"&&!menu().some(([n])=>n===page);
     $("pageBack").hidden=!child;
     $("appHeading").querySelector(".logo").hidden=child;
     $("brandName").textContent=editor?"일정 쓰기":child?names[page]:"현장달력";
@@ -345,13 +345,12 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     motion.settle();
     const popup=[...document.querySelectorAll("dialog[open]")].at(-1);
     if(popup){
-      if(popup===dlg&&setting){
-        if(setting==="private"&&settingsChanged()&&!confirm("자동 분류 설정을 저장하지 않고 돌아갈까요?"))return true;
-        $("settingsBack").click();
-      }else popup.close();
+      if(popup===dlg)leaveSettings(!!setting);
+      else popup.close();
       return true;
     }
     if(backWithin(active))return true;
+    if(active==="cal"&&!$("returnGuide").hidden&&trail.at(-1)?.page!=="guide"){navigate("guide");return true}
     const prior=trail.pop();
     if(!prior&&(!prefs.mode||active===initial()))return false;
     const dest=prior?.page||(isRoot(active)?initial():parent(active));
@@ -421,6 +420,16 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       const col=b.dataset.draftLink;
       const draft=box.querySelector('[data-draft="'+col+'"]');
       b.hidden=!draft&&!dirty.has(col);
+      if(col==="pays"){
+        const page=b.closest("#tab-records,#tab-transactions");
+        const add=page?.querySelector(".page-title [data-go=pay],.tx-actions [data-go=pay]");
+        if(add)add.hidden=!b.hidden;
+        const label=b.querySelector(".draft-subject");
+        if(label&&!b.hidden){
+          const subject=dirty.has(col)?draftSubject(id=>$(id).value):draft?.dataset.subject;
+          label.textContent=(subject||"지출")+" 이어 쓰기";
+        }
+      }
       const date=b.querySelector(".draft-date");
       if(date&&!b.hidden){
         const iso=dirty.has(col)?$(col==="stays"?"s1":"p1").value:draft?.dataset.date;
@@ -515,7 +524,8 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     return `<span class="work-art" data-scene="${scene}" aria-hidden="true">${artParts.get(name)}</span>`;
   }
   const rideIcon=title=>({"택시":"taxi","기차":"train","주차":"park","기타":"add"}[title]||"receipt");
-  const rideText=title=>({"택시":"택시비","기차":"기차표","주차":"주차비"}[title]||title);
+  const rideLabels={택시:"택시비",기차:"기차표",주차:"주차비"};
+  const rideText=title=>Object.hasOwn(rideLabels,title)?rideLabels[title]:title;
   function weekStrip(now) {
     const first=shiftDate(now,-3);
     const pays=new Map();
@@ -573,7 +583,15 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   }
 
 
-  const draftLink=(col,page,title)=>`<button hidden class="draft-link" data-go="${page}" data-draft-link="${col}">${icon("Pencil",17)}<span class="draft-date"></span>${title} 이어 쓰기 ${icon("ChevronRight",16)}</button>`;
+  function draftSubject(value){
+    const name=String(value("p5")||"").trim();
+    const amount=String(value("p2")||"").trim();
+    const unit=value("p3")==="기타"?String(value("pCurrencyCode")||"").trim().toUpperCase():value("p3");
+    const cost=/^\d+(?:[.,]\d{1,2})?$/.test(amount)&&/^[A-Z]{3}$/.test(unit)?money(Number(amount.replace(",",".")),unit):"";
+    const subject=name.length>16?name.slice(0,15)+"…":name;
+    return [rideText(subject)||"지출",cost].filter(Boolean).join(" ");
+  }
+  const draftLink=(col,page,title)=>`<button hidden class="draft-link" data-go="${page}" data-draft-link="${col}">${icon("Pencil",17)}<span class="draft-date"></span><span class="draft-subject">${title} 이어 쓰기</span>${icon("ChevronRight",16)}</button>`;
   const manual=prefix=>S.pays.filter(r=>r.date.startsWith(prefix)&&isManualPay(r)).sort((a,b)=>b.date.localeCompare(a.date));
   function metrics(prefix){
     const counts={trip:0,home:0};for(const [d,e] of calendarDays(S.stays)){
@@ -599,7 +617,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const out=output(),yr=yearValue(),summary=out?.summary;
     const files=window.FieldCalAnnual?.fileCount?.()||0;
     const work=summary?[
-      ["aSum","파일 오류",summary.errors,"Files","오류 확인하기"],
+      ["fileError","파일 오류",summary.errors,"Files","오류 확인하기"],
       ["aChk","분류할 거래",summary.left,"ArrowRightLeft","거래 분류하기"],
       ["aApprove","확인할 추천 비용",out.pending.length,"BadgeCheck","추천 비용 보기"],
       ["aCats","중복 후보",summary.dupes,"Copy","중복 비교하기"],
@@ -609,7 +627,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       <p class="fineprint">현재 불러온 자료 기준 · 미분류와 미확정 추천은 제외했어요.</p>`:
       `<section class="dash-intro"><span class="ico-pad">${art("folder",72)}</span><h3>${yr}년 수입과 비용</h3>${files?'<p>선택한 파일 '+files+'개</p>':""}<button class="btn main" data-year-jump="aYear">${files?"불러온 자료 확인":"통장·자료 선택"} ${icon("ArrowRight",20)}</button></section>`;
     const next=work[0];
-    const primary=summary?.empty?`<section class="panel next-work">${notice(summary.errors?"error":"empty",summary.errors?"파일을 확인해 주세요":yr+"년 기록이 없어요","연도와 통장 파일의 거래 기간을 확인해 주세요.",'<button type="button" class="btn main" data-year-jump="aYear">연도와 파일 확인</button>')}</section>`:summary?`<section class="panel next-work">
+    const primary=summary?.empty?`<section class="panel next-work">${notice(summary.errors?"error":"empty",summary.errors?"파일을 확인해 주세요":yr+"년 기록이 없어요","연도와 통장 파일의 거래 기간을 확인해 주세요.",summary.errors?'<button type="button" class="btn main" data-year-jump="fileError">오류 확인하기</button>':'<button type="button" class="btn main" data-year-jump="aYear">연도와 파일 확인</button>')}</section>`:summary?`<section class="panel next-work">
       <h3>${next?next[1]+" "+next[2]+"건":yr+"년 분류를 마쳤어요"}</h3>
       ${!next&&!out.compared?'<p class="fineprint">장부에 이미 적은 거래가 있다면 파일을 받기 전에 대조해 주세요.</p>':""}
       <button class="btn main" data-year-jump="${next?next[0]:"aXlsx"}">${next?next[4]:"파일 내용 확인하기"}</button>
@@ -747,7 +765,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const d=b.dataset;
     if(d.choose)return setMode(d.choose);
     if(d.go){
-      const resume=d.draftLink&&b.closest("#todayBox")&&!dirty.has(d.draftLink)&&
+      const resume=d.draftLink&&(d.draftLink==="pays"||b.closest("#todayBox"))&&!dirty.has(d.draftLink)&&
         $("resumeDraft").querySelector('[data-draft="'+d.draftLink+'"] [data-resume]');
       navigate(d.go);
       if(resume)resume.click();else if(d.draftLink)shortcutBack(d.go);
@@ -881,7 +899,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   }
   function resetTouches(){activePointers.clear();cancelGesture()}
   function begin(e){
-    if(!["touch","pen"].includes(e.pointerType)){
+    if(!["touch","pen"].includes(e.pointerType)&&!(e.pointerType==="mouse"&&active==="cal")){
       if(e.pointerType==="mouse")suppressTap=false;
       return;
     }
@@ -892,7 +910,9 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const t=e.target,x=e.clientX;
     if(x<24||x>innerWidth-24||e.button!==0||!canSlide()||t.closest(nativeDrag))return;
     const bar=nav.contains(t);
-    const month=active==="cal"&&!!t.closest("#calBoard");
+    // Touch hit-testing can snap a press just outside the grid to a nearby day.
+    const grid=active==="cal"&&t.closest("#calBoard")&&$("calGrid").getBoundingClientRect();
+    const month=!!grid&&x>=grid.left&&x<grid.right&&e.clientY>=grid.top&&e.clientY<grid.bottom;
     const editor=active==="cal"&&(!$("fStay").hidden||!$("calHomeActions").hidden||$("tab-cal").matches(".guided-trip,.simple-day"));
     if(!bar&&!main.contains(t))return;
     // Native horizontal lists and the review deck keep their own gestures.
@@ -1081,7 +1101,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     e.preventDefault();const target=buttons[(index+(e.key==="ArrowLeft"?-1:1)+buttons.length)%buttons.length];
     target.click();target.focus({preventScroll:true});
   };
-  $("pageBack").innerHTML=icon("ChevronLeft",26)+'<span aria-hidden="true">뒤로</span>';$("pageBack").onclick=goBack;
+  $("pageBack").innerHTML=icon("ChevronLeft",26)+'<span aria-hidden="true">뒤로</span><span id="returnGuide" hidden>연말 정리로</span>';$("pageBack").onclick=goBack;
   $("settingsLink").innerHTML=icon("Settings",22)+'<span>설정</span>';
   $("chooseMode").innerHTML=modeCards();
   appearance();buildNav();
@@ -1169,7 +1189,8 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
           fields=known.length?'<p class="hint">1유로에 해당하는 금액이에요. 값을 지우고 저장하면 해당 환율이 삭제돼요.</p>'+known.map(cur=>`<label class="field-label" for="fx-${cur}">${cur}</label><input id="fx-${cur}" name="${cur}" data-currency inputmode="decimal" value="${esc(rates[cur])}">`).join(""):'<p class="blank">저장한 환율이 없어요. 필요한 환율은 연말 정리에서 입력해요.</p>';
         }catch(e){canSave=false;fields='<p class="err">'+esc(e.message)+'</p>'}
       }else fields=args.map(prefSelect).join("");
-      $("devicePrefs").innerHTML=fields+'<p class="err" role="alert"></p>'+(canSave?'<div class="row"><button type="button" class="btn" data-setting="">취소</button><button class="btn main" type="submit">저장</button></div>':"");
+      $("devicePrefs").innerHTML=fields+'<p class="err" role="alert"></p>'+(canSave?'<div class="row"><button class="btn main" type="submit">저장</button></div>':"");
+      initialPrefs=readFormPrefs();
     }else if(panel==="private"){
       $("settingsSaved").hidden=!($("pvClients").value.trim()||$("pvNames").value.trim());
     }else{
@@ -1186,11 +1207,33 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       motion.enter($(target),backwards?-1:1);
     }
   }
-  $("settingsBack").onclick=()=>{
+  let initialPrefs="";
+  const readFormPrefs=()=>JSON.stringify([...new FormData($("devicePrefs"))]);
+  const changedSettings=()=>setting==="private"?settingsChanged():!$("devicePrefs").hidden&&readFormPrefs()!==initialPrefs;
+  function leaveSettings(back,discard=false){
+    if(!discard&&changedSettings()){
+      const confirm=$("settingsLeave");
+      confirm.dataset.destination=back?"back":"close";
+      if(!confirm.open)confirm.showModal();
+      return;
+    }
+    if(!back){dlg.close();return}
     if(setting==="private"){
       try{const current=loadPrivate();$("pvClients").value=current.clients||"";$("pvNames").value=current.names||"";$("settingsSaved").hidden=!current.clients&&!current.names;$("pvDone").textContent=""}catch{}
     }
     settings(setting==="fx"?"data":"");
+  }
+  $("settingsBack").onclick=()=>leaveSettings(true);
+  $("settingsClose").onclick=()=>leaveSettings(false);
+  dlg.oncancel=e=>{e.preventDefault();leaveSettings(false)};
+  dlg.addEventListener("click",e=>{if(e.target===dlg)leaveSettings(false)});
+  $("settingsLeave").onclick=e=>{
+    const action=e.target.closest("[data-leave]")?.dataset.leave;
+    if(!action)return;
+    const back=e.currentTarget.dataset.destination==="back";
+    e.currentTarget.close();
+    if(action==="discard")leaveSettings(back,true);
+    if(action==="save")$(setting==="private"?"settingsForm":"devicePrefs").requestSubmit();
   };
   dlg.addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;
@@ -1222,7 +1265,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     }
     dlg.close();toast(setting==="fx"?"저장한 환율을 반영했어요. 연말 자료를 다시 계산해 주세요.":volatilePrefs?temporary:"설정을 저장했어요.");
   };
-  return {get prefs(){return prefs},get active(){return active},show,goBack,startup,mountBack,markFiles,syncDrafts,settings,render,forgetSearch,icon,shortcut,money,motionOff,motion,yearPicker,amountNumber,flow,recordFlow,payName:rideText,notice,
+  return {get prefs(){return prefs},get active(){return active},show,goBack,startup,mountBack,markFiles,syncDrafts,draftSubject,settings,render,forgetSearch,icon,shortcut,money,motionOff,motion,yearPicker,amountNumber,flow,recordFlow,payName:rideText,notice,
     syncHeader(){if(active==="cal")reflect(active);else scheduleHeading()}};
 };
 }

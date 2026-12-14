@@ -1075,8 +1075,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
       if(open.hasAttribute("data-open-pay"))FC.openReviewPay(open.dataset.openPay);
       else{
         markStep("aYear");
-        const target=document.querySelector('[data-pick="'+open.dataset.openFile+'"]');
-        target?.scrollIntoView({block:"center"});target?.focus({preventScroll:true});
+        focusFile(open.dataset.openFile);
       }
       return;
     }
@@ -1267,7 +1266,6 @@ function showApprovals(pending){
   const ready=rows=>rows.filter(t=>!D.held.has(t.txKey));
   const active=ready(pending),held=pending.length-active.length;
   $("aApproveTitle").textContent=`확인할 추천 비용 ${pending.length}건 · 순액 ${eur(A.out.pendingC)}€${held?" · 미룬 거래 "+held+"건":""}`;
-  $("aApproveAll").disabled=!active.length;
   $("aApproveAll").textContent=active.length?
     `${held?"미룬 거래 제외 · ":""}추천 ${active.length}건 ${held?"":"모두 "}확정 · ${eur(active.reduce((n,t)=>n-t.c,0))}€`:"모두 미뤄 뒀어요";
   const byCategory=new Map(Object.entries(A.rules["아빠_분류_Sorted"]).map(([cat,sorted])=>[sorted,cat]));
@@ -1278,26 +1276,31 @@ function showApprovals(pending){
     buckets.get(key).push(t);
   }
   const groups=[...buckets.values()];
+  // A held group does not add a second scope for "all".
+  const multipleGroups=groups.filter(group=>group.some(t=>!D.held.has(t.txKey))).length>1;
+  $("aApproveAll").hidden=!multipleGroups;
+  $("aApproveAll").disabled=!multipleGroups;
   const positions=new Map(pending.map((t,index)=>[t,index]));
   list.innerHTML=groups.map((group,i)=>{
     const first=group[0],name=first.party||first.text||"이름 없는 거래";
     const cat=byCategory.get(first.sorted)||first.sorted,net=group.reduce((n,t)=>n-t.c,0);
     const reasons=[...new Set(group.map(t=>t.matchReason||t.label))].join(" / ");
-    const count=ready(group).length;
+    const eligible=ready(group),count=eligible.length;
+    const confirmText=count+"건 확정"+(multipleGroups?"":" · "+eur(eligible.reduce((n,t)=>n-t.c,0))+"€");
     const dates=group.map((t,j)=>`<div class="approve-entry" data-approve-row="${j}" data-pending-index="${positions.get(t)}">
       <span><b>${esc(t.when)}</b> · ${t.c>0?"환불 ":""}${esc(eur(Math.abs(t.c)))}€
       <small>${esc([t.party,t.text].filter(Boolean).join(" · "))}${D.held.has(t.txKey)?" · 미뤄 둠":""}</small></span>
       <button class="btn small" data-row-hold type="button">${D.held.has(t.txKey)?"다시 포함":"나중에 결정"}</button>
-      <button class="btn small" data-row-private type="button">${t.c>0?"개인 입금으로":"개인 지출로"} 저장</button></div>`).join("");
+      ${count===1&&eligible[0]===t?"":`<button class="btn small" data-row-private type="button">${t.c>0?"개인 입금으로":"개인 지출로"} 저장</button>`}</div>`).join("");
     return `<div data-approve-group="${i}"><div class="approve-info"><strong>${esc(name)}</strong><span class="pill blue">${esc(cat)}</span></div>
       <p class="approve-meta">${group.length}건 · 순액 ${esc(eur(net))}€ · ${esc(reasons)}</p>
       ${count!==group.length?`<p class="approve-meta">미룬 ${group.length-count}건은 묶음 처리에서 빠져요.</p>`:""}
-      <div class="approve-actions" ${count?"":"hidden"}><button class="btn small tint" type="button" data-group-action="confirm">${count}건 확정</button><button class="btn small" type="button" data-group-action="personal">${count}건 개인으로 저장</button></div>
+      <div class="approve-actions" ${count?"":"hidden"}><button class="btn small ${multipleGroups?"tint":"main"}" type="button" data-group-action="confirm">${confirmText}</button><button class="btn small" type="button" data-group-action="personal">${count}건 개인으로 저장</button></div>
       <details ${count!==group.length?"open":""}><summary>거래별로 보기</summary>${dates}</details></div>`;
   }).join("");
   panel.onclick=async e=>{
     const button=e.target.closest("button");
-    if(!button||D.busy||A.out?.pending!==pending)return;
+    if(!button||button.disabled||D.busy||A.out?.pending!==pending)return;
     let selected=active,personal=false;
     if(button.id!=="aApproveAll"){
       const i=Number(button.closest("[data-approve-group]").dataset.approveGroup),group=groups[i];
@@ -1581,6 +1584,7 @@ function showFileState(id,files,problem="",checking=false){
   const label=$(id+"n"),clear=document.querySelector('[data-clear="'+id+'"]');
   const upload=document.querySelector('[data-pick="'+id+'"]'),bank=id.slice(1);
   const multiple=files.length>1;
+  upload.hidden=!!problem&&!multiple;
   upload.textContent=multiple?"전체 교체":"파일 선택";
   upload.setAttribute("aria-label",bank+(id==="aSorted"?" ZIP":" CSV")+" "+upload.textContent);
   clear.textContent=multiple?files.length+"개 모두 빼기":"목록에서 빼기";
@@ -1610,6 +1614,7 @@ function repairFiles(id,files,indices,version){
     const file=files[index],group=document.createElement("div");
     const picker=document.createElement("input"),button=document.createElement("button");
     picker.type="file";picker.hidden=true;picker.accept=$(id).accept;
+    picker.multiple=files.length===1&&$(id).multiple;
     picker.dataset.replaceIndex=String(index);
     button.type="button";button.className="btn tint small";
     button.dataset.retryFile=id;
@@ -1620,16 +1625,16 @@ function repairFiles(id,files,indices,version){
     if(files.length>1){
       const label=document.createElement("span");label.textContent=(index+1)+". "+file.name;group.append(label);
     }
-    const update=replacement=>{
+    const update=replacements=>{
       // The tab may have been reset while the system file picker was open.
       if(fileVersion!==version||slotFiles(id)[index]!==file)return;
       const next=[...files];
-      if(replacement)next[index]=replacement;else next.splice(index,1);
+      next.splice(index,1,...(replacements||[]));
       assignFiles(id,next);updateSelection(false,id);
       document.querySelector('[data-pick="'+id+'"]').focus({preventScroll:true});
     };
     button.onclick=()=>picker.click();
-    picker.onchange=()=>{if(picker.files.length)update(picker.files[0])};
+    picker.onchange=()=>{if(picker.files.length)update([...picker.files])};
     group.append(button,picker);
     if(files.length>1){
       const remove=document.createElement("button");
@@ -1719,7 +1724,7 @@ async function updateSelection(restored=false,changed=""){
   invalidate(true);
   if(!restored)forgetFiles();
   const count=fileIds.reduce((n,id)=>n+slotFiles(id).length,0);
-  $("clearAnnualFiles").hidden=!count;
+  $("clearAnnualFiles").hidden=fileIds.filter(id=>slotFiles(id).length).length<2;
   sessionMessage(count?"파일을 확인하고 있어요.":noFiles,false,count?"확인 중…":"");
   const reports=await Promise.all(fileIds.map(id=>validateSlot(id,year,version)));
   if(version!==fileVersion)return;
@@ -1858,20 +1863,29 @@ function openRow(row){
     item.scrollIntoView({block:"center",behavior:"instant"});
   }
 }
+function focusFile(id){
+  if(!fileIds.includes(id))return;
+  const file=$(id).closest(".file");
+  const target=file.querySelector('[data-retry-file]')||file.querySelector('[data-pick]');
+  markStep("aYear");
+  target.scrollIntoView({block:"center"});
+  target.focus({preventScroll:true});
+}
 function openAnnual(id,fromGuide=false){
   FC.navigate("year");
   guidedEntry=fromGuide;
+  if(id==="fileError"){
+    const first=fileIds.find(key=>!$(key+"Problem").hidden);
+    if(first)return focusFile(first);
+    id="aYear";
+  }
   if(!A.out&&id!=="aSorted")id="aYear";
   if(id==="aYear"){$("yearInputs").scrollTop=0;return}
   if(id==="aChk"){
     if(!A.out.chk.length)id="aSum";
     else $("aChk").querySelector('[data-mode="list"]')?.click();
   }
-  if(id==="aSorted"){
-    const file=$("aSorted").closest(".file");
-    file.scrollIntoView({block:"center"});
-    file.querySelector("[data-pick]").focus({preventScroll:true});return;
-  }
+  if(id==="aSorted")return focusFile(id);
   if(id==="aCats"&&A.out.summary.dupes)$("aCats").querySelector("details").open=true;
   if(id==="aCalendarAudit"&&$(id))$(id).open=true;
   if(id==="aSum"&&fromGuide)for(const audit of ["aBankAudit","aMissingMonths"])if($(audit))$(audit).open=true;

@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="fb6b73f43d05">
+<meta name="fieldcal-release" content="6d55829e1e19">
 </head>
 <body>
 <header class="top">
@@ -74,7 +74,6 @@
       <p class="sub-hint">이 기기에 저장되며 전체 백업에도 포함돼요.</p>
       <p id="pvDone" role="status"></p>
       <div class="row">
-        <button class="btn" type="button" id="settingsCancel">취소</button>
         <button class="btn main" type="submit" id="pvSave">설정 저장</button>
       </div>
     </form>
@@ -85,6 +84,12 @@
 </div>
     <div data-network-note hidden></div>
   </div>
+</dialog>
+<dialog class="backupCompare" id="settingsLeave" aria-labelledby="leaveTitle" data-noswipe>
+  <h2 id="leaveTitle">바꾼 설정을 저장할까요?</h2>
+  <button type="button" class="btn main" data-leave="save">저장하기</button>
+  <button type="button" class="btn" data-leave="edit" autofocus>계속 수정하기</button>
+  <button type="button" class="text-link" data-leave="discard">저장하지 않고 나가기</button>
 </dialog>
 <dialog class="backupCompare" id="storageInfo" aria-labelledby="storageTitle">
   <h2 id="storageTitle">저장한 기록</h2>
@@ -108,7 +113,6 @@
 <section id="tab-guide" hidden></section>
 <section id="tab-round" hidden></section>
 <section id="tab-cal" hidden>
-  <button type="button" class="text-link" id="returnGuide" data-go="guide" hidden>‹ 단계별 정리로 돌아가기</button>
   <section class="card" id="calBoard" aria-labelledby="calMonthLabel">
     <div class="cal-main">
     <div class="cal-head">
@@ -147,10 +151,11 @@
       <div id="calIdle"></div>
     </div>
   </section>
-  <div id="stayStart"><button type="button" class="btn main" id="startTrip">출장 추가</button><button class="btn" id="openStay" type="button">한 화면에서 입력</button></div>
+  <div id="stayStart"><button class="btn main" id="openStay" type="button">일정 추가</button></div>
   <button class="btn tint" id="backYear" type="button" hidden>연말 정리로 돌아가기</button>
   <form class="card" id="fStay" novalidate hidden>
     <div id="tripProgress" hidden></div>
+    <button type="button" class="text-link" id="startTrip">단계별로 입력</button>
     <h2 id="stayTitle" tabindex="-1">일정 적기</h2>
     <button id="changeDates" type="button" class="btn tint full" hidden></button><p id="overlapNote" role="status" hidden></p>
     <div class="chip-block" id="recentWrap" hidden>
@@ -307,8 +312,8 @@
 
 <section id="tab-send" hidden>
   <div class="backup-switch" role="group" aria-label="백업과 복원 바로가기">
-    <button type="button" class="btn" data-backup-to="backupCreate">백업하기</button>
-    <button type="button" class="btn tint" data-backup-to="backupImport">백업 불러오기</button>
+    <button type="button" class="btn" data-backup-to="backupCreate">백업</button>
+    <button type="button" class="btn tint" data-backup-to="backupImport">복원</button>
   </div>
   <div class="card" id="backupCreate" tabindex="-1">
     <h2>전체 기록 백업</h2>

@@ -64,7 +64,16 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     return {all,available,parked,remaining,next,done,compatible,queue};
   }
   const action=(v,label,css="")=>`<button type="button" class="btn ${css}" data-guide="${v}">${esc(label)}</button>`;
-  const sizeButtons=()=>`<div class="round-buttons">${action("5","5건씩 보기","main")+action("10","10건씩 보기","tint")+action("list","전체 목록 보기","wide")}</div>`;
+  function sizeButtons(q){
+    const n=q.available.length;
+    const sameQueue=q.next&&n===q.remaining.filter(t=>!progress.later.has(key(t))).length;
+    let buttons="";
+    if(n>5)buttons=action("5","5건씩 보기",q.next?"":"main")+action("10","10건씩 보기","tint");
+    else if(n&&!sameQueue)buttons=action("5",n+"건 분류하기",q.next?"wide":"main wide");
+    buttons+=action("list","전체 목록 보기",n?"wide":"main wide");
+    const controls=`<div class="round-buttons">${buttons}</div>`;
+    return q.next?`<details class="round-options"><summary>다른 방식으로 보기</summary>${controls}</details>`:controls;
+  }
   function guide(){
     const yr=$("aYear").value,out=A.out,s=out?.summary,files=fileCount();
     const count=FC.stays.filter(r=>r.start.slice(0,4)<=yr&&r.end.slice(0,4)>=yr).length;
@@ -93,21 +102,26 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       ${saved?'<p class="fineprint">저장한 거래 분류는 그대로예요.</p>':""}
       ${action(files?"run":"자료",files?"선택한 자료로 이어서 정리":"통장 파일 불러오기","main")}
       ${!files&&hasRecords?action("run","앱에 적은 일정과 지출만 정리","tint"):""}`;
-    }else if(s.errors)head=`<h3>자료를 모두 읽지 못했어요</h3>${action("자료","파일 다시 확인","main")}`;
+    }else if(s.errors)head=`<h3>자료를 모두 읽지 못했어요</h3>${action("오류","파일 다시 확인","main")}`;
     else if(s.empty)head=`<h3>${yr}년에 정리할 기록이 없어요</h3><p class="fineprint">통장 파일의 거래 기간을 확인하거나 다른 연도를 골라 주세요.</p>${action("자료","연도와 파일 확인","main")}`;
     else if(q.all.length){
       const notes=[q.parked&&"미룬 거래 "+q.parked+"건 포함",waiting&&"목록에서 직접 비교할 거래 "+waiting+"건"].filter(Boolean);
       head=`<h3>분류할 거래가 ${s.left}건 있어요</h3>${notes.length?'<p class="fineprint">'+notes.join(" · ")+'</p>':""}
        ${q.next?action("resume","이어서 하기 · 이번 묶음 "+q.done+"/"+q.queue.length+"건 저장","main"):""}
-       ${q.available.length?sizeButtons():action("list","전체 목록 보기","main")}
+       ${sizeButtons(q)}
        ${q.parked?action("later","미룬 거래 "+q.parked+"건 다시 보기","tint"):""}`;
     }else if(waiting)head=`<h3>직접 확인할 거래가 ${waiting}건 있어요</h3>${action("list","목록에서 비교하기","main")}`;
     else if(out.pending.length)head=`<h3>추천 비용 ${out.pending.length}건을 확인해 주세요</h3><p class="fineprint">직접 확정한 거래만 장부 파일에 들어가요.</p>${action("추천","추천 비용 검토하기","main")}`;
     else head=`<h3>${issues?"빠진 기록을 확인해 주세요":s.dupes?"장부와 겹칠 수 있는 거래가 있어요":"금액을 확인하고 파일을 받으세요"}</h3>
       ${backup?"":'<p class="fineprint">이미 올린 거래가 있으면 장부 ZIP으로 중복을 확인해 주세요.</p>'}${action(steps[target][0],steps[target][1],"main")}`;
+    const course=steps.map(([id,title,note],i)=>{
+      const content=`<span class="num">${i+1}</span><span class="line-copy"><b>${title}</b><small>${esc(note)}</small></span>`;
+      if(!hasResults&&i>1)return `<div class="course-item waiting">${content}</div>`;
+      return `<button type="button" class="course-item ${target===i?"active":""}" data-guide="${id}">${content}${icon("ChevronRight",18)}</button>`;
+    }).join("");
     box.innerHTML=`<div class="page-title"><h2>연말 정리</h2>${yearPicker()}</div>
       <div class="panel guide-head">${head}${saveFailed?'<p class="err">기기 저장 공간이 부족해 이번 묶음 순서를 보관하지 못했어요.</p>':""}</div>
-      <details class="panel outline" ${stepsOpen?"open":""}><summary>전체 정리 순서 ${icon("ChevronRight",19)}</summary><div class="course">${steps.map(([id,title,note],i)=>`<button type="button" class="course-item ${target===i?"active":""}" data-guide="${id}"><span class="num">${i+1}</span><span class="line-copy"><b>${title}</b><small>${esc(note)}</small></span>${icon("ChevronRight",18)}</button>`).join("")}</div></details>
+      <details class="panel outline" ${stepsOpen?"open":""}><summary>전체 정리 순서 ${icon("ChevronRight",19)}</summary><div class="course">${course}</div></details>
       <button class="text-link" data-go="year">연말 정리 도구 전체 보기 ${icon("ArrowRight",17)}</button>`;
   }
   function begin(which){
@@ -117,7 +131,8 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       const later=which==="later";
       const next=(later?q.all.filter(t=>progress.later.has(key(t))):q.available).slice(0,later?progress.size:Number(which));
       if(!next.length){guide();return}
-      progress.queue=next.map(key);if(!later)progress.size=Number(which);
+      progress.queue=next.map(key);
+      if(!later&&q.available.length>5)progress.size=Number(which);
       if(later)next.forEach(t=>progress.later.delete(key(t)));
       last=null;
     }
@@ -135,7 +150,7 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       host.innerHTML='<div class="panel guide-head"><h3>거래 자료를 다시 확인해 주세요</h3>'+action("return","단계별 정리로","main")+'</div>';return
     }
     const skipped=q.remaining.filter(r=>progress.later.has(key(r))).length;
-    const meta=`<div class="line-title round-head"><b>이번 묶음 · ${q.done} / ${q.queue.length}건 저장</b><button class="text-link" data-guide="return">나중에 이어서</button></div>
+    const meta=`<div class="line-title round-head"><b>이번 묶음 · ${q.done} / ${q.queue.length}건 저장</b>${t?'<button class="text-link" data-guide="return">여기서 멈추기</button>':""}</div>
      <progress aria-label="이번 묶음에서 저장한 거래" value="${q.done}" max="${q.queue.length}"></progress>${issue}`;
     if(!t){
       host.innerHTML=`<section class="panel guide-head">${meta}
@@ -166,7 +181,7 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       <p class="fineprint">${esc([t.cur!=="EUR"&&t.orig!=null&&t.c?FC.ui.flow(t.orig,t.cur):"",reviewLabel(t),context].filter(Boolean).join(" · "))}</p></div>
       <h3>${category?"어떤 비용인가요?":label}</h3><div class="round-actions">
       ${category?'<select id="roundCat" aria-label="비용 분류"><option value="">분류를 선택하세요</option>'+opts+'</select><button class="btn main" data-answer="confirm" disabled>분류 저장</button>'+action("back","다시 고르기"):choices+(tax?"":settle("이동","내 계좌끼리 이체"))}
-      ${action("skip","잘 모르겠어요 · 나중에 확인","tint")}</div>
+      ${action("skip","이 거래 미루기","tint")}</div>
       <p id="roundIssue" class="err" role="alert"></p>
       <div class="line-title">${last?'<button class="text-link" data-guide="undo">이전 작업 취소</button>':""}<button class="text-link" data-guide="list">전체 목록 보기</button></div>
       <p class="fineprint">${skipped?"이번 묶음에서 미룬 거래 "+skipped+"건 · ":""}미분류 총 ${A.out.chk.length}건</p>
@@ -251,6 +266,7 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     }
     if(["resume","later","5","10"].includes(value))return begin(value);
     if(value==="일정"){FC.openYearCalendar($("aYear").value);return}
+    if(value==="오류")return open("fileError",true);
     if(!A.out||value==="자료"){
       open("aYear",true);
       if(value!=="자료")FC.toast("자료를 먼저 불러오면 이 단계를 확인할 수 있어요.");
