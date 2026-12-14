@@ -342,7 +342,126 @@ progress::-webkit-progress-value{background:var(--blue);border-radius:99px}
  #aOut :is(#aSum,#aApprove,#aXlsx,#aCats){scroll-margin-top:12px}
  #tab-year #yearSteps{grid-column:1/-1;margin:0}
 }
+/* Stable controls keep taps predictable between steps. */
+:root{--settle:cubic-bezier(.2,.72,.25,1)}
+#settingsDialog{
+  --sheet-height:min(580px,calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-height:var(--sheet-height);
+  margin-block:max(calc((100dvh - var(--sheet-height))/2),env(safe-area-inset-top)) auto;
+}
+#settingsDialog .settings-head{padding-block:14px 10px}
+#settingsDialog .settings-body{flex:1}
+#settingsDialog #settingsMenu .route-line,#settingsData .route-line{padding-block:14px}
+#settingsDialog #devicePrefs .row{gap:10px}
+#settingsDialog #devicePrefs .row>*{flex:1}
+#settingsDialog #devicePrefs .row>.main{flex:2}
+#settingsDialog #devicePrefs .field-label{font-size:.91rem}
+#settingsMenu .ico-pad,#settingsData .ico-pad{background:var(--blue-bg);color:var(--blue-ink)}
+#settingsDialog #appUpdateCard{padding:14px;background:var(--subtle);border:0;border-radius:16px}
+#settingsDialog #appCheckUpdate{background:var(--surface);color:var(--blue-ink);min-height:44px}
+#settingsDialog #appVersion{font-variant-numeric:tabular-nums}
+#settingsDialog #settingsBack,#settingsDialog #settingsClose{flex-shrink:0}
+
+#tab-cal.guided-trip #fStay{
+  display:flex;flex-direction:column;
+  min-height:min(590px,calc(100svh - var(--tabs-height) - var(--nav-height) - 38px));
+}
+#tab-cal.guided-trip #fStay>:is(#tripActions,.saveRow){
+  display:grid;grid-template-columns:minmax(4.4rem,1fr) minmax(0,2.45fr);align-items:stretch;
+  margin:auto 0 0;padding:20px 0 0;gap:10px;position:static;
+}
+#tab-cal.guided-trip #fStay :is(#tripActions,.saveRow) button{min-height:51px;line-height:1.3}
+#tab-cal.guided-trip #fStay #stayTitle{font-weight:780;line-height:1.42}
+#tripProgress .line-title b{font-variant-numeric:tabular-nums}
+.progress-track{display:block;width:100%;margin:4px 0 22px;height:6px;border-radius:9px;overflow:hidden;background:var(--soft2)}
+.progress-track span{display:block;height:100%;border-radius:inherit;background:var(--blue);transform-origin:left}
+#tripReview b{overflow-wrap:anywhere}
+#tripReview .summary-line:last-child{border-bottom:none}
+#quickAmount{line-height:1.27;overflow-wrap:anywhere}
+.quick-pad button{font-weight:680}
+#quickSave,.btn.main{font-variant-numeric:tabular-nums}
+nav.tabs button{isolation:isolate}
+nav.tabs button::before{
+  content:"";z-index:-1;position:absolute;top:1px;height:32px;width:52px;
+  background:var(--blue-bg);border-radius:20px;opacity:0;pointer-events:none
+}
+nav.tabs button[aria-selected=true]::before{opacity:1}
+nav.tabs button.has-draft::after{right:calc(50% - 27px);box-shadow:0 0 0 2px var(--surface)}
+nav.tabs button span{line-height:1.34}
+.cal-meta{display:flex;align-items:center;gap:6px;margin-bottom:.625rem}
+#calMonthSummary{margin:0;flex:1;min-height:44px;padding-block:0;gap:3px 10px}
+#calMonthSummary span{min-height:32px}
+#calMonthSummary #calCheck{min-height:44px}
+#calToday{border:0;background:var(--blue-bg);color:var(--blue-ink);font-size:.86rem;min-width:54px;min-height:44px;flex-shrink:0;padding:0 12px;border-radius:14px}
+.cal-head>.cal-nav:first-child{flex:1 0 calc(88px + 6.35rem);justify-content:space-between;max-width:min(100%,15rem);gap:0}
+#calMonthLabel{font-size:1.1rem}
+#calMonthLabel,#calGrid .cal-num{font-variant-numeric:tabular-nums}
+#calBoard :is(#calPrev,#calNext){border-radius:14px;background:var(--subtle);color:var(--ink);font-size:1.4rem;line-height:1}
+#calBoard .cal-num{font-size:min(.96rem,6vw)}
+#calBoard .cal-tag{font-size:min(.7rem,3.5vw)}
+#calBoard .cal-day.is-today{--today-ring:inset 0 0 0 2px var(--blue-ink)}
+#calBoard .cal-day.is-today:is(.is-draft-single,.is-draft-start,.is-draft-end,.is-picked){--today-ring:inset 0 0 0 1.5px #fffc}
+#calBoard .cal-day.is-selected{border-color:var(--blue-ink)}
+#calBoard .cal-day.is-selected.is-today{border-color:transparent}
+.dayBill{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:11px 12px;line-height:1.45;min-height:48px;border:none;width:100%;
+  border-radius:12px;background:var(--card);color:var(--ink);font-size:.92rem;
+  font-weight:600;overflow-wrap:anywhere;text-align:left;margin:6px 0
+}
+.dayBill b{margin-left:auto;color:var(--blue-ink);font-variant-numeric:tabular-nums;text-align:right}
+.dayBill::after{content:"";height:7px;width:7px;flex:none;border:solid var(--mute);border-width:2px 2px 0 0;transform:rotate(45deg)}
+#calDayDetail .cal-detail-head{min-height:44px}
+#calDayDetail .row .btn{font-size:.88rem}
+#calDayDetail .row:has([data-move]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#calDayDetail .row:has([data-move]) button{padding:6px 5px;white-space:normal;line-height:1.42}
+#calDayDetail .row:has([data-move]) [data-next]{font-size:.82rem}
+#calDayDetail .row:has([data-move]) [data-edit]{background:var(--blue-bg);color:var(--blue-ink)}
+#calDayDetail .row>[data-pay]{background:var(--blue-bg);color:var(--blue-ink)}
+#calDayDetail .cal-day-warning{line-height:1.6}
+#quickEntry .quick-pad button:active,#calBoard .dayBill:active{background:var(--blue-bg);color:var(--blue-ink)}
+:where(button,summary,a,[tabindex]):focus-visible{outline:3px solid var(--blue-ink);outline-offset:2px}
+@media(max-height:480px) and (min-width:640px){
+  nav.tabs button::before{top:2px;bottom:2px;height:auto;width:96px}
+}
+@media(max-width:369px){
+  .cal-head>.cal-nav:first-child{max-width:100%}
+  .cal-head>.cal-nav:last-child{flex:1 0 100%}
+  #calHomeMode{width:100%;justify-content:center}
+}
+@media(max-height:600px) and (max-width:400px){
+  #quickEntry>.text-link{margin-top:0;min-height:44px}
+  #quickEntry .quick-head h2{font-size:1.1rem}
+  #quickEntry #quickAmount{font-size:1.65rem;margin-bottom:5px}
+}
 @media(prefers-reduced-motion:no-preference){
- :root:not([data-motion=off]) main>section:not([hidden]){animation:fieldReveal .15s ease-out}
- @keyframes fieldReveal{from{opacity:.55}to{opacity:1}}
+  :root:not([data-motion=off]) nav.tabs button::before{transition:opacity .18s ease,transform .22s var(--settle)}
+  :root:not([data-motion=off]) nav.tabs button[aria-selected=false]::before{transform:scale(.82)}
+  :root:not([data-motion=off]) :is(.choice-card,.shortcut-grid button,.quick-pad button,.text-link,.route-line,.course-item,.tx-line,.summary-line,.dayBill,.cal-nav button,.cal-day,#settingsLink,#pageBack){
+    transition:transform .16s var(--settle),background-color .16s ease,color .16s ease
+  }
+  :root:not([data-motion=off]) :is(.shortcut-grid button,.quick-pad button,.choice-card,.chip,.cal-nav button,#settingsLink,#pageBack):active{transform:scale(.96);transition-duration:65ms}
+  :root:not([data-motion=off]) :is(.route-line,.course-item,.tx-line,.summary-line,.dayBill,.btn):enabled:active{transform:scale(.985);transition-duration:65ms}
+  :root:not([data-motion=off]) .success-icon svg path{stroke-dasharray:32;animation:check-mark .32s var(--settle)}
+  :root:not([data-motion=off]) dialog[open]::backdrop{animation:veil .2s ease-out}
+  @keyframes check-mark{from{stroke-dashoffset:32}to{stroke-dashoffset:0}}
+  @keyframes veil{from{opacity:0}to{opacity:1}}
+  /* Put stationary chrome in its own layers. Never clip it out of the snapshot. */
+  header.top{view-transition-name:field-header}
+  nav.tabs{view-transition-name:field-menu}
+  ::view-transition{pointer-events:none}
+  ::view-transition-group(*){animation:none}
+  ::view-transition-group(field-header),::view-transition-group(field-menu){z-index:2}
+  ::view-transition-old(field-header),::view-transition-old(field-menu){display:none}
+  ::view-transition-new(field-header),::view-transition-new(field-menu){animation:none;mix-blend-mode:normal}
+  ::view-transition-old(root){animation:tab-out .13s ease-out both;mix-blend-mode:normal}
+  ::view-transition-new(root){animation:tab-in .18s .045s var(--settle) both;mix-blend-mode:normal}
+  @keyframes tab-out{to{opacity:0}}
+  @keyframes tab-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
+:root[data-motion=off] *::before,:root[data-motion=off] *::after{animation:none!important;transition:none!important}
+:root[data-motion=off] :is(.btn,.chip,.choice-card,.shortcut-grid button,.quick-pad button):active{transform:none}
+@media(prefers-reduced-motion:reduce){
+  :is(.btn,.chip,.choice-card,.shortcut-grid button,.quick-pad button):active{transform:none}
+  .toast:not(.show){transform:translate(-50%,0)}
 }

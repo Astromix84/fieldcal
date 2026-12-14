@@ -5,7 +5,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   leaveDraft,openPayForDate,syncPayDetails,payCurrency,readAmount,currencyDigits,goToStayForm,navigate,remember}){
   const {icon,money}=ui;
   const quick=$("quickEntry"),cal=$("tab-cal"),pay=$("tab-pay");
-  let stage=0,fast="";
+  let stage=0,fast="",startedInCalendar=false;
   const expenses={택시:["택시비","교통"],기차:["기차표","교통"],주차:["주차비","교통"]};
   function endQuick(){
     fast="";quick.inert=false;quick.replaceChildren();quick.hidden=true;
@@ -69,6 +69,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   }
   function toFull(){
     endQuick();$("payMoreDetails").open=true;
+    ui.motion.enter(fP,1);
     window.scrollTo({top:0,behavior:"instant"});fP.merchant.focus({preventScroll:true});
   }
   quick.onchange=e=>{
@@ -94,7 +95,10 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     const b=e.target.closest("button");if(!b||b.disabled)return;
     if(b.dataset.digit)return digit(b.dataset.digit);
     if(b.id==="quickAdjust"){
-      b.setAttribute("aria-expanded",String(b.getAttribute("aria-expanded")!=="true"));return;
+      const expand=b.getAttribute("aria-expanded")!=="true";
+      b.setAttribute("aria-expanded",String(expand));
+      if(expand)ui.motion.enter($("quickFields"));
+      return;
     }
     if(b.hasAttribute("data-full"))return toFull();
     if(b.hasAttribute("data-quit-quick")){
@@ -134,8 +138,9 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   ];
   const common=[fS.querySelector('[aria-label="종류"]'),$("changeDates"),$("dayHelp")];
   function finishTrip(){
-    stage=0;
+    stage=0;startedInCalendar=false;
     cal.classList.remove("guided-trip","simple-day");
+    ui.syncHeader();
     progress.hidden=review.hidden=host.hidden=$("tripPrevious").hidden=true;
     $("staySave").textContent="일정 저장";
     if(fS.lodging.value==="")fS.lodging.value="직접결제";
@@ -171,8 +176,10 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
       (fS.memo.value?line("메모",fS.memo.value,3):"");
   }
   function tripStage(n){
+    const prev=stage;
     stage=n;
     cal.classList.add("guided-trip");progress.hidden=host.hidden=false;review.hidden=n!==4;
+    ui.syncHeader();
     $("stayErr").textContent="";
     $("stayTitle").textContent=["","어디로 출장 가시나요?","언제부터 언제까지인가요?","숙소와 식사를 확인해 주세요","출장 내용을 확인해 주세요"][n];
     const single=fS.start.value===(fS.end.value||fS.start.value);
@@ -187,6 +194,12 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     if(n===4)reviewContent();
     host.innerHTML=`<button class="btn" type="button" data-stage="${n-1}">${n===1?"취소":"이전"}</button>${n<4?'<button class="btn main" type="button" data-next-step>다음</button>':""}`;
     host.hidden=n===4;$("tripPrevious").hidden=n!==4;
+    if(prev&&prev!==n){
+      const way=n>prev?1:-1;
+      ui.motion.enter($("stayTitle"),way);
+      ui.motion.enter(n===4?review:fS.querySelector(".grid"),way);
+      ui.motion.progress(progress.querySelector("progress"),prev);
+    }
     $("stayTitle").focus({preventScroll:true});window.scrollTo({top:0,behavior:"instant"});
   }
 
@@ -215,10 +228,12 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
       if(!leaveDraft("stays"))return;
       resetStay();
     }
+    startedInCalendar=ui.active==="cal";
     compactDates(false);fS.kind.value="출장";
     prepareLodging();
     fS.hidden=false;$("openStay").hidden=true;
     navigate("cal");syncDraft(true);tripStage(1);
+    if(startedInCalendar)ui.motion.enter(fS);
   }
   function direct(){
     const old=fS.lodging.value;finishTrip();
@@ -231,6 +246,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     resetStay();fS.kind.value=kind;
     navigate("cal");syncDraft(true);remember("stays");
     cal.classList.add("simple-day");
+    ui.syncHeader();
     $("stayTitle").textContent=kind==="재택"?"오늘 재택근무를 기록할까요?":"오늘을 휴무로 기록할까요?";
     $("staySave").textContent=kind+" 저장";$("stayCancel").hidden=false;
     goToStayForm();
@@ -249,7 +265,11 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     if(b.dataset.stage){
       const n=Number(b.dataset.stage);
       if(!n){
-        if(leaveDraft("stays")){$("stayCancel").click();ui.goBack()}
+        if(leaveDraft("stays")){
+          const stayHere=startedInCalendar;
+          $("stayCancel").click();
+          if(!stayHere)ui.goBack();
+        }
       }else{tripStage(n);remember("stays")}
     }
   });
@@ -260,7 +280,12 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
       tripStage(Number(d.stage));
     }
   }
-  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,tripNext,restore,
+  function previousStep(){
+    if(stage<=1)return false;
+    tripStage(stage-1);remember("stays");return true;
+  }
+  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,tripNext,restore,previousStep,
+    get startedInCalendar(){return startedInCalendar},
     get stage(){return stage},get fast(){return fast}};
 };
 }

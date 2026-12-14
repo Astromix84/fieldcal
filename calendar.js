@@ -490,7 +490,8 @@ $("backYear").onclick=async()=>{
 function goToStayForm(){
   fS.hidden=false;$("openStay").hidden=true;
   $("stayTitle").focus({preventScroll:true});
-  fS.scrollIntoView({behavior:ui.motionOff()?"instant":"smooth"});
+  const top=fS.getBoundingClientRect().top;
+  fS.scrollIntoView({behavior:ui.motionOff()||Math.abs(top)>innerHeight?"instant":"smooth"});
 }
 function editStay(id,mode=""){
   const o=S.stays.find(x=>x.id===id);if(!o)return;
@@ -782,6 +783,7 @@ fP.addEventListener("submit",async e=>{
     const action=o.biz==="환불"?"환불받음":o.biz==="개인"?"개인 지출 저장":"지출 저장";
     notice.innerHTML="<strong>"+esc(fmt(o.date)+" · "+o.merchant+" "+o.amount+" "+o.currency+" "+action)+'</strong><div class="row"><button class="btn small tint" data-again>'+fmt(o.date)+' 지출 추가</button><button class="btn small" data-back>달력 보기</button><button class="btn small" data-revert>'+(previous?"수정 전으로":"방금 추가 취소")+'</button></div>';
     if(rapid)entry.quickSaved(o);
+    if(ui.active==="pay")ui.motion.enter(notice);
     if(ui.active==="pay")window.scrollTo({top:0,behavior:"instant"});
     vibrateStep();
     if(back){returnDate=o.date;fP.date.value=o.date;syncPayDetails()}
@@ -839,7 +841,11 @@ function editPay(id,fromReview=false){
   $("payMoreDetails").open=o.biz!=="업무"||Boolean(o.region||o.vat||o.invoiceDate||o.memo||o.separatePayment);
   $("pSeparate").checked=!!o.separatePayment;
   fP.receipt.value=o.receipt||"";syncPayDetails(o.region||(priorHint?"auto":""),o.vat||"");
-  amountPreview();$("payCancel").hidden=false;if(!fromReview)fP.scrollIntoView({behavior:"smooth"});
+  amountPreview();$("payCancel").hidden=false;
+  if(!fromReview){
+    fP.scrollIntoView({behavior:ui.motionOff()||Math.abs(fP.getBoundingClientRect().top)>innerHeight?"instant":"smooth"});
+    ui.motion.enter(fP);
+  }
   return true;
 }
 
@@ -1691,6 +1697,7 @@ function openSettings(event){
   catch(error){$("pvDone").textContent=error.message}
   ui.settings(event?.currentTarget===$("backupSettingsLink")?"private":"");
   settingsDialog.showModal();
+  ui.motion.enter(settingsDialog);
   settingsBody.scrollTop=0;
 }
 $("settingsLink").onclick=$("backupSettingsLink").onclick=openSettings;
@@ -1764,7 +1771,7 @@ async function applySetupHash(){
   // 인앱 브라우저에서는 외부 브라우저(Safari/Chrome)로 넘길 때 설정 링크가 그대로 전달되도록 해시를 남겨둬요.
   if(!inAppBrowser){try{history.replaceState(history.state,"",location.pathname+location.search)}catch(e){}}
 }
-applySetupHash();addEventListener("hashchange",applySetupHash);
+const setupReady=applySetupHash();addEventListener("hashchange",applySetupHash);
 
 let currentDay=today();
 const draftKey="fieldcal.draft.";
@@ -1804,10 +1811,10 @@ function snapshotDrafts(){
   }catch{return false}
 }
 function syncDraftRows(){ui.syncDrafts()}
-async function offerDrafts(recheck=false){
+async function offerDrafts(recheck=false,ownDraft=""){
   // Closing a mobile tab may skip pagehide. A browser-held lock ends with the tab.
   let live;
-  if(navigator.locks?.query){
+  if(!ownDraft&&navigator.locks?.query){
     try{
       const prefix="fieldcal.window.";
       if(!recheck)navigator.locks.request(prefix+tabDraftId,()=>new Promise(()=>{})).catch(()=>{});
@@ -1818,6 +1825,7 @@ async function offerDrafts(recheck=false){
   // An immediate reopen can precede release of the previous tab's lock.
   if(!recheck&&live?.size>1)setTimeout(()=>offerDrafts(true),900);
   for(const col of ["stays","pays"]){
+    if(ownDraft&&col!==ownDraft)continue;
     if($("resumeDraft").querySelector('[data-draft="'+col+'"]'))continue;
     let d,key=draftKey+col+"."+tabDraftId;
     try{
@@ -1917,15 +1925,45 @@ function setupFlow(){
     if(settingsDialog.open)settingsError(warning);else toast(warning);
   },true);
 }
+// Close a temporary choice before leaving the underlying screen. Preserve any
+// unfinished schedule with the same snapshot mechanism as a page refresh.
+function backWithin(page){
+  if(page==="round")return window.FieldCalAnnual?.back?.();
+  if(page==="transactions"&&$("txDetail")){$("txDetail").previousElementSibling.click();return true}
+  if(page==="pay"){
+    const compact=$("quickAdjust");
+    if(compact?.getAttribute("aria-expanded")==="true"){compact.click();return true}
+  }
+  if(page!=="cal")return false;
+  if(entry.previousStep())return true;
+  if(!fS.hidden){
+    const stayHere=entry.startedInCalendar||!entry.stage&&!$("tab-cal").classList.contains("simple-day");
+    if(dirty.has("stays")){
+      if(!snapshotDrafts()||$("resumeDraft").querySelector('[data-draft="stays"]')){
+        toast("작성 중인 일정을 먼저 저장해 주세요.");return true;
+      }
+      dirty.delete("stays");
+      offerDrafts(true,"stays");
+    }
+    $("stayCancel").click();
+    if(stayHere){window.scrollTo({top:0,behavior:"instant"});ui.motion.enter($("calBoard"));return true}
+    return false;
+  }
+  if(!$("calHomeActions").hidden){$("calHomeCancel").click();return true}
+  if(!$("calDayDetail").hidden){$("calDayDetail").querySelector("[data-close]")?.click();return true}
+  if(!$("calDraftBar").hidden&&!S.editStay){$("calDraftClear").click();return true}
+  return false;
+}
 /* ── 시작 ── */
 const ui=window.createFieldExperience({$,S,esc,CN,today,shiftDate,dnum,fmt,monthLabel,isManualPay,calendarDays,toast,
-  navigate:showTab,editStay,editPay,renderLastSend,openSettings,loadPrivate,showDeviceSettings,saveRates,readDeviceSettings,dirty,resetStay,resetPay});
+  navigate:showTab,editStay,editPay,renderLastSend,backWithin,settingsChanged,loadPrivate,saveRates,readDeviceSettings,dirty,resetStay,resetPay});
 const entry=window.createFieldEntry({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,shiftDate,syncKind,syncDraft,resetStay,
   compactDates,leaveDraft,openPayForDate,syncPayDetails,payCurrency,readAmount,currencyDigits,goToStayForm,navigate:showTab,remember:rememberEntry});
 checkStorageProtection();
 try{syncLocalRecords()}catch{/* The persistent warning keeps damaged records recoverable. */}
 setupFlow();resetStay();resetPay();render();
 showTab(ui.startup(),true);
+setupReady.then(ui.mountBack);
 offerDrafts();
 checkSendReminder(true);
 window.addEventListener("storage",event=>{

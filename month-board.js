@@ -148,7 +148,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
       render();return;
     }
     selected=nextSelected;
-    if(day.records.length){render();reveal();return}
+    if(day.records.length){render();window.FieldCal.ui.motion.enter($("calDayDetail"));reveal();return}
     // 날짜 이동에서는 당일 출장도 누른 날짜가 새 첫날이다.
     const moving=state.editStay&&getDateMode()==="move";
     const extend=!moving&&draft.active&&draft.start===draft.end&&iso>draft.start;
@@ -199,9 +199,14 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   $("calDraftClear").onclick=()=>{
     clearFormDates();clearDraft();
   };
-  $("calPrev").onclick=()=>{month=adjacentMonth(-1);selected="";render()};
-  $("calNext").onclick=()=>{month=adjacentMonth(1);selected="";render()};
-  $("calToday").onclick=()=>{month=today().slice(0,7);selected=today();render()};
+  function turnMonth(target,date=""){
+    const direction=month<target?1:-1;
+    month=target;selected=date;render();
+    window.FieldCal.ui.motion.enter($("calGrid"),direction);
+  }
+  $("calPrev").onclick=()=>turnMonth(adjacentMonth(-1));
+  $("calNext").onclick=()=>turnMonth(adjacentMonth(1));
+  $("calToday").onclick=()=>turnMonth(today().slice(0,7),today());
   $("calHomeMode").onclick=()=>setHomeMode(!homeMode);
   $("calHomeCancel").onclick=()=>setHomeMode(false);
   $("calHomeSave").onclick=async()=>{

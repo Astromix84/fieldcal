@@ -2,7 +2,7 @@
 if (!document.currentScript?.dataset.expired) {
 document.currentScript.dataset.started="true";
 window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,monthLabel,isManualPay,calendarDays,toast,
-  navigate,editStay,editPay,renderLastSend,openSettings,loadPrivate,showDeviceSettings,saveRates,readDeviceSettings,dirty,resetStay,resetPay}){
+  navigate,editStay,editPay,renderLastSend,backWithin,settingsChanged,loadPrivate,saveRates,readDeviceSettings,dirty,resetStay,resetPay}){
   const symbols={
  "House": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>",
  "CalendarDays": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"M8 14h.01\"/><path d=\"M12 14h.01\"/><path d=\"M16 14h.01\"/><path d=\"M8 18h.01\"/><path d=\"M12 18h.01\"/><path d=\"M16 18h.01\"/>",
@@ -102,7 +102,73 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       meta.content=dark?"#17171c":"#fdfefe";
     }
   }
-  const motionOff=()=>prefs.motion==="off"||matchMedia("(prefers-reduced-motion:reduce)").matches;
+  // Keep the app chrome in place. Only simple menu navigation needs a snapshot;
+  // form saves, file pickers, focus and back actions always run synchronously.
+  const reduce=matchMedia("(prefers-reduced-motion:reduce)");
+  const motionOff=()=>prefs.motion==="off"||reduce.matches;
+  const motion=(()=>{
+    const playing=new Map();
+    let transition=null,updating=false;
+    const ease="cubic-bezier(.2,.72,.25,1)";
+    function animate(el,frames,duration=210){
+      if(!el||!el.animate||document.hidden||motionOff()||updating)return;
+      playing.get(el)?.cancel();
+      const anim=el.animate(frames,{duration,easing:ease});
+      playing.set(el,anim);
+      anim.oncancel=anim.onfinish=()=>{if(playing.get(el)===anim)playing.delete(el)};
+    }
+    function settle(){
+      transition?.skipTransition();transition=null;
+      for(const anim of playing.values())anim.cancel();
+      playing.clear();
+    }
+    reduce.addEventListener?.("change",settle);
+    window.addEventListener("pagehide",settle);
+    function enter(el,direction=0){
+      const from=direction?"translateX("+direction*10+"px)":"translateY(6px)";
+      animate(el,[{transform:from,opacity:.64},{transform:"none",opacity:1}],220);
+    }
+    function page(el,back){
+      if(updating)return;
+      settle();enter(el,back?-1:0);
+    }
+    function switchTab(target){
+      const change=()=>navigate(target);
+      if(active===target){
+        settle();
+        if(window.scrollY>0)window.scrollTo({top:0,behavior:motionOff()?"instant":"smooth"});
+        return;
+      }
+      if(motionOff()||!document.startViewTransition||document.hidden){change();return}
+      settle();
+      // A second tap or Back can supersede the first request before its snapshot.
+      let vt;
+      try{
+        vt=document.startViewTransition(()=>{
+          if(transition!==vt)return;
+          updating=true;
+          try{change()}finally{updating=false}
+        });
+      }catch{change();return}
+      transition=vt;
+      vt.ready.catch(()=>{});
+      const clear=()=>{if(transition===vt)transition=null};
+      vt.finished.then(clear,clear);
+    }
+    function progress(bar,previous){
+      if(!bar||previous==null||motionOff()||!bar.animate)return;
+      const to=bar.value;
+      if(to===previous)return;
+      // Leave the native progress element intact for assistive technology.
+      const track=document.createElement("span");
+      track.className="progress-track";track.setAttribute("aria-hidden","true");
+      const fill=document.createElement("span");track.append(fill);bar.after(track);
+      bar.classList.add("sr-only");fill.style.transform="scaleX("+to/bar.max+")";
+      animate(fill,
+        [{transform:"scaleX("+previous/bar.max+")"},{transform:"scaleX("+to/bar.max+")"}],260);
+    }
+    return {animate,enter,page,switchTab,settle,progress};
+  })();
   const temporary="설정을 기기에 저장하지 못했어요. 이번 창에서만 적용돼요.";
   let volatilePrefs=false;
   function persist(change){
@@ -110,7 +176,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     if(!change.mode&&prefs.mode)next.mode=prefs.mode;
     try{localStorage.setItem(key,JSON.stringify(next));volatilePrefs=false}
     catch{volatilePrefs=true}
-    prefs=next;appearance();
+    prefs=next;appearance();if(motionOff())motion.settle();
   }
   function setMode(mode){
     if(!Object.hasOwn(menus,mode))return;
@@ -125,47 +191,111 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   }
   function reflect(page){
     root.dataset.page=page;
-    const child=page!=="start"&&!menu().some(([n])=>n===page);
+    const editor=page==="cal"&&$("tab-cal").matches(".guided-trip,.simple-day");
+    const child=editor||page!=="start"&&!menu().some(([n])=>n===page);
     $("pageBack").hidden=!child;
     $("appHeading").querySelector(".logo").hidden=child;
-    $("brandName").textContent=child?names[page]:"현장 달력";
+    $("brandName").textContent=editor?"일정 쓰기":child?names[page]:"현장 달력";
     $("settingsLink").hidden=page==="start";
     nav.hidden=page==="start";
     for(const b of nav.children)b.setAttribute("aria-selected",String(b.dataset.tab===parent(page)));
   }
+  // Store screen names and scroll positions only. Forms and files stay in their own stores.
+  let filesInTab=!!history.state?.fieldcalFiles,exitTimer=0;
+  const isRoot=page=>menu().some(([n])=>n===page);
+  const routeState=()=>({...history.state,fieldcalTab:active,fieldcalMode:prefs.mode,
+    fieldcalTrail:trail,fieldcalFiles:filesInTab||!!history.state?.fieldcalFiles});
+  function rememberRoute(){
+    try{
+      const h=history.state;
+      if(h?.fieldcalTab!==active||h?.fieldcalMode!==prefs.mode||filesInTab&&!h?.fieldcalFiles||JSON.stringify(h?.fieldcalTrail)!==JSON.stringify(trail)){
+        history.replaceState(routeState(),"");
+      }
+    }catch{}
+  }
   function show(page,restoring=false,back=false){
     if(!prefs.mode)page="start";
     else if(!Object.hasOwn(names,page))page=initial();
+    const from=active;
     if(active==="round"&&page!=="round")window.FieldCalAnnual?.pause?.();
     if(page==="round"&&restoring)page="guide";
-    if(!back&&page!==active){
-      if(menu().some(([n])=>n===page)||!active||active==="start")trail=[];
+    if(!restoring&&!back&&page!==active){
+      if(!active||active==="start"||page===initial())trail=[];
       else{
         const pos=trail.findIndex(s=>s.page===page);
         if(pos>=0)trail.splice(pos);
-        else trail.push({page:active,y:window.scrollY});
+        else if(active!=="round")trail.push({page:active,y:Math.round(window.scrollY)});
       }
     }
     for(const section of document.querySelectorAll('main > section[id^="tab-"]'))section.hidden=section.id!=="tab-"+page;
     active=page;
-    reflect(page);
-    if(history.state?.fieldcalTab!==page||history.state?.fieldcalMode!==prefs.mode){
-      try{history.replaceState({...history.state,fieldcalTab:page,fieldcalMode:prefs.mode},"")}catch{}
-    }
+    reflect(page);rememberRoute();
     if(!restoring&&!back)window.scrollTo({top:0,behavior:"instant"});
     render();
+    if(!restoring&&from&&from!==page)motion.page($("tab-"+page),back);
     return page;
   }
   function goBack(){
+    motion.settle();
+    const popup=[...document.querySelectorAll("dialog[open]")].at(-1);
+    if(popup){
+      if(popup===dlg&&setting){
+        if(setting==="private"&&settingsChanged()&&!confirm("자동 분류 설정을 저장하지 않고 돌아갈까요?"))return true;
+        $("settingsBack").click();
+      }else popup.close();
+      return true;
+    }
+    if(backWithin(active))return true;
     const prior=trail.pop();
-    navigate(prior?.page||parent(active),false,true);
+    if(!prior&&(!prefs.mode||active===initial()))return false;
+    const dest=prior?.page||(isRoot(active)?initial():parent(active));
+    navigate(dest,false,true);
     window.scrollTo({top:prior?.y||0,behavior:"instant"});
+    return true;
   }
   function startup(){
     const h=history.state||{};
     const valid=(!h.fieldcalMode||h.fieldcalMode===prefs.mode)&&Object.hasOwn(names,h.fieldcalTab);
+    if(valid&&Array.isArray(h.fieldcalTrail)){
+      trail=h.fieldcalTrail.filter(s=>s&&Object.hasOwn(names,s.page)&&s.page!==h.fieldcalTab&&Number.isFinite(s.y)).slice(-12);
+      if(h.fieldcalTab==="round"&&trail.at(-1)?.page==="guide")trail.pop();
+    }
     return valid?h.fieldcalTab:initial();
   }
+
+  // One same-document entry handles the phone Back gesture. On the first screen a
+  // second Back is left entirely to the browser, including return to an external site.
+  function armBack(){
+    clearTimeout(exitTimer);exitTimer=0;
+    if(history.state?.fieldcalSlot==="active")return;
+    try{
+      const restore=history.scrollRestoration;
+      const base={...routeState(),fieldcalSlot:"base"};
+      history.replaceState(base,"");
+      history.scrollRestoration="manual";
+      history.pushState({...base,fieldcalSlot:"active"},"");
+      history.scrollRestoration=restore;
+    }catch{}
+  }
+  function mountBack(){
+    armBack();
+    window.addEventListener("popstate",event=>{
+      if(event.state?.fieldcalSlot!=="base")return;
+      const y=window.scrollY;
+      if(goBack()){
+        if(document.querySelector("dialog[open]"))window.scrollTo({top:y,behavior:"instant"});
+        armBack();
+      }else{
+        rememberRoute();
+        toast("한 번 더 뒤로 가면 앱을 나가요.");
+        exitTimer=setTimeout(armBack,2300);
+      }
+    });
+    const resume=()=>{if(exitTimer){$("toast").classList.remove("show");armBack()}};
+    document.addEventListener("click",resume,true);
+    window.addEventListener("pageshow",e=>{if(e.persisted)armBack()});
+  }
+  function markFiles(){filesInTab=true}
   function syncDrafts(){
     const box=$("resumeDraft");
     for(const tab of nav.children){tab.classList.remove("has-draft");tab.removeAttribute("aria-description")}
@@ -270,7 +400,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const block=document.createElement("div");block.id="txDetail";
     block.innerHTML='<dl>'+data.map(([label,v])=>`<div><dt>${label}</dt><dd>${esc(v)}</dd></div>`).join("")+
       '</dl>'+(action?'<button class="btn tint" type="button">'+esc(action)+'</button>':"");
-    button.after(block);button.setAttribute("aria-expanded","true");
+    button.after(block);button.setAttribute("aria-expanded","true");motion.enter(block);
     if(action)block.querySelector("button").onclick=()=>{
       if(t.id){
         if(editPay(t.id,true))navigate("pay");
@@ -352,13 +482,15 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     if(d.month){
       const date=new Date(month+"-01T12:00:00Z");date.setUTCMonth(date.getUTCMonth()+Number(d.month));
       month=date.toISOString().slice(0,7);render();
+      motion.enter($("tab-records").querySelector(".month-picker strong"),Number(d.month));
+      motion.enter($("tab-records").querySelector(".figure"));
     }
   });
   document.addEventListener("change",e=>{
     if(!e.target.matches("select[data-year]"))return;
     $("aYear").value=e.target.value;$("aYear").dispatchEvent(new Event("change"));render();
   });
-  nav.onclick=e=>{const b=e.target.closest("[data-tab]");if(b)navigate(b.dataset.tab)};
+  nav.onclick=e=>{const b=e.target.closest("[data-tab]");if(b)motion.switchTab(b.dataset.tab)};
   nav.onkeydown=e=>{
     if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
     const buttons=[...nav.children],index=buttons.indexOf(e.target);if(index<0)return;
@@ -384,6 +516,8 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   const prefValue=k=>choices[k].find(([v])=>v===prefs[k])?.[1]||"";
   const prefSelect=k=>`<label class="field-label" for="pref-${k}">${prefLabels[k]}</label><select id="pref-${k}" name="${k}">${choices[k].map(([v,name])=>`<option value="${esc(v)}" ${v===prefs[k]?"selected":""}>${esc(name)}</option>`).join("")}</select>`;
   function settings(panel=""){
+    const oldHeight=dlg.open?dlg.getBoundingClientRect().height:0;
+    const backwards=!panel||setting==="fx"&&panel==="data";
     setting=panel;
     const parts=["settingsMenu","settingsForm","settingsData","devicePrefs"];
     const target=panel==="private"?"settingsForm":panel==="data"||panel==="mode"?"settingsData":panel?"devicePrefs":"settingsMenu";
@@ -422,7 +556,12 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
         ask("data","Database","저장된 기록, 백업, 환율, 연말 파일");
     }
     settingsBody.scrollTop=0;
-    if(dlg.open)$(panel?"settingsBack":"settingsClose").focus({preventScroll:true});
+    if(dlg.open){
+      const height=dlg.offsetHeight;
+      if(Math.abs(height-oldHeight)>1)motion.animate(dlg,[{height:oldHeight+"px"},{height:height+"px"}],210);
+      $(panel?"settingsBack":"settingsClose").focus({preventScroll:true});
+      motion.enter($(target),backwards?-1:1);
+    }
   }
   $("settingsBack").onclick=()=>{
     if(setting==="private"){
@@ -460,7 +599,8 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     }
     dlg.close();toast(setting==="fx"?"저장한 환율을 반영했어요. 연말 자료를 다시 계산해 주세요.":volatilePrefs?temporary:"설정을 저장했어요.");
   };
-  return {get prefs(){return prefs},get active(){return active},show,goBack,startup,syncDrafts,settings,render,forgetSearch,icon,shortcut,money,motionOff,yearPicker};
+  return {get prefs(){return prefs},get active(){return active},show,goBack,startup,mountBack,markFiles,syncDrafts,settings,render,forgetSearch,icon,shortcut,money,motionOff,motion,yearPicker,
+    syncHeader(){if(active==="cal")reflect(active)}};
 };
 }
 

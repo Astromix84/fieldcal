@@ -120,6 +120,9 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
   function round(){
     if(running)return;
     const q=queueStatus(),t=q.next;
+    const previous=host.querySelector("progress")?.value;
+    const earlier=host.querySelector(".round-hero h2")?.textContent;
+    const categoryOpen=!!$("roundCat");
     const issue=saveFailed?'<p class="err">이 기기에 순서를 저장하지 못했어요. 나중에 전체 목록에서도 확인할 수 있어요.</p>':"";
     if(!A.out||!q.compatible){
       host.innerHTML='<div class="panel guide-head"><h3>거래 자료를 다시 확인해 주세요</h3>'+action("return","단계별 정리로","main")+'</div>';return
@@ -135,7 +138,8 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
         ${q.parked?action("later","미룬 거래 다시 보기","tint"):""}
         ${action("return","단계별 정리로",q.available.length?"":"main")}
         ${last?action("undo","방금 한 작업 취소"):""}<p id="roundIssue" class="err" role="alert"></p></section>`;
-      return;
+      ui.motion.progress(host.querySelector("progress"),previous);
+      ui.motion.enter(host.querySelector("h2"));return;
     }
     const type=reviewType(t),income=type==="in",tax=type==="tax";
     const trip=FC.calendarDays(FC.stays).get(t.when);
@@ -160,6 +164,12 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       <div class="line-title">${last?'<button class="text-link" data-guide="undo">이전 작업 취소</button>':""}<button class="text-link" data-guide="list">전체 목록 보기</button></div>
       <p class="fineprint">${skipped?"이번 묶음에서 미룬 거래 "+skipped+"건 · ":""}미분류 총 ${A.out.chk.length}건</p>
     </section>`;
+    if(earlier&&ui.active==="round"){
+      ui.motion.progress(host.querySelector("progress"),previous);
+      if(categoryOpen!==category)ui.motion.enter(host.querySelector(".round-actions"),category?1:-1);
+      if(earlier!==host.querySelector(".round-hero h2").textContent||q.done!==previous)
+        ui.motion.enter(host.querySelector(".round-hero"),previous>q.done?-1:1);
+    }
     if(category)$("roundCat").onchange=e=>{
       const b=host.querySelector("[data-answer=confirm]");b.disabled=!e.target.value;
       b.textContent=e.target.value?e.target.value+(asking==="환불"?" 환불":"")+"로 저장":"분류 저장";
@@ -245,6 +255,10 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     if(id)open(id,true);
   }
   host.onclick=box.onclick=handle;
-  return {restore,keysFor,reset,toggleHeld,guide,round,pause};
+  function back(){
+    if(!asking||running)return false;
+    asking="";round();return true;
+  }
+  return {restore,keysFor,reset,toggleHeld,guide,round,pause,back};
 };
 }

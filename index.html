@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="f7a09567844a">
+<meta name="fieldcal-release" content="e9d116552d5e">
 </head>
 <body>
 <header class="top">
@@ -111,12 +111,13 @@
         <button type="button" id="calNext" aria-label="다음 달">›</button>
       </div>
       <div class="cal-nav">
-        <button type="button" id="calToday" class="chip" hidden>오늘</button>
         <button type="button" id="calHomeMode" aria-pressed="false">평일 재택 선택</button>
       </div>
     </div>
     <p id="calHomeBar" hidden>집에서 일한 날짜를 톡톡 눌러 고르세요. 주말을 빼고 여러 날을 한 번에 저장해요.</p>
-    <div id="calMonthSummary"></div>
+    <div class="cal-meta"><div id="calMonthSummary"></div>
+      <button type="button" id="calToday" class="chip" hidden>오늘</button>
+    </div>
     <div class="cal-week" aria-hidden="true"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
     <div class="cal-grid" id="calGrid" role="group" aria-label="날짜 선택"></div>
     <div id="calDraftBar" hidden>

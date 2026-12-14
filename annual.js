@@ -863,7 +863,7 @@ window.FieldCalAnnual={refreshYear(){
   if(![...$("aYear").options].some(o=>o.value===String(y)))$("aYear").add(new Option(y,y),0);
   showN26Period()
 },run,invalidate,state:A,xlsx,recalc:()=>calculate(revision,true),resetRules:()=>{A.rules=null},
-  open:openAnnual,openRow,guide:()=>pathGuide.guide(),round:()=>pathGuide.round(),pause:()=>pathGuide.pause(),
+  open:openAnnual,openRow,guide:()=>pathGuide.guide(),round:()=>pathGuide.round(),pause:()=>pathGuide.pause(),back:()=>pathGuide.back(),
   entered:renderTools,fileCount,modeChanged};
 
 /* ── 화면 ── */
@@ -1377,7 +1377,8 @@ function dragCard(el){
     const dl=e.target.closest(".dates");if(dl&&dl.scrollHeight>dl.clientHeight)return;
     on=true;x0=e.clientX;y0=e.clientY;el.setPointerCapture?.(e.pointerId);el.style.transition="none";
   });
-  el.addEventListener("pointermove",e=>{if(!on)return;dx=e.clientX-x0;dy=Math.min(0,e.clientY-y0);el.style.transform=`translate(${dx}px,${dy}px) rotate(${dx/18}deg)`;
+  el.addEventListener("pointermove",e=>{if(!on)return;dx=e.clientX-x0;dy=Math.min(0,e.clientY-y0);
+    if(!FC.ui.motionOff())el.style.transform=`translate(${Math.tanh(dx/150)*56}px,${Math.tanh(dy/150)*46}px) rotate(${Math.tanh(dx/130)*2}deg)`;
     el.querySelector(".yes").style.opacity=Math.max(0,Math.min(1,dx/110));el.querySelector(".no").style.opacity=Math.max(0,Math.min(1,-dx/110))});
   const end=e=>{if(!on)return;on=false;el.style.transition="";
     if(e.type==="pointercancel")dx=dy=0;
@@ -1395,10 +1396,10 @@ async function decide(dir,value,label){
   const subset=c.ts.filter(t=>!c.state.excluded.has(t.txKey));
   if(!subset.length&&dir!=="up"){el.style.transform="";return}
   const move=dir==="pick"?(["수입","기타수입","업무","환불"].includes(value)?"right":"left"):dir;
-  if(el){el.style.transform=`translate(${move==="right"?"140%":move==="left"?"-140%":"0"},${move==="up"?"-130%":"0"}) rotate(${move==="right"?18:move==="left"?-18:0}deg)`;el.style.opacity="0";
+  if(!FC.ui.motionOff()){el.style.transform=`translate(${move==="right"?"56px":move==="left"?"-56px":"0"},${move==="up"?"-46px":"0"})`;el.style.opacity="0";
     const st=el.querySelector(move==="left"?".no":".yes");if(move!=="up"&&st){if(dir==="pick"&&label)st.textContent=value==="이동"?"내 계좌끼리 이체":label;st.style.opacity=1}}
   const done=[],before={...c.state};
-  const animation=matchMedia("(prefers-reduced-motion:reduce)").matches?Promise.resolve():new Promise(resolve=>setTimeout(resolve,220));
+  const animation=FC.ui.motionOff()?Promise.resolve():new Promise(resolve=>setTimeout(resolve,180));
   const updated=await changeReview(async current=>{
     if(dir==="up"){
       c.state.parked=c.state.later||D.cards.length===1;
@@ -1582,6 +1583,7 @@ async function updateSelection(restored=false){
       const groups=await Promise.all(fileIds.map(id=>Promise.all(slotFiles(id).map(encodeAnnualFile))));
       if(version!==fileVersion)return;
       if(!history.state?.fieldcalFiles)history.replaceState({...history.state,fieldcalFiles:true},"");
+      FC.ui.markFiles();
       const saved=JSON.stringify({year,groups});
       // Leave room for forms and calendar drafts in the same session storage.
       if(saved.length>4*1024*1024)throw Error("quota");

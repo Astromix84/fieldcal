@@ -669,10 +669,7 @@ html:has(#settingsDialog[open]){overflow:hidden}
   .deck{height:27.5rem}
 }
 
-/* ── 탭 넘기기(좌우 스와이프) ── */
-main{touch-action:pan-y}
-main>section{will-change:transform}
-main>section.is-moving{transition:transform .2s cubic-bezier(.22,.8,.24,1),opacity .2s ease}
+main{touch-action:pan-y pinch-zoom}
 /* 가로로 넓고 확대된 글자까지 들어가는 폼에서만 기간 6개를 한 줄에 배치해요. */
 #fStay{container-type:inline-size}
 #dateQuick{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
