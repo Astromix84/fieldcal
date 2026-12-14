@@ -143,7 +143,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     if(homeMode){
       selected="";
       if(day.records.length)toast(day.records.every(s=>s.kind==="재택")?"이미 재택으로 적혀 있어요":"이미 일정이 있는 날이에요");
-      else if(weekday(iso)>=5)toast("주말 재택은 아래 ‘일정 적기’에서 기록해 주세요");
+      else if(weekday(iso)>=5)toast("주말 재택은 ‘일정 직접 입력’에서 기록해 주세요");
       else{if(picked.has(iso))picked.delete(iso);else picked.add(iso);vibrateStep()}
       render();return;
     }
@@ -230,6 +230,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   };
   return {
     advance,setDraftRange,clearDraft,
+    visitMonth(value){month=value;selected="";render()},
     refresh(days){schedule=days;render()},
     showSaved(iso,{fromReview=false}={}){
       if(fromReview)homeMode=false;

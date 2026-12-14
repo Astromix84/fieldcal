@@ -121,6 +121,7 @@ function setState(){
   const n=S.stays.length+S.pays.length,el=$("state"),issue=[recordIssue,deviceIssue,syncIssue].filter(Boolean).join(" ");
   el.classList.toggle("is-db",S.mode==="db");
   el.classList.toggle("has-issue",Boolean(issue));
+  el.hidden=!issue;
   if(issue)el.textContent=issue;
   else el.innerHTML=S.mode==="db"
     ?`<i class="dot" aria-hidden="true"></i><b>자동 동기화</b> · ${n}건`
@@ -436,20 +437,25 @@ $("recentSites").addEventListener("click",e=>{
   toast(`'${p.site}' 정보를 채웠어요 · 날짜만 확인하세요`);
 });
 function resetStay(prefill){
+  entry.finishTrip();
   clearDraftData("stays");dateMode="";compactDates(false);fS.reset();S.editStay=null;editingOriginal.stays=null;endTouched=false;$("stayTitle").textContent="일정 적기";$("stayCancel").hidden=true;$("stayErr").textContent="";
   const last=[...S.stays].filter(x=>x.kind==="출장").sort((a,b)=>b.start.localeCompare(a.start))[0];
   fS.start.value=prefill?.start||today();fS.end.value=prefill?.start||today();
   loadDayAnswers();
-  if(last){fS.country.value=prefill?.country||last.country;fS.client.value=last.client||""}
+  fS.country.value=prefill?.country||(ui.prefs.country==="recent"?last?.country||"DE":ui.prefs.country);
+  if(ui.prefs.lodging!=="ask")fS.lodging.value=ui.prefs.lodging;
   syncKind();
 }
 fS.addEventListener("submit",async e=>{
   e.preventDefault();
+  if(entry.stage&&entry.stage<4){entry.tripNext();return}
   const kind=kindNow(),start=fS.start.value,end=fS.end.value||start;
   if(!start){$("stayErr").textContent="첫날을 골라주세요";return}
   if(!validDate(start)||!validDate(end)){$("stayErr").textContent="첫날과 끝날에 연도 네 자리의 날짜를 적어주세요.";return}
   if(end<start){$("stayErr").textContent="끝날이 첫날보다 빨라요";return}
   if(kind==="출장"&&!fS.site.value.trim()){$("stayErr").textContent="현장 이름을 적어주세요";fS.site.focus();return}
+  if(kind==="출장"&&!fS.lodging.value&&end!==start){$("stayErr").textContent="숙소를 선택해 주세요.";fS.lodging.focus();return}
+  if(kind==="출장"&&!fS.lodging.value)fS.lodging.value="숙박없음";
   const trip=kind==="출장",wasEdit=!!S.editStay,original=editingOriginal.stays;
   if(wasEdit&&original?.id!==S.editStay){$("stayErr").textContent="편집할 일정을 다시 열어 주세요.";return}
   const o={id:S.editStay||uid(),kind,start,end,country:trip?fS.country.value:"DE",city:trip?fS.city.value.trim():"",site:trip?fS.site.value.trim():"",client:trip?fS.client.value.trim():"",lodging:trip?fS.lodging.value:"",b:trip&&fS.b.checked,l:trip&&fS.l.checked,d:trip&&fS.d.checked,memo:fS.memo.value.trim(),dayHours:savedDayHours(kind,start,end,fS.lodging.value,fS.dayHours.value),saved:new Date().toISOString()};
@@ -462,7 +468,9 @@ fS.addEventListener("submit",async e=>{
       if(check!==overlapText(o))throw Error("일정이 달라졌어요. 다시 확인해 주세요.");
       return put("stays",o,{locked:true,expected:original,expectNew:!wasEdit});
     });
+    const todayEntry=(entry.stage||$("tab-cal").classList.contains("simple-day"))&&o.start<=today()&&o.end>=today();
     resetStay();fS.hidden=true;$("openStay").hidden=false;monthBoard.clearDraft();monthBoard.showSaved(o.start);
+    if(todayEntry&&ui.prefs.mode==="record"){showTab("today");toast(kind+" 일정을 저장했어요.");vibrateStep();return}
     $("calBoard").scrollIntoView({block:"start"});
     $("todayBox").setAttribute("aria-live","polite");
     if($("calDayDetail").getBoundingClientRect().top>innerHeight-120)$("calDayDetail").scrollIntoView({block:"center"});
@@ -471,7 +479,7 @@ fS.addEventListener("submit",async e=>{
   catch(error){$("stayErr").textContent=error.message+(wasEdit&&!S.editStay?"":" 입력 내용은 그대로예요.")}
   finally{save.disabled=false}
 });
-$("openStay").onclick=()=>{compactDates(false);goToStayForm()};
+$("openStay").onclick=()=>{compactDates(false);$("stayCancel").hidden=false;goToStayForm()};
 $("stayCancel").onclick=()=>{resetStay();monthBoard.clearDraft();fS.hidden=true;$("openStay").hidden=false};
 $("backYear").onclick=async()=>{
   showTab("year");$("backYear").hidden=true;
@@ -482,12 +490,13 @@ $("backYear").onclick=async()=>{
 function goToStayForm(){
   fS.hidden=false;$("openStay").hidden=true;
   $("stayTitle").focus({preventScroll:true});
-  fS.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  fS.scrollIntoView({behavior:ui.motionOff()?"instant":"smooth"});
 }
 function editStay(id,mode=""){
   const o=S.stays.find(x=>x.id===id);if(!o)return;
   const keep=dirty.has("stays")&&S.editStay===id;
   if(!keep&&!leaveDraft("stays"))return;
+  entry.finishTrip();
   dateMode=mode;compactDates(false);
   if(!keep){
   editingOriginal.stays=o;$("stayErr").textContent="";
@@ -509,7 +518,7 @@ function nextFrom(id){
 const monthBoard=window.createMonthBoard({
   getDateMode:()=>dateMode,
   state:S,today,shiftDate,fmt,dnum,validDate,countries:CN,esc,isManualPay,editStay,nextFrom,openPayForDate,toast,vibrateStep,stayForDay,
-  goToForm(){compactDates(!!fS.start.value&&!S.editStay);goToStayForm()},withLatestRecords,
+  goToForm(){compactDates(!!fS.start.value&&!S.editStay);$("stayCancel").hidden=false;goToStayForm()},withLatestRecords,
   editPayment(id){showTab("pay");editPay(id);amountPreview()},
   async answer(id,date,value){
     const row=S.stays.find(r=>r.id===id);
@@ -547,8 +556,21 @@ const monthBoard=window.createMonthBoard({
 
 function openCalendarDate(iso){
   if(!validDate(iso))return;
+  if(entry.stage||$("tab-cal").classList.contains("simple-day")){
+    if(!leaveDraft("stays"))return;
+    $("stayCancel").click();
+  }
   showTab("cal");$("backYear").hidden=false;
   monthBoard.showSaved(iso,{fromReview:true});
+}
+function openYearCalendar(year){
+  const target=S.stays.filter(s=>s.start.slice(0,4)<=year&&s.end.slice(0,4)>=year)
+    .map(s=>s.start.startsWith(year)?s.start.slice(0,7):year+"-01").sort()[0];
+  showTab("cal");
+  if(!dirty.has("stays")&&!S.editStay){
+    monthBoard.visitMonth(target||(today().startsWith(year)?today().slice(0,7):year+"-01"));
+  }
+  $("returnGuide").hidden=false;$("backYear").hidden=true;
 }
 
 /* ── 결제 메모 ── */
@@ -662,6 +684,7 @@ function clearPayError(){
   fP.querySelector(".saveRow").before(error);
 }
 function showPayError(field,message){
+  if(entry.fast){entry.quickFailed(message);return}
   const error=$("payErr");
   if(field===$("pInvoiceDate"))$("payMoreDetails").open=true;
   field.after(error);field.setAttribute("aria-invalid","true");field.setAttribute("aria-errormessage","payErr");
@@ -680,15 +703,17 @@ fP.addEventListener("change",e=>{
   syncPayDetails();
 });
 function resetPay(date=today()){
+  entry.endQuick();
   clearDraftData("pays");returnDate="";fP.cat.querySelector("option[data-legacy]")?.remove();
   fP.reset();$("amountHint").textContent="";S.editPay=null;editingOriginal.pays=null;priorHint=null;currencyTouched=false;otherCatExpanded=false;
   try{const method=localStorage.getItem("fieldcal.lastPayMethod");if([...fP.paymethod.options].some(o=>o.value===method))fP.paymethod.value=method}catch{}
+  if(ui.prefs.method!=="recent")fP.paymethod.value=ui.prefs.method;
   $("payCancel").hidden=true;clearPayError();fP.date.value=date;
   $("payMoreDetails").open=false;syncPayDetails("auto","");
 }
 function openPayForDate(date){
   if(!leaveDraft("pays"))return;
-  resetPay(date);returnDate=date;$("paidNotice").hidden=true;showTab("pay")
+  resetPay(date);returnDate=date;$("paidNotice").hidden=true;showTab("pay");return true;
 }
 $("payDateQuick").addEventListener("click",e=>{
   const btn=e.target.closest("button[data-pday]");if(!btn)return;
@@ -746,6 +771,8 @@ fP.addEventListener("submit",async e=>{
     o.txKey=previous.txKey;o.signedAmount=previous.signedAmount;o.linkedManual=true;
   }
   const save=fP.querySelector('[type="submit"]');if(save.disabled)return;save.disabled=true;
+  const rapid=entry.fast;
+  if(rapid)$("quickEntry").inert=true;
   try{
     await put("pays",o,{expected:editingOriginal.pays,expectNew:!wasEdit});
     try{localStorage.setItem("fieldcal.lastPayMethod",o.method)}catch{}
@@ -754,19 +781,27 @@ fP.addEventListener("submit",async e=>{
     const notice=$("paidNotice");notice.hidden=false;
     const action=o.biz==="환불"?"환불받음":o.biz==="개인"?"개인 지출 저장":"지출 저장";
     notice.innerHTML="<strong>"+esc(fmt(o.date)+" · "+o.merchant+" "+o.amount+" "+o.currency+" "+action)+'</strong><div class="row"><button class="btn small tint" data-again>'+fmt(o.date)+' 지출 추가</button><button class="btn small" data-back>달력 보기</button><button class="btn small" data-revert>'+(previous?"수정 전으로":"방금 추가 취소")+'</button></div>';
-    window.scrollTo(0,0);
+    if(rapid)entry.quickSaved(o);
+    if(ui.active==="pay")window.scrollTo({top:0,behavior:"instant"});
+    vibrateStep();
     if(back){returnDate=o.date;fP.date.value=o.date;syncPayDetails()}
   }
   catch(error){$("payErr").textContent=error.message+(wasEdit&&!S.editPay?"":" 입력 내용은 그대로예요.")}
-  finally{save.disabled=false}
+  finally{
+    save.disabled=false;
+    if(rapid&&entry.fast)entry.quickFailed($("payErr").textContent);
+  }
 });
 $("paidNotice").onclick=async e=>{
   const b=e.target.closest("button");if(!b||!pendingPay)return;
   const {o,previous}=pendingPay;
+  if(b.hasAttribute("data-fix")){editPay(o.id);return}
+  if(b.hasAttribute("data-today")){entry.endQuick();$("paidNotice").hidden=true;showTab("today");return}
   if(b.hasAttribute("data-again"))openPayForDate(o.date);
   else if(b.hasAttribute("data-back")){showTab("cal");monthBoard.showSaved(o.date);$("calBoard").scrollIntoView()}
   else try{
     if(previous)await put("pays",previous,{expected:o});else await del("pays",o.id,{expected:o,quiet:true});
+    if($("tab-pay").classList.contains("quick-saved")){entry.endQuick();showTab("today")}
     toast("방금 저장을 되돌렸어요");
   }catch(err){toast(err.message);return}
   $("paidNotice").hidden=true;
@@ -786,6 +821,7 @@ function editPay(id,fromReview=false){
   if((o.txKey&&!o.linkedManual)||o.memo==="연말 정리에서 표시")return;
   if(dirty.has("pays")&&id===S.editPay&&editingOriginal.pays===o){if(!fromReview)fP.scrollIntoView();return true}
   if(!leaveDraft("pays"))return;
+  entry.endQuick();
   returnDate="";$("paidNotice").hidden=true;
   editingOriginal.pays=o;clearPayError();
   fP.cat.querySelector("option[data-legacy]")?.remove();
@@ -869,24 +905,7 @@ function tripPayDate(stay){
   const now=today();
   return now>=stay.start&&now<=stay.end?now:stay.start;
 }
-function renderToday(){
-  const now=today(),rows=S.stays.filter(o=>o.start<=now&&o.end>=now);
-  $("todayBox").innerHTML='<strong>오늘 · '+fmt(now)+'</strong><div>'+esc(rows.map(o=>[CN[o.country],o.city,o.site||o.kind].filter(Boolean).join(" · ")).join(" / ")||"오늘은 등록한 일정이 없어요.")+'</div><div class="row">'+
-    (rows.length?(rows[0].kind==="출장"?'<button class="btn small" data-extend>마지막 날 변경</button>':'')+'<button class="btn small" data-edit-today>일정 수정</button>':
-    ["출장","재택","휴무"].map(t=>'<button class="btn small tint" data-kind="'+t+'">'+t+'</button>').join(""))+
-    '<button class="btn small main" data-today-pay>오늘 지출 추가</button></div>';
-  $("todayBox").onclick=e=>{
-    const b=e.target.closest("button");if(!b)return;
-    if(b.hasAttribute("data-today-pay"))return openPayForDate(today());
-    if(rows.length)return editStay(rows[0].id,b.hasAttribute("data-extend")?"end":"");
-    if(dirty.has("stays")&&!confirm("작성 중인 일정을 비울까요?"))return;
-    resetStay();fS.kind.value=b.dataset.kind;syncDraft(true);
-    if(b.dataset.kind!=="출장"){dirty.add("stays");snapshotDrafts()}
-    goToStayForm()
-  };
-}
 function render(){
-  renderToday();
   renderRecent();
   const daysByDate=calendarDays(S.stays);
   monthBoard.refresh(daysByDate);
@@ -914,7 +933,7 @@ function render(){
   $("clients").innerHTML=names.map(n=>`<option value="${esc(n)}">`).join("");
   $("cities").innerHTML=cities.map(n=>`<option value="${esc(n)}">`).join("");
   $("sites").innerHTML=sites.map(n=>`<option value="${esc(n)}">`).join("");
-  stats(daysByDate);setState();
+  stats(daysByDate);setState();ui.render();
 }
 function renderPayList(){
   const ps=visiblePayRows();
@@ -984,115 +1003,23 @@ function listClick(col,e){
 $("stayList").addEventListener("click",e=>listClick("stays",e));
 $("payList").addEventListener("click",e=>listClick("pays",e));
 
-/* ── 탭 ── */
-/* 토스처럼: 선택 표시줄이 미끄러지고, 화면을 좌우로 밀면 옆 탭으로 넘어가요. */
-const TABS=["cal","pay","send","year"];
-const tabBtns=[...document.querySelectorAll(".tabs button")];
-const tabInk=document.createElement("span");tabInk.className="tab-ink";tabInk.setAttribute("aria-hidden","true");
-document.querySelector(".tabs").appendChild(tabInk);
-const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
+// A detail screen never changes the device's preferred navigation.
 function vibrateStep(){
-  if(reduceMotion.matches)return;
-  try{navigator.vibrate?.(12)}catch{/* Some browsers restrict haptics. */}
+  if(ui.motionOff()||ui.prefs.haptics==="off")return;
+  try{navigator.vibrate?.(12)}catch{}
 }
-const tabNow=()=>Math.max(0,TABS.findIndex(t=>!$("tab-"+t).hidden));
-function inkAt(pos){        // pos: 0~3 사이 실수(끌고 있는 중이면 중간값)
-  const i=Math.max(0,Math.min(TABS.length-1,pos)),a=Math.floor(i),b=Math.min(a+1,TABS.length-1),f=i-a;
-  const box=k=>{const el=tabBtns[k],w=el.offsetWidth;return{x:el.offsetLeft+w*.14,w:w*.72}};
-  const A=box(a),B=box(b);
-  tabInk.style.transform=`translateX(${A.x+(B.x-A.x)*f}px) scaleX(${A.w+(B.w-A.w)*f})`;
-}
-function showTab(name,dir=0,restoring=false){
+function showTab(name,restoring=false,back=false){
   if(!restoring){refreshDate();$("toast").classList.remove("show")}
-  const from=tabNow(),to=TABS.indexOf(name);if(to<0)return;
-  // Keep only this history entry's tab. A new window starts on the calendar.
-  if(!restoring&&from!==to){
-    try{history.replaceState({...history.state,fieldcalTab:name},"")}catch{}
+  if(ui.active==="cal"&&name!=="cal")$("returnGuide").hidden=true;
+  if(name!=="pay"&&$("tab-pay").classList.contains("quick-saved")){
+    entry.endQuick();$("paidNotice").hidden=true;pendingPay=null;
   }
-  tabBtns.forEach((x,k)=>x.setAttribute("aria-selected",String(k===to)));
-  tabInk.classList.remove("is-drag");inkAt(to);
-  const old=$("tab-"+TABS[from]),next=$("tab-"+name);
-  for(const t of TABS)$("tab-"+t).hidden=t!==name;
-  syncDraftRows();
-  if(name==="cal"&&from!==to)checkSendReminder(true);
-  if(name==="pay")syncPayDetails();
-  if(name==="send")renderLastSend();
-  old.style.transform=old.style.opacity="";old.classList.remove("is-moving");
-  if(restoring)return;
-  window.scrollTo(0,0);
-  if(from===to)return;
-  vibrateStep();
-  if(reduceMotion.matches)return;
-  const d=dir||(to>from?1:-1);
-  next.classList.remove("is-moving");next.style.transform=`translateX(${d*28}%)`;next.style.opacity="0";
-  void next.offsetWidth;
-  next.classList.add("is-moving");next.style.transform="";next.style.opacity="";
-  setTimeout(()=>next.classList.remove("is-moving"),260);
+  const page=ui.show(name,restoring,back);
+  if(page==="pay")syncPayDetails();
+  if(page==="send")renderLastSend();
+  if(page==="today"||page==="overview")checkSendReminder(true);
+  if(page==="year")window.FieldCalAnnual?.entered?.();
 }
-tabBtns.forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
-// Scroll the brand and notices away. Measure again if a banner or large type wraps.
-const topBar=document.querySelector("header.top"),tabBar=document.querySelector("nav.tabs");
-function measureTabs(){
-  topBar.style.setProperty("--hide-brand",(tabBar.offsetHeight-topBar.offsetHeight)+"px");
-  document.documentElement.style.setProperty("--tabs-height",tabBar.offsetHeight+"px");
-}
-measureTabs();
-if(window.ResizeObserver){
-  const observer=new ResizeObserver(measureTabs);
-  observer.observe(topBar);observer.observe(tabBar);
-}
-addEventListener("resize",()=>inkAt(tabNow()));
-requestAnimationFrame(()=>inkAt(tabNow()));
-document.fonts?.ready.then(()=>inkAt(tabNow()));
-// 좌우 스와이프: 글자 입력 중인 칸·연말 정리 카드·가로 스크롤 영역에서는 시작하지 않아요.
-(()=>{
-  const main=document.querySelector("main");let sw=null;
-  const blocked=el=>{
-    for(let n=el;n&&n!==main;n=n.parentElement){
-      // 입력칸은 지금 글자를 고치는 중일 때만 막아요(폼 위에서도 넘길 수 있게).
-      if(n.matches?.("textarea,[contenteditable],input[type=range],.deck,.sw,.toast,.confirm,[data-noswipe]"))return true;
-      if(n.matches?.("input,select")&&n===document.activeElement)return true;
-      const cs=getComputedStyle(n);
-      if(/(auto|scroll)/.test(cs.overflowX)&&n.scrollWidth>n.clientWidth+2)return true;
-    }
-    return false;
-  };
-  main.addEventListener("pointerdown",e=>{
-    if(e.pointerType==="mouse"||!e.isPrimary||blocked(e.target)){sw=null;return}
-    sw={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId,lock:null,dx:0,panel:$("tab-"+TABS[tabNow()]),i:tabNow()};
-  });
-  main.addEventListener("pointermove",e=>{
-    if(!sw||e.pointerId!==sw.id)return;
-    const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
-    if(!sw.lock){
-      if(Math.hypot(dx,dy)<10)return;
-      sw.lock=Math.abs(dx)>Math.abs(dy)*1.3?"x":"y";
-      if(sw.lock==="y"){sw=null;return}
-      try{main.setPointerCapture(e.pointerId)}catch(err){}
-    }
-    const W=main.clientWidth||1,edge=(dx>0&&sw.i===0)||(dx<0&&sw.i===TABS.length-1);
-    sw.dx=edge?dx*.25:dx;                       // 끝 탭에서는 고무줄처럼 조금만
-    sw.panel.style.transform=`translateX(${sw.dx}px)`;sw.panel.style.opacity=String(1-Math.min(.35,Math.abs(sw.dx)/W*.6));
-    tabInk.classList.add("is-drag");inkAt(sw.i-sw.dx/W);
-  });
-  const end=e=>{
-    if(!sw||e.pointerId!==sw.id)return;
-    const s=sw;sw=null;if(s.lock!=="x")return;
-    const W=main.clientWidth||1,v=s.dx/Math.max(1,performance.now()-s.t),go=Math.abs(s.dx)>W*.22||Math.abs(v)>.45;
-    const to=s.i+(s.dx<0?1:-1);
-    if(e.type==="pointerup"&&go&&to>=0&&to<TABS.length){
-      s.panel.classList.add("is-moving");s.panel.style.transform=`translateX(${s.dx<0?-40:40}%)`;s.panel.style.opacity="0";
-      tabInk.classList.remove("is-drag");inkAt(to);
-      setTimeout(()=>showTab(TABS[to],s.dx<0?1:-1),140);
-    }else{
-      s.panel.classList.add("is-moving");s.panel.style.transform="";s.panel.style.opacity="";
-      tabInk.classList.remove("is-drag");inkAt(s.i);
-      setTimeout(()=>s.panel.classList.remove("is-moving"),220);
-    }
-  };
-  main.addEventListener("pointerup",end);main.addEventListener("pointercancel",end);
-})();
-
 /* ── 백업과 복원 ── */
 const sendHistoryKey="fieldcal.monthlySend";
 const sendInterval=30*864e5;
@@ -1157,7 +1084,7 @@ function checkSendReminder(onOpen){
     const due=now-(history.full||history.firstRecordAt)>=sendInterval;
     const changed=backupScope(history)>0;
     if(!due||!changed){button.hidden=true;return}
-    if(!onOpen||history.shownOn===today()||document.hidden||$("tab-cal").hidden)return;
+    if(!onOpen||history.shownOn===today()||document.hidden||!["today","overview"].includes(ui.active))return;
     button.textContent=history.full?"백업 후 30일이 지났어요 · 변경된 기록 백업하기":"첫 기록 후 30일이 지났어요 · 전체 백업하기";
     history.shownOn=today();
     localStorage.setItem(sendHistoryKey,JSON.stringify(history));
@@ -1723,7 +1650,7 @@ document.querySelectorAll("[data-drop]").forEach(box=>{
   });
 });
 
-window.FieldCal={get stays(){return S.stays},get pays(){return S.pays},addPay:(o,opts)=>put("pays",o,opts),delPay:(id,opts)=>del("pays",id,opts),syncLocalRecords,saveReviewPays,calendarDays,openCalendarDate,openReviewPay,uid,dl:()=>S.dl,downloadFile,toast,saveRates,vibrateStep};
+window.FieldCal={get stays(){return S.stays},get pays(){return S.pays},get ui(){return ui},navigate:showTab,addPay:(o,opts)=>put("pays",o,opts),delPay:(id,opts)=>del("pays",id,opts),syncLocalRecords,saveReviewPays,calendarDays,openCalendarDate,openYearCalendar,openReviewPay,uid,dl:()=>S.dl,downloadFile,toast,saveRates,vibrateStep};
 /* ── 이 기기 설정(거래처·본인 이름) ── */
 function readDeviceSettings(key){
   try{
@@ -1733,13 +1660,57 @@ function readDeviceSettings(key){
   }catch(error){throw new Error("기기에 저장된 설정을 읽지 못했어요. 브라우저의 저장 권한과 백업 파일을 확인해 주세요.",{cause:error})}
 }
 function loadPrivate(){return readDeviceSettings("fieldcal.private")}
-function showDeviceSettings(settings){
-  $("pvClients").value=settings.clients||"";$("pvNames").value=settings.names||"";
-  const connected=Boolean($("pvClients").value.trim()||$("pvNames").value.trim());
-  const details=$("deviceSettingsDetails");
-  details.querySelector("summary").textContent=connected?"자동 분류 기준 저장됨":"이 기기 설정";
-  details.open=!connected;
+const settingsDialog=$("settingsDialog");
+const settingsBody=settingsDialog.querySelector(".settings-body");
+const settingsConflict="다른 곳에서 설정이 바뀌었어요. 창을 닫고 다시 열어 최신 내용을 확인해 주세요.";
+let openedSettings={};
+function settingsValues(){
+  return {clients:$("pvClients").value.trim(),names:$("pvNames").value.trim()};
 }
+const sameNames=(a,b)=>String(a.clients||"").trim()===String(b.clients||"").trim()&&
+  String(a.names||"").trim()===String(b.names||"").trim();
+const settingsChanged=()=>!sameNames(openedSettings,settingsValues());
+function settingsError(message){
+  $("pvDone").textContent=message;
+  if(settingsDialog.open)settingsBody.scrollTop=settingsBody.scrollHeight;
+}
+function showDeviceSettings(settings){
+  if(settingsDialog.open&&settingsChanged()){
+    if(!sameNames(settings,openedSettings))settingsError(settingsConflict);
+    return;
+  }
+  openedSettings=settings;
+  $("pvClients").value=settings.clients||"";$("pvNames").value=settings.names||"";
+  $("settingsSaved").hidden=!($("pvClients").value.trim()||$("pvNames").value.trim());
+  $("pvDone").textContent="";
+}
+function openSettings(event){
+  if(settingsDialog.open)return;
+  $("toast").classList.remove("show");
+  try{showDeviceSettings(loadPrivate())}
+  catch(error){$("pvDone").textContent=error.message}
+  ui.settings(event?.currentTarget===$("backupSettingsLink")?"private":"");
+  settingsDialog.showModal();
+  settingsBody.scrollTop=0;
+}
+$("settingsLink").onclick=$("backupSettingsLink").onclick=openSettings;
+$("settingsClose").onclick=$("settingsCancel").onclick=()=>settingsDialog.close();
+settingsDialog.onclose=()=>{
+  if(settingsDialog.open)return;
+  try{showDeviceSettings(loadPrivate())}catch(error){$("pvDone").textContent=error.message}
+};
+// The dialog has no padding. Only a click on its backdrop targets the dialog itself.
+settingsDialog.onclick=e=>{
+  if(e.target===settingsDialog&&!settingsChanged())settingsDialog.close();
+};
+$("settingsForm").oninput=()=>{
+  const {clients,names}=settingsValues();
+  $("settingsSaved").hidden=settingsChanged()||!(clients||names);
+  $("pvDone").textContent="";
+};
+$("pvClients").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.isComposing){e.preventDefault();$("pvNames").focus()}
+};
 function saveRates(rates){
   writeStored("fieldcal.fx",rates);
   if(window.FieldCalAnnual?.state)window.FieldCalAnnual.state.fx={...rates};
@@ -1747,15 +1718,19 @@ function saveRates(rates){
 }
 function savePrivate(p,announce=true){
   const prev=loadPrivate();
+  if(announce&&!sameNames(prev,openedSettings))throw Error(settingsConflict);
   const clean={clients:String(p.clients||"").trim(),names:String(p.names||"").trim(),rules:p.rules&&typeof p.rules==="object"?p.rules:prev.rules||{}};
   writeStored("fieldcal.private",clean);setState();
-  showDeviceSettings(clean);
+  if(announce)settingsDialog.close();
+  else showDeviceSettings(clean);
   window.FieldCalAnnual?.resetRules?.();window.FieldCalAnnual?.invalidate?.(true);
-  if(announce){$("pvDone").textContent="설정을 저장했어요";toast("이 기기 설정을 저장했어요")}
+  if(announce)toast("자동 분류 기준을 저장했어요");
 }
-$("pvSave").onclick=()=>{
-  try{savePrivate({clients:$("pvClients").value,names:$("pvNames").value})}
-  catch(error){$("pvDone").textContent=error.message;toast(error.message)}
+$("settingsForm").onsubmit=e=>{
+  e.preventDefault();
+  if(!settingsChanged()){settingsDialog.close();return}
+  try{savePrivate(settingsValues())}
+  catch(error){settingsError(error.message)}
 };
 try{showDeviceSettings(loadPrivate())}
 catch(error){$("pvDone").textContent=error.message}
@@ -1820,24 +1795,15 @@ function snapshotDrafts(){
         }
       }
       const fields=Array.from(form.elements).filter(el=>el.name||el.id).map(el=>[el.id,el.name,el.value,el.checked]);
-      const text=JSON.stringify({fields,orig:editingOriginal[col],returnDate,at:Date.now(),mode:dateMode,detailsOpen:$("payMoreDetails").open});
+      const text=JSON.stringify({fields,orig:editingOriginal[col],returnDate,at:Date.now(),mode:dateMode,detailsOpen:$("payMoreDetails").open,
+        stage:col==="stays"?entry.stage:0,quick:col==="pays"?entry.fast:""});
       sessionStorage.setItem(draftKey+col,text);
       localStorage.setItem(key,text);
     }
     return true;
   }catch{return false}
 }
-function syncDraftRows(){
-  const box=$("resumeDraft"),active=TABS[tabNow()];
-  for(const [col,name] of [["stays","cal"],["pays","pay"]]){
-    const row=box.querySelector('[data-draft="'+col+'"]'),tab=tabBtns[TABS.indexOf(name)];
-    if(row)row.hidden=active!==name;
-    tab.classList.toggle("has-draft",!!row);
-    if(row)tab.setAttribute("aria-description","이어서 쓸 기록이 있어요");
-    else tab.removeAttribute("aria-description");
-  }
-  box.hidden=!box.querySelector("[data-draft]:not([hidden])");
-}
+function syncDraftRows(){ui.syncDrafts()}
 async function offerDrafts(recheck=false){
   // Closing a mobile tab may skip pagehide. A browser-held lock ends with the tab.
   let live;
@@ -1896,6 +1862,7 @@ async function offerDrafts(recheck=false){
           const val=id=>d.fields.find(r=>r[0]===id)?.[2];
           syncPayDetails(val("pRegion"),val("pVat"));amountPreview()
         }
+        entry.restore(stay?{stage:d.stage}:{quick:d.quick});
         row.remove();
         dirty.add(col);if(snapshotDrafts()&&key!==draftKey+col+"."+tabDraftId)localStorage.removeItem(key);
       }
@@ -1910,6 +1877,9 @@ function refreshDate(){
   if(!dirty.has("pays")&&!S.editPay&&!returnDate)resetPay();
   render();window.FieldCalAnnual?.refreshYear?.()
 }
+function rememberEntry(col){
+  dirty.add(col);queueMicrotask(()=>{snapshotDrafts();syncDraftRows()});
+}
 function setupFlow(){
   const kind=fP.querySelector('[name="biz"]').closest('[role=radiogroup]').parentElement;
   kind.classList.add("full");fP.querySelector("[data-business]").before(kind);
@@ -1922,18 +1892,9 @@ function setupFlow(){
   stickySave();
   $("tab-send").prepend($("dlAll").closest(".card"));
   
-  if($("appUpdateCard")){
-    const shortcut=document.createElement("button");
-    shortcut.className="btn small tint";shortcut.textContent="앱 업데이트로";
-    shortcut.onclick=()=>$("appUpdateCard").scrollIntoView({block:"center"});
-    $("deviceSettingsDetails").append(shortcut)
-  }
-  $("settingsLink").onclick=()=>{
-    showTab("send");$("deviceSettingsDetails").open=true;$("deviceSettingsDetails").scrollIntoView({block:"center"});
-  };
   $("blankPayment").onclick=()=>openPayForDate(fS.start.value);
   for(const [form,col] of [[fS,"stays"],[fP,"pays"]]){
-    const remember=()=>{dirty.add(col);queueMicrotask(snapshotDrafts)};
+    const remember=()=>rememberEntry(col);
     form.oninput=remember;
     form.onchange=remember;
     form.addEventListener("click",e=>{if(e.target.closest("[data-dur],[data-pday],[data-pay-cat],[data-preset]"))remember()});
@@ -1948,17 +1909,23 @@ function setupFlow(){
   document.addEventListener("visibilitychange",()=>document.hidden?snapshotDrafts():refreshDate());
   document.addEventListener("click",e=>{
     const button=e.target.closest("#offlineApply,#appCheckUpdate");
-    if(button&&/지금 업데이트|새로고침/.test(button.textContent)&&!snapshotDrafts()){
-      e.stopImmediatePropagation();toast("임시 저장 실패 · 먼저 기록을 저장해 주세요")
-    }
+    if(!button||!/지금 업데이트|새로고침/.test(button.textContent))return;
+    const warning=settingsDialog.open&&settingsChanged()?"업데이트 전에 설정을 저장하거나 취소해 주세요.":
+      !snapshotDrafts()?"먼저 작성 중인 기록을 저장해 주세요.":"";
+    if(!warning)return;
+    e.stopImmediatePropagation();
+    if(settingsDialog.open)settingsError(warning);else toast(warning);
   },true);
 }
 /* ── 시작 ── */
+const ui=window.createFieldExperience({$,S,esc,CN,today,shiftDate,dnum,fmt,monthLabel,isManualPay,calendarDays,toast,
+  navigate:showTab,editStay,editPay,renderLastSend,openSettings,loadPrivate,showDeviceSettings,saveRates,readDeviceSettings,dirty,resetStay,resetPay});
+const entry=window.createFieldEntry({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,shiftDate,syncKind,syncDraft,resetStay,
+  compactDates,leaveDraft,openPayForDate,syncPayDetails,payCurrency,readAmount,currencyDigits,goToStayForm,navigate:showTab,remember:rememberEntry});
 checkStorageProtection();
 try{syncLocalRecords()}catch{/* The persistent warning keeps damaged records recoverable. */}
 setupFlow();resetStay();resetPay();render();
-const savedTab=history.state?.fieldcalTab;
-if(TABS.includes(savedTab))showTab(savedTab,0,true);
+showTab(ui.startup(),true);
 offerDrafts();
 checkSendReminder(true);
 window.addEventListener("storage",event=>{
@@ -1968,7 +1935,7 @@ window.addEventListener("storage",event=>{
     try{syncLocalRecords()}catch{window.FieldCalAnnual?.invalidate?.(true)}
   }
   if(changed("fieldcal.private")){
-    try{showDeviceSettings(loadPrivate());$("pvDone").textContent=""}
+    try{showDeviceSettings(loadPrivate())}
     catch(error){$("pvDone").textContent=error.message}
     window.FieldCalAnnual?.resetRules?.();
   }

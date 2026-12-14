@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="text-scale" content="scale">
 <!-- 휴대폰 맨 위 상태 표시줄을 상단 바와 같은 색으로(토스처럼 이어 보이게) -->
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fdfefe">
@@ -16,34 +16,68 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="e1f3ba7996ec">
+<meta name="fieldcal-release" content="f7a09567844a">
 </head>
 <body>
 <header class="top">
   <div class="top-in">
     <div class="brand">
-      <h1>
+      <button type="button" id="pageBack" hidden aria-label="이전 화면"></button>
+      <h1 id="appHeading">
         <img class="logo" src="teal-192.png" width="28" height="28" alt="">
-        현장 달력
+        <span id="brandName">현장 달력</span>
       </h1>
-      <button type="button" class="state" id="state" aria-haspopup="dialog" aria-controls="storageInfo" aria-live="polite"></button><button class="settingsLink" type="button" id="settingsLink">설정</button>
+      <button class="settingsLink" type="button" id="settingsLink" aria-haspopup="dialog" aria-controls="settingsDialog">설정</button>
     </div>
+    <button type="button" class="state" id="state" aria-haspopup="dialog" aria-controls="storageInfo" aria-live="polite" hidden></button>
     <div id="startup" class="state">
       <span id="startupMessage" role="status">현장 달력을 여는 중…</span>
       <button id="startupRetry" type="button" class="btn small" hidden>달력 다시 열기</button>
     </div>
     <div id="offlineWrap" class="state"><span id="offlineState" role="status">오프라인 준비 중…</span>
   <button id="offlineRetry" class="btn small" type="button" hidden>다시 준비</button>
-  <button id="offlineApply" class="btn small main" type="button" hidden>지금 업데이트</button></div><nav class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="cal">현장 달력</button>
-      <button role="tab" aria-selected="false" data-tab="pay">지출 기록</button>
-      <button role="tab" aria-selected="false" data-tab="send">백업·복원</button>
-      <button role="tab" aria-selected="false" data-tab="year">연말 정리</button>
-    </nav>
+  <button id="offlineApply" class="btn small main" type="button" hidden>지금 업데이트</button></div>
   </div>
 </header>
 
 <main inert>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle" data-noswipe>
+  <div class="settings-head">
+    <button type="button" id="settingsBack" aria-label="설정 목록으로" hidden></button>
+    <h2 id="settingsTitle">설정</h2>
+    <button type="button" id="settingsClose" aria-label="설정 닫기" autofocus>
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="settings-body">
+    <div id="settingsMenu"></div>
+    <form id="devicePrefs" hidden></form>
+    <div id="settingsData" hidden></div>
+    <form id="settingsForm" autocomplete="off" hidden>
+      <div class="settings-subhead">
+        <h3>통장 거래 자동 분류</h3>
+        <span id="settingsSaved" hidden>저장됨</span>
+      </div>
+      <p class="hint">거래처에서 받은 돈과 내 계좌끼리 옮긴 돈을 구분할 때 사용해요.</p>
+      <label for="pvClients">거래처 이름</label>
+      <input id="pvClients" placeholder="예: ABC GmbH, XYZ Ltd" aria-describedby="clientsHint" enterkeyhint="next">
+      <p id="clientsHint" class="sub-hint">여러 곳이면 쉼표로 구분해 주세요.</p>
+      <label for="pvNames">통장에 적힌 본인 영문 이름</label>
+      <input id="pvNames" placeholder="예: HONG GILDONG" enterkeyhint="done">
+      <p class="sub-hint">이 기기에 저장되며 전체 백업에도 포함돼요.</p>
+      <p id="pvDone" role="status"></p>
+      <div class="row">
+        <button class="btn" type="button" id="settingsCancel">취소</button>
+        <button class="btn main" type="submit" id="pvSave">설정 저장</button>
+      </div>
+    </form>
+    <div id="appUpdateCard">
+  <div class="app-update-row"><div><h3>앱 업데이트</h3><p id="appVersion" class="hint"></p></div>
+    <button id="appCheckUpdate" class="btn small" type="button">업데이트 확인</button></div>
+  <p id="appUpdateMsg" role="status" class="hint"></p>
+</div>
+  </div>
+</dialog>
 <dialog class="backupCompare" id="storageInfo" aria-labelledby="storageTitle">
   <h2 id="storageTitle">저장한 기록</h2>
   <p id="recordCount"></p><p id="backupCount"></p>
@@ -52,9 +86,23 @@
 </dialog>
 <div id="resumeDraft" hidden></div>
 <div class="inapp-warn" id="inappWarn" role="alert" hidden></div>
-<section id="tab-cal">
-  <button id="monthlySendReminder" class="btn tint" type="button" hidden>백업할 기록이 있어요 · 전체 백업 열기</button>
-  <div id="todayBox" class="card"></div>
+<section id="tab-start" class="welcome" aria-label="사용 방식 선택" hidden>
+  <h2>현장 달력을 어떻게<br>사용하시나요?</h2>
+  <p>이 기기에서 자주 할 일을 골라 주세요.<br>어느 쪽에서도 모든 기능을 쓸 수 있어요.</p>
+  <div id="chooseMode"></div>
+  <p class="fineprint">나중에 설정에서 바꿀 수 있어요.</p>
+</section>
+<button id="monthlySendReminder" class="btn tint" type="button" hidden>백업할 기록이 있어요 · 전체 백업 열기</button>
+<section id="tab-today" hidden>
+  <div id="todayBox"></div>
+</section>
+<section id="tab-records" hidden></section>
+<section id="tab-overview" hidden></section>
+<section id="tab-transactions" hidden></section>
+<section id="tab-guide" hidden></section>
+<section id="tab-round" hidden></section>
+<section id="tab-cal" hidden>
+  <button type="button" class="text-link" id="returnGuide" data-go="guide" hidden>‹ 단계별 정리로 돌아가기</button>
   <section class="card" id="calBoard" aria-labelledby="calMonthLabel">
     <div class="cal-head">
       <div class="cal-nav">
@@ -81,9 +129,10 @@
     <div class="row" id="calHomeActions" hidden><button class="btn main" id="calHomeSave" type="button" disabled>선택한 0일 재택 저장</button><button class="btn" type="button" id="calHomeCancel">취소</button></div>
     <div id="calDayDetail" tabindex="-1" hidden></div>
   </section>
-  <button class="btn tint" id="openStay" type="button">날짜 직접 입력해 일정 추가</button>
+  <div id="stayStart"><button type="button" class="btn main" id="startTrip">출장 추가</button><button class="btn" id="openStay" type="button">일정 직접 입력</button></div>
   <button class="btn tint" id="backYear" type="button" hidden>연말 정리로 돌아가기</button>
   <form class="card" id="fStay" novalidate hidden>
+    <div id="tripProgress" hidden></div>
     <h2 id="stayTitle" tabindex="-1">일정 적기</h2>
     <button id="changeDates" type="button" class="btn tint full" hidden></button><p id="overlapNote" role="status" hidden></p>
     <div class="chip-block" id="recentWrap" hidden>
@@ -141,6 +190,8 @@
       <div class="full"><label for="m1">메모</label><input id="m1" name="memo" autocomplete="off" placeholder="특이사항 (선택)"></div>
     </div>
     <p class="err" id="stayErr" role="alert"></p>
+    <div id="tripReview" hidden></div>
+    <div id="tripActions" hidden></div>
     <div class="row saveRow"><button class="btn main" type="submit" id="staySave">일정 저장</button><button class="btn" type="button" id="stayCancel" hidden>취소</button></div>
   </form>
   <datalist id="clients"></datalist>
@@ -151,6 +202,7 @@
 
 <section id="tab-pay" hidden>
   <div class="card" id="paidNotice" hidden></div>
+  <div id="quickEntry" hidden></div>
   <form class="card" id="fPay" novalidate>
     <h2 id="payTitle">지출 추가</h2>
     <p class="hint">택시비·숙박비처럼 이미 쓴 돈을 적어 두세요. N26 거래는 연말 정리에서 통장 파일을 넣으면 불러와요.</p>
@@ -276,27 +328,15 @@
     <button type="button" class="btn small" id="previousBackup" aria-describedby="undoHint">되돌리기용 파일 받기</button>
     <p id="undoHint" class="sub-hint">마지막 전체 백업 복원 직전의 일정과 지출로 돌아가려면 이 파일을 같은 기기와 브라우저에서 다시 불러오세요. 복원 뒤 기록이 바뀌면 되돌릴 수 없어요. 설정과 환율은 그대로예요.</p>
   </div>
-  <div class="card">
-    <details id="deviceSettingsDetails" class="mini-help" open>
-    <summary>이 기기 설정</summary>
-    <p class="hint">통장 거래를 자동으로 분류하는 기준이에요. 이 기기에 저장되고 전체 백업 파일에도 포함돼요. 설정 링크를 열면 자동으로 채워져요.</p>
-    <div class="grid">
-      <div class="full"><label for="pvClients">거래처 이름 (쉼표로 구분)</label><input id="pvClients" autocomplete="off" placeholder="예: ABC GmbH, XYZ Ltd"></div>
-      <div class="full"><label for="pvNames">통장에 적힌 본인 영문 이름</label><input id="pvNames" autocomplete="off" placeholder="예: HONG GILDONG"></div>
-    </div>
-    <div class="row"><button class="btn tint" type="button" id="pvSave">설정 저장</button></div>
-    </details>
-    <p class="done" id="pvDone" role="status"></p>
-  </div>
-<div id="appUpdateCard" class="card">
-  <div class="app-update-row"><div><h2>앱 업데이트</h2><p id="appVersion" class="hint"></p></div>
-    <button id="appCheckUpdate" class="btn small" type="button">업데이트 확인</button></div>
-  <p id="appUpdateMsg" role="status" class="hint"></p>
-</div>
+  <button id="backupSettingsLink" type="button" aria-haspopup="dialog" aria-controls="settingsDialog">
+    <span>자동 분류 설정</span>
+    <span aria-hidden="true">›</span>
+  </button>
 </section>
 
 <section id="tab-year" hidden>
-  <div class="card">
+  <div id="yearTools"></div>
+  <div class="card" id="yearInputs">
     <h2>연말 정리</h2>
     <p class="hint">통장 거래와 지출 기록, 출장 일정을 모아 Sorted에 올릴 파일을 만들어요. <span id="yearGuide"></span></p>
     <div class="files">
@@ -364,16 +404,27 @@
     <div class="row"><button class="btn main export-btn" type="button" id="aXlsx">엑셀 정리본 받기</button><button class="btn export-btn" type="button" id="aPd">출장 일당 내역 CSV (참고용)</button></div>
     <section id="aApprove" aria-labelledby="aApproveTitle" hidden>
       <h3 id="aApproveTitle"></h3>
-      <p class="hint">확정한 거래만 장부에 올릴 파일에 들어가요. ‘거래별로 보기’에서 일부만 개인으로 저장하거나 결정을 미룰 수 있어요. 미루기는 이번 화면에서만 유지돼요.</p>
+      <p class="hint">확정한 거래만 장부에 올릴 파일에 들어가요. ‘거래별로 보기’에서 일부만 개인으로 저장하거나 결정을 미룰 수 있어요. 미룬 거래는 이 기기에 표시를 남겨요.</p>
       <div id="aApproveGroups"></div>
       <button id="aApproveAll" type="button" class="btn main"></button>
     </section>
     <h3 class="file-sub" id="aCatsTitle" hidden>Sorted에 올릴 CSV</h3>
     <div class="row" id="aCats"></div>
     <p class="note" id="aExportNote" role="status"></p>
+    <details id="handoffGuide">
+      <summary>받은 파일은 어디에 쓰나요?</summary>
+      <ol>
+        <li>엑셀 정리본에서 빠진 일정, 확인할 거래, 수입과 비용을 살펴보세요. 엑셀은 보관하거나 검토를 부탁할 때 써요.</li>
+        <li>이미 Sorted에 적은 내역이 있으면 먼저 같은 해의 장부 ZIP을 불러와 다시 계산하세요. 장부와 겹칠 만한 거래는 비교해 주세요.</li>
+        <li>비용별 CSV를 받은 뒤 Sorted에서 각 파일의 비용 이름에 맞춰 가져오세요. 출장 일당 참고용 파일은 따로 올리지 마세요.</li>
+        <li>가져온 비용의 날짜, 금액, 중복 여부를 확인한 뒤 Sorted에서 직접 승인하세요. 여기서 파일을 받아도 장부는 바뀌지 않아요.</li>
+      </ol>
+    </details>
+    <button type="button" class="text-link" data-go="guide">단계별 정리로 돌아가기</button>
   </div>
 </section>
 </main>
+<nav class="tabs" role="tablist" aria-label="주요 메뉴" hidden></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script type="application/json" id="annualBundledRefs">{"rules":{"설명":"브랜드는 상대명에서 찾고, 상대가 비어 있거나 결제대행사인 경우에는 적요도 확인해요. 범위가 전체인 규칙은 상대명과 적요에서 찾고, 분류가 충돌하면 확인 목록에 남겨요.","고객":"(?!)","송장번호":"\\bINVOICE\\s*NO(?:\\b|(?=\\d))\\.?\\s*#?\\s*[A-Z0-9-]*\\d","본인_이름":"(?!)","입금":[{"패턴":"KOREA EXCHANGE BANK|KEB HANA|HANA BANK","구분":"확인필요","분류":"한국은행 입금","메모":"고객 대금이면 매출, 본인·가족 송금이면 개인/이동"},{"패턴":"CASHBACK|PRÄMIE|PRAEMIE|EMPFEHLUNG","구분":"개인","분류":"카드 캐시백","메모":"","범위":"전체"},{"패턴":"(\\bFINANZ\\s?AMT|\\bFA\\s+FFM\\b|^FA\\s+(?:FRANKFURT|DUISBURG|ESSEN)\\b).*\\b(?:UMS\\b|UMSATZ|U\\.?\\s?ST(?:VA|VZ|VORANMELDUNG|VORAUSZAHLUNG|ERSTATTUNG)?\\b)","구분":"수입","분류":"부가세 환급","메모":"현금주의라 부가세 환급도 사업수입이에요","상위분류":"세무서 입금","범위":"전체"},{"패턴":"\\bFINANZ\\s?AMT|\\bFA\\s+FFM\\b|^FA\\s+(?:FRANKFURT|DUISBURG|ESSEN)\\b","구분":"확인필요","분류":"세무서 입금","메모":"부가세면 사업수입, 소득세 환급이면 수입 아님","범위":"전체"},{"패턴":"(?!)","구분":"개인","분류":"보험 환급","메모":"건강보험 환급은 보험료 공제에서 빼요"},{"패턴":"\\bWISE\\b|\\bTRANSFERWISE\\b","구분":"이동","분류":"본인 계좌·투자 이동","메모":""},{"패턴":"\\bKAUTION","범위":"전체","구분":"확인필요","분류":"보증금 입금","메모":"보증금·공과금 환급이면 개인"},{"패턴":"STADTWERKE","구분":"확인필요","분류":"환급·보증금","메모":"보증금·공과금 환급이면 개인"}],"출금":[{"패턴":"(?!)","구분":"이동","분류":"코인 투자","메모":""},{"패턴":"\\bWISE\\b|\\bTRANSFERWISE\\b","구분":"이동","분류":"Wise 충전","메모":"Wise 내역에서 실제 쓴 곳을 봐요"},{"패턴":"(\\bFINANZ\\s?AMT|\\bFA\\s+FFM\\b|^FA\\s+(?:FRANKFURT|DUISBURG|ESSEN)\\b).*\\b(?:UMS\\b|UMSATZ|U\\.?\\s?ST(?:VA|VZ|VORANMELDUNG|VORAUSZAHLUNG|ERSTATTUNG)?\\b)","구분":"업무","분류":"부가세 납부","Sorted":"vat payment to tax office","메모":"","상위분류":"세무서 출금","범위":"전체"},{"패턴":"(\\bFINANZ\\s?AMT|\\bFA\\s+FFM\\b|^FA\\s+(?:FRANKFURT|DUISBURG|ESSEN)\\b).*\\b(?:EST(?:VZ)?\\b|EINKOMMEN|SOLI)","구분":"개인","분류":"소득세 납부","메모":"소득세는 비용이 아니에요. 선납금으로 신고서에 적어요","상위분류":"세무서 출금","범위":"전체"},{"패턴":"\\bFINANZ\\s?AMT|\\bFA\\s+FFM\\b|^FA\\s+(?:FRANKFURT|DUISBURG|ESSEN)\\b","구분":"확인필요","분류":"세무서 출금","메모":"부가세인지 소득세인지 세금계좌 내역으로 확인","범위":"전체"},{"패턴":"(?!)","구분":"개인","분류":"건강보험","메모":"개인 공제(보험료)로 신고서에 들어가요"},{"패턴":"STEUERBERAT","구분":"업무","분류":"세무·회계","Sorted":"Legal and accounting","메모":""},{"패턴":"\\bSORTED\\b|\\bDEEL\\b","구분":"업무","분류":"장부 소프트웨어","Sorted":"Software","메모":""},{"패턴":"\\bUBER[\\s*-]*EATS\\b","구분":"개인","분류":"식비","메모":"출장 중 식비는 일당으로 따로 계산돼요. 거래처 접대면 결제 메모로 표시"},{"패턴":"DB VERTRIEB|DBVERTRIEB|DB FERNVERKEHR|DEUTSCHE BAHN|DB ABO|\\bSNCF\\b|\\bSBB\\b|RENFE|TRENITALIA|\\bOEBB\\b|(?:^|[^A-Z0-9_À-ÖØ-öø-ÿ])ÖBB\\b|\\bNS-|BCK\\*NS|NLOV|OMIO|TRAINLINE|EUROSTAR|THALYS|RHEINBAHN|\\bVRR\\b|\\bVBZ\\b|\\bBVB\\b|\\bRATP\\b|METRO DE MADRID|\\bTFL\\b|AVISTA|V-BAHN|SWRAILWAY|STADTWERKE VERKEHR|VERKEHRSGESELLSCHAFT|VERKEHRSBETRIEBE","구분":"업무","분류":"교통(기차·대중교통)","Sorted":"Transportation","메모":""},{"패턴":"\\bUBER\\b(?![\\s*-]*EATS\\b)|\\bBOLT\\.EU\\b|\\bBOLT\\b|FREENOW|FREE NOW|\\bTAXI\\b|CAREEM","구분":"업무","분류":"교통(택시)","Sorted":"Transportation","메모":""},{"패턴":"LUFTHAN|\\bKLM\\b|AIR FRAN|AIRFRANCE|RYANAIR|EASYJET|EUROWINGS|QATAR|EMIRATES|ETIHAD|ASIANA|KOREAN AIR|BRITISH AIR|SWISS INTERNATIONAL|SWISS AIR|\\bLOT\\s+(?:POLISH\\b|AIR(?:LINES|WAYS)?\\b)|TRIP\\.?COM|TRIPCOM","구분":"업무","분류":"교통(항공)","Sorted":"Transportation","메모":""},{"패턴":"EUROPCAR|\\bHERTZ\\b|\\bSIXT\\b|\\bENTERPRISE\\b|\\bAVIS\\b|ECONOMYBOOKINGS|RENTALCARS","구분":"업무","분류":"교통(렌터카)","Sorted":"Transportation","메모":""},{"패턴":"TANKSTELLE|\\bARAL\\b|\\bSHELL\\b|\\bESSO\\b","구분":"확인필요","분류":"주유","Sorted":"Transportation","메모":"출장 렌터카 주유면 업무로 바꿔요"},{"패턴":"HOSTEL|ALBERGUE|JUGENDHERBERGE|PENSION","구분":"확인필요","분류":"숙박(호스텔·레지던스)","Sorted":"Business trip accommodation","메모":"출장 숙소면 업무, 개인 여행·거주용이면 개인"},{"패턴":"HOTEL|BKG\\*|BOOKING\\.COM|HOTELCOM|HOTELS\\.COM|AIRBNB|MOTEL ONE|\\bIBIS\\b|NOVOTEL|MARRIOTT|HILTON|RADISSON|GUESTHOUS|MERCURE|\\bACCOR\\b|NH HOTEL|B&B HOTEL|PREMIER INN|HOLIDAY INN","구분":"업무","분류":"숙박","Sorted":"Business trip accommodation","메모":""},{"패턴":"VODAFONE|VODAFOND|TELEKOM|\\bO2\\b|AIRALO","구분":"업무","분류":"통신","Sorted":"Communication","메모":""},{"패턴":"GOOGLE PLAY","구분":"확인필요","분류":"Google Play","Sorted":"Software","메모":"업무 앱·구독이면 업무, 개인 결제면 개인"},{"패턴":"DROPBOX|GOOGLE \\*|MICROSOFT|ADOBE|OPENAI|CHATGPT","구분":"업무","분류":"소프트웨어","Sorted":"Software","메모":""},{"패턴":"N26.*(GEBÜHR|GEBUHR|FEE|KONTOGEB|MEMBERSHIP)|RÜCKLASTSCHRIFT|RUECKLASTSCHRIFT","구분":"업무","분류":"은행 수수료","Sorted":"Other expenses","메모":"","범위":"전체"},{"패턴":"\\bATM\\b|GELDAUTOMAT|BARGELD|\\bCASH\\b","구분":"개인","분류":"현금 인출","메모":"현금으로 낸 업무비는 결제 메모로 따로 넣어요","범위":"전체"},{"패턴":"\\bREWE\\b|\\bALDI\\b|\\bLIDL\\b|\\bEDEKA\\b|\\bNETTO[\\s-]*(?:MARKEN|DISCOUNT|FIL|SUPER)|KAUFLAND|\\bPENNY\\b|ROSSMANN|DM-DROGERIE|DM DROGERIE|NETFLIX|SPOTIFY|MCDONALD|BURGER KING|STARBUCKS|CARREFOUR|MONOPRIX|MERCADONA|PANDA RETAIL|TAMIMI|\\bLULU\\b","구분":"개인","분류":"생활비","메모":"출장 중 식비는 일당으로 따로 계산돼요"},{"패턴":"AMAZON|MEDIAMARKT|MEDIA MARKT|SATURN|DECATHLON|ALIEXPRESS|\\bFNAC\\b|\\bIKEA\\b|CONRAD|\\bOBI\\b|BAUHAUS|HORNBACH","구분":"확인필요","분류":"물품 구매","Sorted":"Tools","메모":"업무 장비·보호구면 업무, 아니면 개인"},{"패턴":"ALLIANZ|\\bAXA\\b|\\bERGO\\b|\\bHUK\\b|DEBEKA|VERSICHERUNG","구분":"확인필요","분류":"보험","메모":"업무 배상책임보험이면 비용, 개인 보험이면 공제 항목"},{"패턴":"RUNDFUNK|TK MAXX|PRIMARK|H&M|\\bZARA\\b|MUSEUM|MUSEO|MUSEU|KIOSK|TABAC|LOUNGE","구분":"개인","분류":"개인 지출","메모":""},{"패턴":"RESTAURANT|RESTAURACION|RISTORANTE|BISTRO|CAFE|CAFÉ|CAFETERIA|\\bBAR\\b|MESON|\\bBURGER\\b|KENTUCKY|\\bKFC\\b|NOODLE|PIZZA|SUSHI|BÄCKEREI|BAECKEREI|BAKERY|IMBISS|HMSHOST|\\bCOOP\\b|MIGROS|TESCO|HANARO|\\bASIA\\b|ALIMENTACION|SUPERMERCADO|SUPERMARKT|DÖNER|KEBAB|ALBERT HEIJN|BIEDRONKA|LECLERC|PASTEIS|\\bSPAR\\b|JUMBO|\\bDIA\\b|\\bCONSUM\\b","구분":"개인","분류":"식비","메모":"출장 중 식비는 일당으로 따로 계산돼요. 거래처 접대면 결제 메모로 표시"}],"아빠_분류_Sorted":{"교통":"Transportation","숙박":"Business trip accommodation","통신":"Communication","소프트웨어":"Software","장비·소모품":"Tools","거래처 접대":"Business meals","본인 식사":"","교육·자격":"Training and education","세무·회계":"Legal and accounting","업무보험":"Work-related insurances","기타":"Other expenses","부가세 납부":"vat payment to tax office"}},"rates":"연도,코드,나라,BMF 표기,24시간,출발·도착일,출처\n2025,DE,독일,Deutschland,28,14,EStG §9 Abs.4a\n2025,FR,프랑스(파리권 외),Frankreich – im Übrigen,53,36,2025 장부 반영값(BMF 2024-12-02)\n2025,FR-PARIS,프랑스 파리권,\"Frankreich – Paris sowie Departments 77, 78, 91 bis 95\",58,39,2025 장부 반영값(BMF 2024-12-02)\n2025,NL,네덜란드,Niederlande,47,32,2025 장부 반영값(BMF 2024-12-02)\n2025,GB,영국(런던 외),Vereinigtes Königreich – im Übrigen,52,35,2025 장부 반영값(BMF 2024-12-02)\n2025,CH,스위스(제네바·베른 외),Schweiz – im Übrigen,64,43,2025 장부 반영값(BMF 2024-12-02)\n2025,CH-GENF,스위스 제네바,Schweiz – Genf,66,44,lohnsteuer-kompakt 2025 표\n2025,SA,사우디(지다·리야드 외),Saudi-Arabien – im Übrigen,56,37,2025 장부 반영값(BMF 2024-12-02)\n2025,SA-RIAD,사우디 리야드,Saudi-Arabien – Riad,56,37,lohnsteuer-kompakt 2025 표\n2025,SA-DJIDDA,사우디 지다,Saudi-Arabien – Djidda,57,38,lohnsteuer-kompakt 2025 표\n2025,ES-MADRID,스페인 마드리드,Spanien – Madrid,42,28,2025 장부 반영값(BMF 2024-12-02)\n2025,PL,폴란드(바르샤바·브로츠와프 외),Polen – im Übrigen,34,23,2025 장부 반영값(BMF 2024-12-02)\n2026,DE,독일,Deutschland,28,14,EStG §9 Abs.4a\n2026,FR,프랑스(파리권 외),Frankreich – im Übrigen,53,36,BMF 2025-12-05\n2026,FR-PARIS,프랑스 파리권,\"Frankreich – Paris sowie Departments 77, 78, 91 bis 95\",58,39,BMF 2025-12-05\n2026,NL,네덜란드,Niederlande,58,39,BMF 2025-12-05\n2026,BE,벨기에,Belgien,59,40,BMF 2025-12-05\n2026,AT,오스트리아,Österreich,50,33,BMF 2025-12-05\n2026,LU,룩셈부르크,Luxemburg,63,42,BMF 2025-12-05\n2026,DK,덴마크,Dänemark,75,50,BMF 2025-12-05\n2026,GB,영국(런던 외),Vereinigtes Königreich – im Übrigen,52,35,BMF 2025-12-05\n2026,GB-LONDON,영국 런던,Vereinigtes Königreich – London,66,44,BMF 2025-12-05\n2026,CH,스위스(베른 외),Schweiz – im Übrigen,70,47,BMF 2025-12-05\n2026,CH-GENF,스위스 제네바,Schweiz – Genf,70,47,BMF 2025-12-05\n2026,CH-BERN,스위스 베른,Schweiz – Bern,82,55,BMF 2025-12-05\n2026,SA,사우디(지다·리야드 외),Saudi-Arabien – im Übrigen,56,37,BMF 2025-12-05\n2026,SA-RIAD,사우디 리야드,Saudi-Arabien – Riad,56,37,BMF 2025-12-05\n2026,SA-DJIDDA,사우디 지다,Saudi-Arabien – Djidda,57,38,BMF 2025-12-05\n2026,ES,스페인(마드리드 외),Spanien – im Übrigen,34,23,BMF 2025-12-05\n2026,ES-MADRID,스페인 마드리드,Spanien – Madrid,42,28,BMF 2025-12-05\n2026,PL,폴란드(바르샤바 외),Polen – im Übrigen,34,23,BMF 2025-12-05\n2026,PL-WARSCHAU,폴란드 바르샤바,Polen – Warschau,40,27,BMF 2025-12-05\n2026,IT,이탈리아(로마 외),Italien – im Übrigen,42,28,BMF 2025-12-05\n2026,IT-ROM,이탈리아 로마,Italien – Rom,48,32,BMF 2025-12-05\n2026,KR,한국,\"Korea, Republik\",39,26,BMF 2025-12-05\n2026,NO,노르웨이,Norwegen,75,50,BMF 2025-12-05\n2026,SE,스웨덴,Schweden,66,44,BMF 2025-12-05\n2026,FI,핀란드,Finnland,54,36,BMF 2025-12-05\n2026,CZ,체코,Tschechische Republik,32,21,BMF 2025-12-05\n2026,HU,헝가리,Ungarn,32,21,BMF 2025-12-05\n2026,PT,포르투갈,Portugal,32,21,BMF 2025-12-05\n2026,IE,아일랜드,Irland,64,43,BMF 2025-12-05\n2026,GR,그리스(아테네 외),Griechenland – im Übrigen,36,24,BMF 2025-12-05\n2026,HR,크로아티아,Kroatien,46,31,BMF 2025-12-05\n2026,RO,루마니아,Rumänien,38,25,BMF 2025-12-05\n2026,TR,튀르키예(앙카라·이즈미르 외),Türkei – im Übrigen,24,16,BMF 2025-12-05\n2026,TR-ISTANBUL,튀르키예 이스탄불,Türkei – im Übrigen,24,16,BMF 2025-12-05\n2026,AE,아랍에미리트,Vereinigte Arabische Emirate,81,54,BMF 2025-12-05\n2026,QA,카타르,Katar,81,54,BMF 2025-12-05\n2026,KW,쿠웨이트,Kuwait,63,42,BMF 2025-12-05\n2026,OM,오만,Oman,64,43,BMF 2025-12-05\n2026,BH,바레인,Bahrain,48,32,BMF 2025-12-05\n2026,CN,중국(베이징·홍콩 외),China – im Übrigen,48,32,BMF 2025-12-05\n2026,JP,일본(도쿄 외),Japan – im Übrigen,33,22,BMF 2025-12-05\n2026,JP-TOKIO,일본 도쿄,Japan – Tokio,50,33,BMF 2025-12-05\n2026,SG,싱가포르,Singapur,71,48,BMF 2025-12-05\n2026,US,미국(대도시 외),Vereinigte Staaten – im Übrigen,59,40,BMF 2025-12-05\n2026,IN,인도(대도시 외),Indien – im Übrigen,22,15,BMF 2025-12-05\n"}</script>
@@ -424,10 +475,14 @@
   async function start() {
     const assets = [
       ["calendar.css", () => getComputedStyle(document.documentElement).getPropertyValue("--bg")],
+      ["experience.css", () => getComputedStyle(document.documentElement).getPropertyValue("--nav-height")],
       ["month-board.js", () => typeof window.createMonthBoard === "function"],
-      ["calendar.js", () => window.FieldCal?.calendarDays],
+      ["experience.js", () => typeof window.createFieldExperience === "function"],
+      ["entry.js", () => typeof window.createFieldEntry === "function"],
+      ["calendar.js", () => window.FieldCal?.ui?.active],
       ["annual-files.js", () => window.FieldCalFiles?.xlsx],
-      ["annual.js", () => document.getElementById("aYear").options.length],
+      ["guide.js", () => typeof window.createFieldGuide === "function"],
+      ["annual.js", () => window.FieldCalAnnual?.open && document.getElementById("aYear").options.length],
     ];
     for (const [name, ready] of assets) {
       for (let attempt = 1; attempt <= 3; attempt++) {
@@ -463,6 +518,7 @@
   if(!window.isSecureContext||!("serviceWorker" in navigator)||location.protocol==="file:"){
     wrap.hidden=true;byId("appUpdateCard").hidden=true;return;
   }
+  byId("appUpdateCard").dataset.enabled="true";
   const service=navigator.serviceWorker;
   const scope=new URL("./",location.href).href;
   const readyText="새 버전이 준비됐어요. 기록은 그대로 유지돼요.";

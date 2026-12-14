@@ -1,0 +1,266 @@
+// The compact entry screens reuse the regular forms, their validators and draft storage.
+if (!document.currentScript?.dataset.expired) {
+document.currentScript.dataset.started="true";
+window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,shiftDate,syncKind,syncDraft,resetStay,compactDates,
+  leaveDraft,openPayForDate,syncPayDetails,payCurrency,readAmount,currencyDigits,goToStayForm,navigate,remember}){
+  const {icon,money}=ui;
+  const quick=$("quickEntry"),cal=$("tab-cal"),pay=$("tab-pay");
+  let stage=0,fast="";
+  const expenses={택시:["택시비","교통"],기차:["기차표","교통"],주차:["주차비","교통"]};
+  function endQuick(){
+    fast="";quick.inert=false;quick.replaceChildren();quick.hidden=true;
+    fP.hidden=false;pay.classList.remove("quick-mode","quick-saved");
+  }
+  function amountLabel(){
+    const s=fP.amount.value;
+    const [left,right]=s.split(".");
+    const cur=payCurrency();
+    const value=Number(left||0).toLocaleString("ko-KR")+(right!=null?"."+right:"");
+    $("quickAmount").textContent=value+({EUR:"€",GBP:"£",KRW:"원"}[cur]||" "+cur);
+    $("quickAmount").classList.toggle("empty-value",!s);
+    const n=readAmount(),places=cur==="KRW"?0:currencyDigits(cur);
+    const bad=right!=null&&(!places||right.length>places);
+    $("quickError").textContent=bad?(places?"소수점 아래 "+places+"자리까지만 적어 주세요.":"원화는 소수점을 지워 주세요."):"";
+    $("quickSave").disabled=!n||bad||fP.querySelector('[type=submit]').disabled;
+    $("quickSave").textContent=(n&&!bad?money(n,cur)+" ":"")+"기록하기";
+    quick.querySelector('[data-digit="."]').disabled=!places||s.includes(".");
+    $("bankNote").hidden=fP.biz.value==="개인"||!["Wise","N26"].includes(fP.paymethod.value);
+    $("quickInfo").textContent=[fmt(fP.date.value),cur,fP.paymethod.value,fP.biz.value].join(" · ");
+  }
+  const opt=(key,title,values,current)=>`<label><span>${title}</span><select aria-label="${title}" id="${key}">${values.map(([v,t])=>`<option value="${esc(v)}" ${v===current?"selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
+  function showQuick(name){
+    if(!Object.hasOwn(expenses,name))return;
+    fast=name;
+    pay.classList.add("quick-mode");
+    fP.hidden=true;quick.hidden=false;
+    const currency=payCurrency();
+    const units=[...new Set(["EUR","KRW","USD","CHF","GBP","PLN","SAR","AED",currency])].filter(x=>/^[A-Z]{3}$/.test(x));
+    const methods=[...fP.paymethod.options].map(o=>[o.value,o.text]);
+    quick.innerHTML=`<div class="quick-head">
+      <button class="text-link" data-full>영수증·상세 입력 ${icon("ChevronRight",16)}</button>
+      <h2 id="quickTitle">${expenses[name][0]}, 얼마였나요?</h2>
+      <output id="quickAmount" aria-label="금액"></output></div>
+      <button type="button" id="quickAdjust" class="btn" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span>${icon("Pencil",17)}</button>
+      <div class="quick-fields" id="quickFields">
+        <label><span>쓴 날짜</span><input id="quickDate" aria-label="쓴 날짜" type="date" required value="${esc(fP.date.value)}"></label>
+        ${opt("quickCurrency","화폐 단위",units.map(u=>[u,u]).concat([["other","다른 화폐"]]),currency)}
+        ${opt("quickMethod","결제수단",methods,fP.paymethod.value)}
+        ${opt("quickUse","용도",[["업무","업무 · 교통"],["개인","개인"]],fP.biz.value)}
+      </div>
+      <p id="bankNote" class="sub-hint">연말에 통장과 연결한 뒤 업무비에 넣어요.</p>
+      <p id="quickError" class="err" role="alert"></p>
+      <div class="quick-pad" role="group" aria-label="금액 입력">${["1","2","3","4","5","6","7","8","9",".","0","delete"].map(k=>`<button type="button" data-digit="${k}" ${k==="delete"?'aria-label="한 자리 지우기"':""}>${k==="delete"?icon("Delete",25):k}</button>`).join("")}</div>
+      <button class="btn main" id="quickSave"></button><button type="button" class="text-link" data-quit-quick>입력 취소</button>`;
+    amountLabel();window.scrollTo({top:0,behavior:"instant"});
+  }
+  function startQuick(name){
+    if(!Object.hasOwn(expenses,name)||!openPayForDate(today()))return;
+    fP.merchant.value=name;fP.cat.value=expenses[name][1];syncPayDetails();showQuick(name);
+  }
+  function digit(value){
+    if(!fast||$("quickSave").disabled&&fP.querySelector("[type=submit]").disabled)return;
+    let s=fP.amount.value;
+    const maxFraction=payCurrency()==="KRW"?0:currencyDigits(payCurrency());
+    if(value==="delete")s=s.slice(0,-1);
+    else if(value==="."&&!s.includes(".")&&maxFraction)s=(s||"0")+".";
+    else if(/^\d$/.test(value)&&(s.includes(".")?s.split(".")[1].length<maxFraction:s.length<10))s=s==="0"?value:s+value;
+    else return;
+    fP.amount.value=s;amountLabel();remember("pays");
+  }
+  function toFull(){
+    endQuick();$("payMoreDetails").open=true;
+    window.scrollTo({top:0,behavior:"instant"});fP.merchant.focus({preventScroll:true});
+  }
+  quick.onchange=e=>{
+    const {id,value}=e.target;
+    if(id==="quickDate"){
+      if(!validDate(value)){e.target.value=fP.date.value;return}
+      fP.date.value=value;fP.date.dispatchEvent(new Event("input",{bubbles:true}));
+      const cur=payCurrency();
+      if(![...$("quickCurrency").options].some(o=>o.value===cur))$("quickCurrency").add(new Option(cur,cur));
+      $("quickCurrency").value=cur;
+    }
+    if(id==="quickCurrency"){
+      if(value==="other"){toFull();fP.currency.focus();return}
+      const custom=![...fP.currency.options].some(o=>o.value===value);
+      fP.currency.value=custom?"기타":value;
+      $("pCurrencyCode").value=custom?value:"";fP.currency.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    if(id==="quickMethod")fP.paymethod.value=value;
+    if(id==="quickUse")fP.biz.value=value;
+    syncPayDetails();amountLabel();remember("pays");
+  };
+  quick.onclick=e=>{
+    const b=e.target.closest("button");if(!b||b.disabled)return;
+    if(b.dataset.digit)return digit(b.dataset.digit);
+    if(b.id==="quickAdjust"){
+      b.setAttribute("aria-expanded",String(b.getAttribute("aria-expanded")!=="true"));return;
+    }
+    if(b.hasAttribute("data-full"))return toFull();
+    if(b.hasAttribute("data-quit-quick")){
+      if(leaveDraft("pays")){$("payCancel").click();navigate("today")}
+      return
+    }
+    if(b.id==="quickSave"&&readAmount()){
+      b.disabled=true;fP.requestSubmit();
+    }
+  };
+  document.addEventListener("keydown",e=>{
+    if(!fast||ui.active!=="pay"||document.querySelector("dialog[open]")||e.metaKey||e.altKey||e.ctrlKey||e.target.matches("input,select,textarea"))return;
+    if(/^[0-9.,]$/.test(e.key)||e.key==="Backspace"){e.preventDefault();digit(e.key==="Backspace"?"delete":e.key===","?".":e.key)}
+    else if(e.key==="Enter"&&!e.target.closest("button")){e.preventDefault();$("quickSave").click()}
+  });
+  function quickFailed(message){
+    if(!fast)return;
+    quick.inert=false;amountLabel();$("quickError").textContent=message;
+  }
+  function quickSaved(row){
+    pay.classList.add("quick-saved");
+    $("paidNotice").innerHTML=`<div class="success-icon">${icon("Check",32)}</div>
+      <h2>${esc(row.merchant)} ${esc(money(row.amount,row.currency))}<br>기록했어요</h2>
+      <p>${esc(fmt(row.date)+" · "+row.method+" · "+row.biz+(row.cat?" · "+row.cat:""))}</p>
+      ${["N26","Wise"].includes(row.method)?'<p class="hint">연말 정리에서 통장 거래와 연결해 주세요.</p>':""}
+      <button class="btn main" data-today>오늘 기록 보기</button>
+      <div class="row"><button class="btn" data-fix>금액·날짜 수정</button><button class="btn" data-revert>방금 추가 취소</button></div>`;
+  }
+
+  // The standard form stays available for direct entry and editing existing trips.
+  const host=$("tripActions"),review=$("tripReview"),progress=$("tripProgress");
+  const groups=[
+    [$("recentWrap"),...["site","cc","city","client"].map(k=>$(k).parentElement)],
+    [$("s1").parentElement,$("s2").parentElement,$("rangeInfo").parentElement],
+    [$("lodge").parentElement,$("dayHoursField"),$("mealLabel").parentElement,$("m1").parentElement],
+    [review]
+  ];
+  const common=[fS.querySelector('[aria-label="종류"]'),$("changeDates"),$("dayHelp")];
+  function finishTrip(){
+    stage=0;
+    cal.classList.remove("guided-trip","simple-day");
+    progress.hidden=review.hidden=host.hidden=$("tripPrevious").hidden=true;
+    $("staySave").textContent="일정 저장";
+    if(fS.lodging.value==="")fS.lodging.value="직접결제";
+    fS.lodging.querySelector("[data-ask]")?.remove();
+    for(const part of [...groups.flat(),...common,$("overlapNote"),fS.querySelector(".saveRow")])part.classList.remove("offstage");
+    if(!S.editStay)$("stayTitle").textContent="일정 적기";
+  }
+  function reviewContent(){
+    const from=fS.start.value,end=fS.end.value||from;
+    const count=dnum(end)-dnum(from)+1;
+    const dates=from+(count>1?" ~ "+end:"");
+    const line=(title,value,step)=>`<button type="button" class="summary-line" data-stage="${step}"><span>${title}</span><b>${esc(value)}</b>${icon("ChevronRight",17)}</button>`;
+    const daily=Object.entries(JSON.parse($("stayDays").value||"{}")).filter(([d])=>d>=from&&d<=end).map(([,answers])=>answers);
+    const meals=["b","l","d"].map((k,n)=>{
+      const name=["아침","점심","저녁"][n];
+      const same=fS[k].checked;
+      if(!$("dailyMealsToggle").checked)return same?name:"";
+      const total=daily.reduce((sum,d)=>sum+Number(d[k]??same)-Number(same),same?count:0);
+      return total?name+" "+total+"회":"";
+    }).filter(Boolean);
+    const hours=fS.lodging.value==="숙박없음"||count===1;
+    const hourNames={over8:"8시간 초과",upTo8:"8시간 이하",unknown:"아직 모름"};
+    const base=fS.dayHours.value||"unknown";
+    const duration=$("dailyHoursToggle").checked?Object.entries(hourNames).map(([id,name])=>{
+      const days=daily.reduce((sum,d)=>sum+Number((d.dayHours||base)===id)-Number(base===id),base===id?count:0);
+      return days?name+" "+days+"일":"";
+    }).filter(Boolean).join(" · "):hourNames[base];
+    review.innerHTML=line("현장",[CN[fS.country.value],fS.city.value,fS.site.value.trim(),fS.client.value].filter(Boolean).join(" · "),1)+
+      line("기간",dates+" ("+count+"일)",2)+
+      (count>1?line("숙소",fS.lodging.selectedOptions[0].textContent,3):"")+
+      (hours?line("외출 시간",duration,3):"")+
+      line("포함된 식사",meals.join(" · ")||"선택 없음",3)+
+      (fS.memo.value?line("메모",fS.memo.value,3):"");
+  }
+  function tripStage(n){
+    stage=n;
+    cal.classList.add("guided-trip");progress.hidden=host.hidden=false;review.hidden=n!==4;
+    $("stayErr").textContent="";
+    $("stayTitle").textContent=["","어디로 출장 가시나요?","언제부터 언제까지인가요?","숙소와 식사를 확인해 주세요","출장 내용을 확인해 주세요"][n];
+    const single=fS.start.value===(fS.end.value||fS.start.value);
+    if(n===3&&single)$("stayTitle").textContent="당일 출장 정보를 확인해 주세요";
+    progress.innerHTML=`<div class="line-title"><b>출장 입력 · ${n} / 4</b><button type="button" class="text-link" data-direct>한 화면에서 입력</button></div><progress value="${n}" max="4" aria-label="출장 입력 단계"></progress>`;
+    for(const el of common)el.classList.add("offstage");
+    for(const [i,group] of groups.entries())for(const el of group)el.classList.toggle("offstage",i+1!==n);
+    if(single)$("lodge").parentElement.classList.add("offstage");
+    $("overlapNote").classList.toggle("offstage",n<3);
+    fS.querySelector(".saveRow").classList.toggle("offstage",n!==4);
+    $("stayCancel").hidden=true;$("staySave").textContent="출장 저장";
+    if(n===4)reviewContent();
+    host.innerHTML=`<button class="btn" type="button" data-stage="${n-1}">${n===1?"취소":"이전"}</button>${n<4?'<button class="btn main" type="button" data-next-step>다음</button>':""}`;
+    host.hidden=n===4;$("tripPrevious").hidden=n!==4;
+    $("stayTitle").focus({preventScroll:true});window.scrollTo({top:0,behavior:"instant"});
+  }
+
+  const previous=document.createElement("button");previous.id="tripPrevious";
+  previous.type="button";previous.className="btn";previous.dataset.stage="3";previous.textContent="이전";previous.hidden=true;
+  $("staySave").before(previous);
+  function tripNext(){
+    const error=(input,text)=>{$("stayErr").textContent=text;input.focus()};
+    if(stage===1&&!fS.site.value.trim())return error(fS.site,"현장 이름을 적어 주세요.");
+    if(stage===2){
+      if(!validDate(fS.start.value))return error(fS.start,"첫날을 확인해 주세요.");
+      if(fS.end.value&&(!validDate(fS.end.value)||fS.end.value<fS.start.value))return error(fS.end,"마지막 날은 첫날과 같거나 뒤여야 해요.");
+      if(!fS.end.value)fS.end.value=fS.start.value;
+    }
+    if(stage===3&&fS.end.value!==fS.start.value&&!fS.lodging.value)return error(fS.lodging,"숙소를 어떻게 했는지 골라 주세요.");
+    if(stage===3&&fS.start.value===fS.end.value)fS.lodging.value="숙박없음";
+    syncKind();tripStage(stage+1);remember("stays");
+  }
+  function prepareLodging(){
+    if(ui.prefs.lodging!=="ask"||fS.lodging.querySelector("[data-ask]"))return;
+    const ask=new Option("숙소를 골라 주세요","");ask.dataset.ask="";ask.disabled=true;
+    fS.lodging.add(ask);fS.lodging.value="";
+  }
+  function startTrip(keepDates=false){
+    if(!keepDates){
+      if(!leaveDraft("stays"))return;
+      resetStay();
+    }
+    compactDates(false);fS.kind.value="출장";
+    prepareLodging();
+    fS.hidden=false;$("openStay").hidden=true;
+    navigate("cal");syncDraft(true);tripStage(1);
+  }
+  function direct(){
+    const old=fS.lodging.value;finishTrip();
+    if(!old){prepareLodging();fS.lodging.value=""}
+    $("stayCancel").hidden=false;syncKind();goToStayForm();
+  }
+  function startDay(kind){
+    if(kind==="출장"){startTrip();return}
+    if(!leaveDraft("stays"))return;
+    resetStay();fS.kind.value=kind;
+    navigate("cal");syncDraft(true);remember("stays");
+    cal.classList.add("simple-day");
+    $("stayTitle").textContent=kind==="재택"?"오늘 재택근무를 기록할까요?":"오늘을 휴무로 기록할까요?";
+    $("staySave").textContent=kind+" 저장";$("stayCancel").hidden=false;
+    goToStayForm();
+  }
+  $("startTrip").onclick=()=>startTrip(!$("calDraftBar").hidden&&!S.editStay&&!!fS.start.value);
+  $("todayBox").onclick=e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.kind)startDay(b.dataset.kind);
+    if(b.dataset.fast)startQuick(b.dataset.fast);
+    if(b.hasAttribute("data-today-pay"))openPayForDate(today());
+  };
+  fS.addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b||!stage)return;
+    if(b.hasAttribute("data-direct"))return direct();
+    if(b.hasAttribute("data-next-step"))return tripNext();
+    if(b.dataset.stage){
+      const n=Number(b.dataset.stage);
+      if(!n){
+        if(leaveDraft("stays")){$("stayCancel").click();ui.goBack()}
+      }else{tripStage(n);remember("stays")}
+    }
+  });
+  function restore(d){
+    if(d.quick&&Object.hasOwn(expenses,d.quick)&&fP.merchant.value===d.quick)showQuick(d.quick);
+    if(d.stage>=1&&d.stage<=4&&fS.kind.value==="출장"){
+      compactDates(false);if(!fS.lodging.value)prepareLodging();
+      tripStage(Number(d.stage));
+    }
+  }
+  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,tripNext,restore,
+    get stage(){return stage},get fast(){return fast}};
+};
+}

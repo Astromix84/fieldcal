@@ -178,7 +178,8 @@ header.top{
 #offlineState{flex:1 1 11rem;min-width:0;text-wrap:pretty}
 #offlineWrap button,#appCheckUpdate{flex:none;min-width:44px;min-height:44px;white-space:nowrap;margin-inline-start:auto}
 .app-update-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
-.app-update-row h2{margin-bottom:3px}
+#appUpdateCard{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.app-update-row h3{margin-bottom:3px}
 #appVersion,#appUpdateMsg{margin:0;font-size:.84375rem;color:var(--mute);line-height:1.5}
 #appVersion{font-variant-numeric:tabular-nums}
 #appUpdateMsg:not(:empty){margin-top:10px;color:var(--ink2);text-wrap:pretty}
@@ -198,13 +199,8 @@ header.top{
 #resumeDraft [data-resume]{color:var(--blue-ink);font-size:.9375rem;font-weight:750}
 #resumeDraft [data-resume]::after{content:"";display:inline-block;width:.42em;height:.42em;margin:0 .25em .08em .45em;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
 #resumeDraft button:hover{background:var(--blue-bg)}
-.tab-ink{
-  position:absolute;left:0;bottom:0;width:1px;height:3px;border-radius:3px 3px 0 0;background:var(--blue);
-  transform-origin:0 0;pointer-events:none;will-change:transform;
-  transition:transform .32s cubic-bezier(.22,.8,.24,1);
-}
-.tab-ink.is-drag{transition:none}
-main{max-width:680px;margin:0 auto;padding:16px max(4vw,16px) 84px}
+/* 탭 전환 중 옆으로 나간 영역이 모바일 화면 너비로 계산되지 않게 해요. */
+main{max-width:680px;margin:0 auto;padding:16px max(4vw,16px) 84px;overflow-x:clip}
 
 /* ── 카드 & 폼 ── */
 .card{
@@ -444,9 +440,47 @@ a.btn:hover{text-decoration:none}
   grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7rem,calc(50% - .25rem))),1fr));
 }
 #sendMoreDetails .export-grid .btn{padding:8px 10px;font-size:.84375rem;white-space:nowrap}
-#deviceSettingsDetails{margin:0;padding:0;border:0}
-#deviceSettingsDetails>summary,#sendMoreDetails>summary,.file .mini-help>summary{min-height:2.75rem}
-#deviceSettingsDetails[open]>summary{margin-bottom:.625rem}
+#sendMoreDetails>summary,.file .mini-help>summary{min-height:2.75rem}
+/* 설정창을 열어도 뒤의 탭과 입력 폼은 그대로 둬요. */
+html:has(#settingsDialog[open]){overflow:hidden}
+#settingsDialog{
+  --inset:clamp(16px,5vw,24px);
+  margin:auto;padding:0;width:min(calc(100% - 24px),440px);max-width:100%;
+  max-height:calc(100vh - 32px);
+  max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border:0;border-radius:22px;background:var(--card);color:var(--ink);
+  overflow:hidden;box-shadow:0 16px 56px #061b2440;
+}
+#settingsDialog[open]{display:flex;flex-direction:column}
+#settingsDialog::backdrop{background:rgba(12,27,33,.48)}
+.settings-head,.settings-subhead,#backupSettingsLink{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.settings-head{padding:12px var(--inset) 10px;flex:none}
+#settingsTitle{font-size:1.3rem;line-height:1.35;letter-spacing:-.04em;font-weight:800;margin:0}
+#settingsClose{
+  display:grid;place-items:center;flex:none;width:44px;height:44px;
+  margin-right:-8px;background:transparent;border:0;border-radius:50%;color:var(--ink2);cursor:pointer;
+}
+#settingsClose:hover{background:var(--soft)}
+.settings-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 var(--inset) var(--inset)}
+.settings-subhead{flex-wrap:wrap;margin:2px 0 6px}
+#settingsDialog h3{font-size:1rem;line-height:1.4;font-weight:750;margin:0}
+#settingsSaved{font-size:.78rem;font-weight:700;background:var(--blue-bg);color:var(--blue-ink);border-radius:8px;padding:3px 8px}
+#settingsForm .hint{margin-bottom:16px}
+#settingsForm label{font-size:.875rem;margin-bottom:6px}
+#settingsForm input{font-size:max(16px,1rem);scroll-margin-block:36px}
+#settingsForm .sub-hint{margin:6px 0 14px;line-height:1.5}
+#settingsForm .row{margin-top:18px}
+#settingsForm .row button{min-height:46px}
+#settingsCancel{min-width:28%}
+#pvDone{margin:12px 0 0;color:var(--bad-ink);font-size:.875rem;font-weight:600}
+#pvDone:empty{display:none}
+#backupSettingsLink{
+  width:100%;min-height:54px;padding:12px 18px;cursor:pointer;color:var(--ink2);
+  background:var(--card);border:1px solid var(--card-rim);border-radius:16px;text-align:left;font-weight:700;
+}
+#backupSettingsLink:hover{color:var(--blue-ink)}
+#backupSettingsLink>span:last-child{color:var(--mute);font-size:1.4rem;line-height:1}
+@media (max-height:480px){.settings-head{padding-block:3px}.settings-body{padding-bottom:12px}}
 .dropzone{
   display:block;margin:0;border:1.5px dashed var(--line);border-radius:16px;
   padding:16px;background:var(--soft);
@@ -671,22 +705,19 @@ main>section.is-moving{transition:transform .2s cubic-bezier(.22,.8,.24,1),opaci
 .mergePreview [value=apply]{flex:1 1 9rem}
 .mergePreview [value=apply].danger{background:var(--bad-ink);color:light-dark(white,#321513)}
 /* 날짜별 기록과 검토 */
-.settingsLink,.dayBill,#workLeft button,#yearSteps button{
+.settingsLink,#workLeft button,#yearSteps button{
   border:0;border-radius:12px;background:var(--soft);color:var(--ink);
   font:inherit;font-size:.84rem;font-weight:700;min-height:44px;min-width:44px;padding:7px 12px;cursor:pointer}
 .settingsLink{color:var(--blue-ink);background:none;padding:0}
-#todayBox{padding:14px 17px;border-left:4px solid var(--blue);line-height:1.55}
 #todayBox strong,#amountHint,#fullStatus{color:var(--blue-ink)}
-#todayBox>div:not(.row),#backupScope,#partialStatus{font-size:.87rem;color:var(--mute);margin:3px 0}
-#todayBox .row,#calDayDetail .row,#paidNotice .row,#calDraftBar .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#todayBox .row button,.dayBill{flex:auto}
-.dayBill{display:flex;justify-content:space-between;width:100%;margin-top:6px;text-align:left;gap:6px;flex-wrap:wrap}
+#backupScope,#partialStatus{font-size:.87rem;color:var(--mute);margin:3px 0}
+#calDayDetail .row,#paidNotice .row,#calDraftBar .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #overlapNote{font-size:.87rem;padding:10px;border-radius:10px;background:light-dark(#fff3dd,#422d15);color:light-dark(#84410b,#ffda98)}
 #fPay #payDateQuick .chip,.pay-cat,.sw .chip,.btn.small,#recentSites button{min-height:44px;min-width:44px}
 #fStay.editing .saveRow,#fPay .saveRow{position:sticky;bottom:0;z-index:4}
 .saveRow{padding:4px 0 max(4px,env(safe-area-inset-bottom));background:var(--card)}
 .saveRow .btn{min-height:44px;padding-block:6px}
-input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#paidNotice,#calDayDetail,#deviceSettingsDetails{scroll-margin-block:calc(var(--tabs-height) + 32px) 84px}
+input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#paidNotice,#calDayDetail{scroll-margin-block:calc(var(--tabs-height) + 32px) 84px}
 .toast{bottom:calc(92px + env(safe-area-inset-bottom));pointer-events:none}
 .backupCompare{background:var(--card);color:var(--ink);border:none;border-radius:20px;width:min(92%,500px);padding:24px;max-height:84dvh}
 .backupCompare::backdrop{background:#10282880}
@@ -722,13 +753,11 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
 #changeDates{margin-block:8px;width:100%}
 @media(max-width:365px){
   #fPay .pay-field,#s1:where(input),#fStay .grid>div:has(#s1,#s2){grid-column:1/-1}
-  #todayBox .row button{padding-inline:10px}
 }
 @media(min-width:1000px){
   main:has(#tab-year:not([hidden])){max-width:1380px}
   #tab-year:not([hidden]):has(#aOut:not([hidden])){display:grid;grid-template-columns:minmax(0,1.6fr) minmax(350px,1fr);gap:18px;align-items:start}
-  #tab-year>.card:first-child,#yearSteps{grid-column:1/-1}
-  #tab-year:has(#aOut:not([hidden]))>.card:first-child{max-height:320px;overflow:auto}
+  #yearInputs,#yearSteps{grid-column:1/-1}
   #tab-year #aOut{grid-column:2;position:sticky;top:var(--under-tabs);max-height:calc(100dvh - var(--under-tabs) - 16px);overflow:auto}
   #aChk{grid-column:1;min-width:0}
   #aChkList .item{display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,1.4fr);gap:6px 14px}
@@ -764,7 +793,7 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
 #workLeft button:enabled{background:var(--blue-bg)}
 #calDayDetail .row button{flex:auto}
 #dayHoursField{scroll-margin-block:calc(var(--tabs-height) + 32px) 84px}
-#paidNotice strong,#todayBox,.dayBill{overflow-wrap:anywhere}
+#paidNotice strong,#todayBox{overflow-wrap:anywhere}
 #openStay,#backYear{width:100%;margin-bottom:12px}
 #recentSites:not(.expanded)>button:nth-child(n+4),#recentWrap:not(:has(#recentSites button:nth-child(4)))>button{display:none}
 #recentWrap>button{margin-top:8px;min-height:44px}
@@ -777,12 +806,9 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
 #fPay .pay-field input{flex:none}
 @media(max-width:480px){#fPay .pay-field input{padding-inline:9px}}
 #calBoard{scroll-margin-top:var(--under-tabs)}
-#todayBox .row [data-today-pay]{flex:1 0 100%;font-size:.9375rem}
-#tab-year>.card:first-child{scroll-padding:14px}
 #yearSteps button{font-weight:700}
 #fStay .saveRow,#fPay .saveRow{border-radius:12px}
 #yearSteps{scroll-margin-top:var(--under-tabs)}
-#todayBox .row button{min-height:44px}
 #bulkBar{align-items:center}
 #calDayDetail .cal-day-warning{font-weight:600}
 #fStay #changeDates{font-variant-numeric:tabular-nums}

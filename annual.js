@@ -8,7 +8,17 @@ const HO_RATE=600, HO_MAX=210, MATCH=2;           // 센트 단위
 const FLAT="Business trip meal allowance";
 const freshUploadNote=year=>`Sorted 장부 ZIP과 대조하지 않았어요. ${year}년 자료를 처음 올릴 때만 그대로 쓰세요. 이미 입력한 거래가 있으면 ‘자료 → Sorted 장부 ZIP’에서 파일을 골라 중복을 확인하세요.`;
 const A={files:{n26:[],wise:[],sorted:null},rules:null,rates:null,out:null,fx:{},parsed:null,chkQuery:"",reviewMode:"deck"};
-try{A.reviewMode=localStorage.getItem("fieldcal.reviewMode")||(matchMedia("(min-width: 1000px)").matches?"list":"deck")}catch(e){}
+function modeChanged(){
+  let preferred=FC.ui.prefs.mode==="manage"?"list":"deck";
+  try{
+    const value=localStorage.getItem("fieldcal.reviewMode."+FC.ui.prefs.mode)||
+      (FC.ui.prefs.mode==="record"&&localStorage.getItem("fieldcal.reviewMode"));
+    if(["list","deck"].includes(value))preferred=value;
+  }catch{}
+  const option=A.out&&$("aChk").querySelector('[data-mode="'+preferred+'"]');
+  if(option)option.click();else A.reviewMode=preferred;
+}
+modeChanged();
 let batch=[];
 function markStep(id){
   const active=["aYear","aChk","aXlsx"].includes(id)?id:"aSum";
@@ -657,19 +667,23 @@ function invalidate(resetCache=false){
   downloadedCSVs.clear();
   D.cards=[];D.hist=[];D.states.clear();D.next=0;D.later=0;D.n={yes:0,no:0};
   D.checked.clear();D.bulkCat="";
-  if(resetCache)D.held.clear();
+  if(resetCache){D.held.clear();pathGuide.reset()}
   if(resetCache){
-    A.parsed=null;A.chkQuery="";D.bank=[];
+    A.parsed=null;A.chkQuery="";A.reviewLimit=80;D.bank=[];
     // Do not keep the last file's transactions in a hidden list or its click handlers.
     for(const id of ["aApprove","aChk","workLeft"])$(id).onclick=null;
-    for(const id of ["aSum","aFx","aApproveGroups","aCats","aExportNote","workLeft"])$(id).replaceChildren();
+    for(const id of ["aSum","aFx","aApproveGroups","aCats","aExportNote","workLeft","tab-round","tab-transactions","tab-overview","tab-guide"])$(id).replaceChildren();
+    $("aApproveTitle").textContent=$("aApproveAll").textContent=$("aCatsTitle").textContent="";
+    if(!fileCount())FC.ui.forgetSearch();
   }
   $("aOut").hidden=true;
   $("aChk").innerHTML="";
   $("aMsg").textContent="";$("aMsg").classList.remove("file-error");
+  FC.ui.render();
 }
 async function run(){
   await restoringFiles;
+  if(D.busy)return;
   invalidate(false);
   try{refreshInputs()}catch(error){$("aMsg").textContent=error.message;return}
   const current=revision;
@@ -822,7 +836,13 @@ async function calculate(current,silent){
     pdRows.push([r.d,plain(r.amt),r.code.split("-")[0],r.bmf,description]);
     if(!r.historyHold&&(fresh||r.sortedStatus==="달력에만 있음"))(groups[FLAT]||=[]).push([r.d,description,plain(r.amt)]);
   }
-  A.out={year,sheets,groups,compared,fresh,rec,pending,pendingC,calendarIssues,allowanceNotes,pdCSV:toCSV(["Date","Amount","Country code","Country (BMF)","Description"],pdRows)};
+  const keys=await pathGuide.keysFor(rows);
+  if(current!==revision)return;
+  const summary={income:incC,cost:confirmedC+pdC+hoC,left:chk.length,dupes:rec.filter(r=>r[0].includes("후보")).length,
+    errors:errors.length,omissions:inputAudit.length+missingLodging+fxMiss.size,missingMonths:missingMonths.length};
+  A.out={year,sheets,groups,compared,fresh,rec,pending,pendingC,calendarIssues,allowanceNotes,rows,chk,summary,
+    pdCSV:toCSV(["Date","Amount","Country code","Country (BMF)","Description"],pdRows)};
+  pathGuide.restore(A.out,keys);
   show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploadable);msg.textContent="";
   $("yearSteps").hidden=false;
   markStep(!chk.length?"aSum":"aChk");
@@ -832,13 +852,19 @@ async function calculate(current,silent){
     return ds.length?ds[0]+" ~ "+ds.at(-1)+" · "+ds.length+"건":"해당 연도 거래 없음";
   };
   $("aMsg").textContent=[parsed.n26Refs.length?"N26 "+range(n26):"",parsed.wiseRefs.length?"Wise "+range(wise):"",S?"장부 비용 "+S.expenses.length+"건 · 승인 대기 "+S.pending.length+"건":"",parsed.sortedErr].filter(Boolean).join(" / ");
-  if(!silent)jump(blocked||!chk.length?"aOut":"aChk");
+  FC.ui.render();
+  if(!silent&&FC.ui.active==="year"){
+    if(guidedEntry&&!blocked&&!errors.length)FC.navigate("guide");
+    else jump(blocked||errors.length||!chk.length?"aOut":"aChk");
+  }
 }
 window.FieldCalAnnual={refreshYear(){
   const y=new Date().getFullYear();
   if(![...$("aYear").options].some(o=>o.value===String(y)))$("aYear").add(new Option(y,y),0);
   showN26Period()
-},run,invalidate,state:A,xlsx,recalc:()=>calculate(revision,true),resetRules:()=>{A.rules=null}};
+},run,invalidate,state:A,xlsx,recalc:()=>calculate(revision,true),resetRules:()=>{A.rules=null},
+  open:openAnnual,openRow,guide:()=>pathGuide.guide(),round:()=>pathGuide.round(),pause:()=>pathGuide.pause(),
+  entered:renderTools,fileCount,modeChanged};
 
 /* ── 화면 ── */
 function costSources(rows,travel,home){
@@ -1001,7 +1027,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     if(mode&&A.reviewMode===mode.dataset.mode)return;
     if(mode){
       A.reviewMode=mode.dataset.mode;
-      try{localStorage.setItem("fieldcal.reviewMode",A.reviewMode)}catch(err){}
+      try{localStorage.setItem("fieldcal.reviewMode."+FC.ui.prefs.mode,A.reviewMode)}catch(err){}
       if(A.reviewMode==="list")renderReview();else drawDeck();
       return;
     }
@@ -1175,12 +1201,13 @@ function showApprovals(pending){
     buckets.get(key).push(t);
   }
   const groups=[...buckets.values()];
+  const positions=new Map(pending.map((t,index)=>[t,index]));
   list.innerHTML=groups.map((group,i)=>{
     const first=group[0],name=first.party||first.text||"이름 없는 거래";
     const cat=byCategory.get(first.sorted)||first.sorted,net=group.reduce((n,t)=>n-t.c,0);
     const reasons=[...new Set(group.map(t=>t.matchReason||t.label))].join(" / ");
     const count=ready(group).length;
-    const dates=group.map((t,j)=>`<div class="approve-entry" data-approve-row="${j}">
+    const dates=group.map((t,j)=>`<div class="approve-entry" data-approve-row="${j}" data-pending-index="${positions.get(t)}">
       <span><b>${esc(t.when)}</b> · ${t.c>0?"환불 ":""}${esc(eur(Math.abs(t.c)))}€
       <small>${esc([t.party,t.text].filter(Boolean).join(" · "))}${D.held.has(t.txKey)?" · 미뤄 둠":""}</small></span>
       <button class="btn small" data-row-hold type="button">${D.held.has(t.txKey)?"다시 포함":"나중에 결정"}</button>
@@ -1201,6 +1228,7 @@ function showApprovals(pending){
       if(button.hasAttribute("data-row-hold")){
         const j=Number(row.dataset.approveRow),key=group[j].txKey;
         if(D.held.has(key))D.held.delete(key);else D.held.add(key);
+        pathGuide.toggleHeld(group[j],D.held.has(key));
         showApprovals(pending);
         const updated=list.querySelector(`[data-approve-group="${i}"] [data-approve-row="${j}"]`);
         updated.closest("details").open=true;
@@ -1630,5 +1658,54 @@ function showN26Period(){
 showN26Period();
 $("aYear").onchange=()=>{showN26Period();updateSelection()};
 sessionMessage(noFiles);
+let guidedEntry=false;
+function fileCount(){return fileIds.reduce((n,id)=>n+slotFiles(id).length,0)}
+function renderTools(){
+  guidedEntry=false;
+  $("yearTools").innerHTML=`<button type="button" class="text-link" data-go="guide">${FC.ui.icon("ListChecks",19)}단계별로 정리하기</button>
+    <button type="button" class="text-link" data-go="send">${FC.ui.icon("CloudUpload",19)}백업·복원</button>`;
+}
+function openRow(row){
+  if(!A.out||!resultsCurrent())return;
+  const ix=A.out.chk.indexOf(row),pi=A.out.pending.indexOf(row);
+  let item;
+  if(ix>=0){
+    if(!row.c&&row.orig&&$("aFx").childElementCount){openAnnual("aFx");return}
+    A.chkQuery="";A.reviewLimit=Math.max(A.reviewLimit||80,ix+1);
+    openAnnual("aChk");
+    const search=$("aChkFilter");
+    if(search){search.value="";search.dispatchEvent(new Event("input"))}
+    item=$("aChkList")?.querySelector('[data-i="'+ix+'"]');
+  }else if(pi>=0){
+    openAnnual("aApprove");
+    item=$("aApproveGroups").querySelector('[data-pending-index="'+pi+'"]');
+    if(item)item.closest("details").open=true;
+  }
+  if(item){
+    item.tabIndex=-1;item.focus({preventScroll:true});
+    item.scrollIntoView({block:"center",behavior:"instant"});
+  }
+}
+function openAnnual(id,fromGuide=false){
+  FC.navigate("year");
+  guidedEntry=fromGuide;
+  if(!A.out&&id!=="aSorted")id="aYear";
+  if(id==="aYear"){$("yearInputs").scrollTop=0;return}
+  if(id==="aChk"){
+    if(!A.out.chk.length)id="aSum";
+    else $("aChk").querySelector('[data-mode="list"]')?.click();
+  }
+  if(id==="aSorted"){
+    const file=$("aSorted").closest(".file");
+    file.scrollIntoView({block:"center"});
+    file.querySelector("[data-pick]").focus({preventScroll:true});return;
+  }
+  if(id==="aCats"&&A.out.summary.dupes)$("aCats").querySelector("details").open=true;
+  if(id==="aCalendarAudit"&&$(id))$(id).open=true;
+  if(id==="aSum"&&fromGuide)for(const audit of ["aBankAudit","aMissingMonths"])if($(audit))$(audit).open=true;
+  jump($(id)&&!$(id).hidden?id:"aSum");
+}
+const pathGuide=window.createFieldGuide({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewCategories,reviewLabel,changeReview,resultsCurrent,open:openAnnual,run,fileCount});
 const restoringFiles=resumeAnnualFiles();
+restoringFiles.then(()=>{renderTools();FC.ui.render()});
 }
