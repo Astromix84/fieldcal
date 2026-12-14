@@ -394,7 +394,6 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       if(!fS.end.value)fS.end.value=fS.start.value;
     }
     if(stage===3&&fS.end.value!==fS.start.value&&!fS.lodging.value)return error(fS.lodging,"숙소를 어떻게 했는지 골라 주세요.");
-    if(stage===3&&fS.start.value===fS.end.value)fS.lodging.value="숙박없음";
     syncKind();tripStage(stage+1);remember("stays");
   }
   function prepareLodging(){

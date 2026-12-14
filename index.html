@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="6d55829e1e19">
+<meta name="fieldcal-release" content="6eddd7198059">
 </head>
 <body>
 <header class="top">
@@ -95,6 +95,7 @@
   <h2 id="storageTitle">저장한 기록</h2>
   <p id="recordCount"></p><p id="backupCount"></p>
   <p class="hint" id="storageHint"></p>
+  <button class="btn tint full" type="button" id="downloadOriginal" hidden>복구용 원본 받기</button>
   <form method="dialog" class="row"><button class="btn" autofocus>닫기</button><button class="btn main" value="backup">백업·복원 열기</button></form>
 </dialog>
 <div id="resumeDraft" hidden></div>
@@ -513,12 +514,19 @@
       ["month-board.js", () => typeof window.createMonthBoard === "function"],
       ["experience.js", () => typeof window.createFieldExperience === "function"],
       ["entry.js", () => typeof window.createFieldEntry === "function"],
+      ["record-values.js", () => window.FieldRecordValues?.validDate],
+      ["record-store.js", () => typeof window.createFieldStore === "function"],
+      ["device-settings.js", () => typeof window.createFieldSettings === "function"],
+      ["backup.js", () => typeof window.createFieldBackup === "function"],
+      ["drafts.js", () => typeof window.createFieldDrafts === "function"],
+      ["expenses.js", () => typeof window.createFieldExpenses === "function"],
+      ["bank-session.js", () => typeof window.createBankSession === "function"],
       ["calendar.js", () => window.FieldCal?.ui?.active],
       ["annual-files.js", () => window.FieldCalFiles?.xlsx],
       ["guide.js", () => typeof window.createFieldGuide === "function"],
       ["annual.js", () => window.FieldCalAnnual?.open && document.getElementById("aYear").options.length],
     ];
-    for (const [name, ready] of assets) {
+    async function load([name, ready]) {
       for (let attempt = 1; attempt <= 3; attempt++) {
         try {
           await loadAsset(name, ready);
@@ -528,9 +536,14 @@
           await new Promise(resolve => setTimeout(resolve, 500 * attempt));
           continue;
         }
-        break;
+        return;
       }
     }
+    // The independent script factories are safe to fetch together, including from a local ZIP.
+    const main = assets.findIndex(([name]) => name === "calendar.js");
+    for (const asset of assets.slice(0, 2)) await load(asset);
+    await Promise.all(assets.slice(2, main).map(load));
+    for (const asset of assets.slice(main)) await load(asset);
     document.querySelector("main").inert = false;
     tabs.inert = false;
     document.getElementById("startup").hidden = true;

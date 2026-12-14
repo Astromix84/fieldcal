@@ -51,6 +51,12 @@ html:is([data-page=today],[data-page=cal],[data-page=records],[data-page=overvie
 .toast{bottom:calc(var(--nav-height) + 68px);max-width:calc(100% - 32px);width:max-content;line-height:1.5;text-wrap:balance}
 #resumeDraft{margin:-8px 0 8px}
 #resumeDraft button{background:var(--blue-bg)}
+#resumeDraft [data-draft]+[data-draft]{margin-top:5px}
+#resumeDraft [data-resume]{min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+#resumeDraft [data-discard]{margin-left:auto}
+#resumeDraft .draft-option[data-draft]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2)}
+#resumeDraft .draft-option [data-resume]{padding:9px 12px;line-height:1.4;text-align:left}
+#resumeDraft .draft-option [data-discard]{color:var(--mute);white-space:nowrap}
 #resumeDraft [data-discard]{background:transparent}
 html:has(#tab-start:not([hidden])){--bg:var(--surface)}
 .panel{background:var(--card);border-radius:var(--radius-panel);padding:20px;margin-bottom:14px}
