@@ -83,11 +83,12 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     ];
     const pending=s?.left||out?.pending.length;
     const target=!s||s.errors?1:pending?2:issues?3:s.dupes?4:5;
+    const stepsOpen=!!box.querySelector(".outline[open]");
     let head;
-    if(!s)head=`<h3>${files?"선택한 자료로 이어갈까요?":yr+"년 기록을 차근차근 정리해요"}</h3>
-      <p class="fineprint">${files?"다시 계산하면 저장한 분류와 미뤄 둔 거래를 확인할 수 있어요.":"이미 저장한 분류는 그대로 남아요. 같은 해의 거래 파일을 다시 골라도 이어갈 수 있어요."}</p>
-      ${action(files?"run":"자료",files?"선택한 자료로 이어서 정리":"자료 불러오기","main")}
-      ${!files&&hasRecords?action("run","일정과 직접 적은 지출만 정리","tint"):""}`;
+    if(!s)head=`<img src="${window.FcArt.task}" class="guide-art" width="63" height="63" alt=""><h3>${files?"선택한 자료로 이어갈까요?":yr+"년 통장 내역도<br>같이 정리할까요?"}</h3>
+      <p class="fineprint">${files?"다시 계산하면 저장한 분류와 미뤄 둔 거래를 확인할 수 있어요.":"저장한 분류는 그대로예요. 통장 파일을 다시 골라도 이어서 정리할 수 있어요."}</p>
+      ${action(files?"run":"자료",files?"선택한 자료로 이어서 정리":"통장 파일 불러오기","main")}
+      ${!files&&hasRecords?action("run","앱에 적은 일정과 지출만 정리","tint"):""}`;
     else if(s.errors)head=`<h3>불러온 자료를 확인해 주세요</h3><p class="fineprint">일부 자료를 읽지 못했어요. 빠진 내용이 없는지 확인하세요.</p>${action("자료","파일 다시 확인","main")}`;
     else if(q.all.length){
       head=`<h3>분류할 거래가 ${s.left}건 있어요</h3><p class="fineprint">${q.parked?"미뤄 둔 "+q.parked+"건도 포함돼요. ":""}${waiting?"직접 비교할 "+waiting+"건은 목록에서 확인해요.":"중간에 멈춰도 저장된 분류는 유지돼요."}</p>
@@ -100,8 +101,8 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       <p class="fineprint">${backup?"장부와 대조한 내역을 확인할 수 있어요.":"이미 올린 기록이 있다면 장부 ZIP을 먼저 넣어 주세요."}</p>${action(steps[target][0],steps[target][1],"main")}`;
     box.innerHTML=`<div class="page-title"><h2>연말 정리</h2>${yearPicker()}</div>
       <div class="panel guide-head">${head}${saveFailed?'<p class="err">기기 저장 공간이 부족해 이번 묶음 순서를 보관하지 못했어요.</p>':""}</div>
-      <div class="panel course">${steps.map(([id,title,note],i)=>`<button type="button" class="course-item ${target===i?"active":""}" data-guide="${id}"><span class="num">${i+1}</span><span class="line-copy"><b>${title}</b><small>${esc(note)}</small></span>${icon("ChevronRight",18)}</button>`).join("")}</div>
-      <button class="text-link" data-go="year">전체 화면에서 정리하기 ${icon("ArrowRight",17)}</button>`;
+      <details class="panel outline" ${stepsOpen?"open":""}><summary>전체 정리 순서 ${icon("ChevronRight",19)}</summary><div class="course">${steps.map(([id,title,note],i)=>`<button type="button" class="course-item ${target===i?"active":""}" data-guide="${id}"><span class="num">${i+1}</span><span class="line-copy"><b>${title}</b><small>${esc(note)}</small></span>${icon("ChevronRight",18)}</button>`).join("")}</div></details>
+      <button class="text-link" data-go="year">연말 정리 도구 전체 보기 ${icon("ArrowRight",17)}</button>`;
   }
   function begin(which){
     if(!A.out||!resultsCurrent())return;

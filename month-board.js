@@ -120,7 +120,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
       let hint;
       if(!showDraft)hint="끝날이 첫날보다 빨라요.";
       else if(state.editStay)hint=single?`수정 중 · ${dates}`:`수정 중 · ${dates} (${days}일)`;
-      else if(single)hint=dates+" 선택됨 · 끝날을 더 누르세요";
+      else if(single)hint=dates+" 선택 · 여러 날이면 마지막 날을 누르세요";
       else hint=`${dates} · ${days}일`;
       $("calDraftText").textContent=hint;
       $("calDraftClear").hidden=Boolean(state.editStay);
@@ -237,9 +237,12 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     advance,setDraftRange,clearDraft,
     visitMonth(value){month=value;selected="";render()},
     refresh(days){schedule=days;render()},
-    showSaved(iso,{fromReview=false}={}){
-      if(fromReview)homeMode=false;
+    showSaved(iso,{fromReview=false,fromWeek=false}={}){
+      if(fromReview||fromWeek){homeMode=false;picked.clear()}
       month=iso.slice(0,7);selected=iso;render();
+      if(fromWeek&&!cells.get(iso).records.length&&!cells.get(iso).payCount){
+        newStay(iso,iso,{fromReview:true});return;
+      }
       if(!fromReview)return;
       if(!cells.get(iso).records.length){newStay(iso,iso,{scroll:true,fromReview:true});return}
       const panel=$("calDayDetail");

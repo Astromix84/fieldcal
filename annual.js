@@ -1,6 +1,37 @@
 /* 연말 정리: 도구/연간정리.py 와 같은 규칙(rules.json · rates.csv)으로 브라우저에서 정리해요. */
 if (!document.currentScript?.dataset.expired) {
 document.currentScript.dataset.started = "true";
+// Present a single source list. Keep original inputs, validation messages and help links.
+{
+ const container=document.getElementById('yearInputs');
+ const helper=document.getElementById('yearGuide');
+ const previousHelp=helper.closest('p');
+ container.querySelector('h2').textContent="정리할 파일을 골라 주세요";
+ const selectYear=document.getElementById('aYear').parentElement;
+ selectYear.classList.add('period-row');
+ for(const [id,bank,format] of [['aN26','N26','CSV'],['aWise','Wise','CSV'],['aSorted','Sorted','ZIP']]){
+  const box=document.querySelector('[data-drop="'+id+'"]'),pick=box.querySelector('.file-pick'),title=box.querySelector('.file-title');
+  const upload=box.querySelector('[data-pick]'),help=box.querySelector('details'),helpLink=box.querySelector('.n26-top');
+  help.querySelector('summary').after(helpLink);
+  box.append(help);
+  if(id==="aN26")document.getElementById("lblN26").classList.add("sr-only");
+  const label=title.querySelector('.file-title-text');
+  label.textContent=bank+(id==="aSorted"?" 장부":" 거래내역");
+  const note=document.createElement('small');
+  note.textContent=format+(id==="aWise"?" · 있는 경우":id==="aSorted"?" · 중복 확인용":"");
+  label.append(note);
+  const top=document.createElement("div");top.className="source-row";box.insertBefore(top,title);top.append(title,upload);
+  upload.setAttribute('aria-label',bank+' '+format+' 파일 선택');
+  upload.textContent="파일 선택";
+  if(id==="aSorted")pick.before(helper);
+ }
+ previousHelp.remove();
+ const files=container.querySelector('.files'),status=container.querySelector('.annual-cache');
+ container.insertBefore(status,files.nextSibling);
+ container.after(document.getElementById('yearTools'));
+}
+
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const FC=window.FieldCal;
@@ -1655,7 +1686,7 @@ function showN26Period(){
   const end=Number(year)===now.getFullYear()?now:new Date(Number(year),11,31);
   const day=String(end.getDate()).padStart(2,"0"),month=String(end.getMonth()+1).padStart(2,"0");
   $("aN26Period").textContent=`01.01.${year} – ${day}.${month}.${year}`;
-  $("yearGuide").textContent=year+"년 장부에 이미 적은 거래가 있다면 ‘자료 → Sorted 장부 ZIP’에서 파일을 골라 중복을 확인하세요.";
+  $("yearGuide").textContent=year+"년 장부에 이미 적은 거래가 있으면 이 파일로 중복을 확인해요.";
 }
 showN26Period();
 $("aYear").onchange=()=>{showN26Period();updateSelection()};

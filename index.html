@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="text-scale" content="scale">
 <!-- 휴대폰 맨 위 상태 표시줄을 상단 바와 같은 색으로(토스처럼 이어 보이게) -->
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fdfefe">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f4f6">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17171c">
 <title>현장 달력</title>
 <link rel="icon" type="image/png" href="teal-192.png">
@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="e9d116552d5e">
+<meta name="fieldcal-release" content="5e22cce7a04e">
 </head>
 <body>
 <header class="top">
@@ -27,7 +27,7 @@
         <img class="logo" src="teal-192.png" width="28" height="28" alt="">
         <span id="brandName">현장 달력</span>
       </h1>
-      <button class="settingsLink" type="button" id="settingsLink" aria-haspopup="dialog" aria-controls="settingsDialog">설정</button>
+      <button class="settingsLink" type="button" id="settingsLink" aria-label="설정" aria-haspopup="dialog" aria-controls="settingsDialog">설정</button>
     </div>
     <button type="button" class="state" id="state" aria-haspopup="dialog" aria-controls="storageInfo" aria-live="polite" hidden></button>
     <div id="startup" class="state">
@@ -87,14 +87,14 @@
 <div id="resumeDraft" hidden></div>
 <div class="inapp-warn" id="inappWarn" role="alert" hidden></div>
 <section id="tab-start" class="welcome" aria-label="사용 방식 선택" hidden>
-  <h2>현장 달력을 어떻게<br>사용하시나요?</h2>
-  <p>이 기기에서 자주 할 일을 골라 주세요.<br>어느 쪽에서도 모든 기능을 쓸 수 있어요.</p>
+  <h2>이 기기에서<br>무엇을 자주 하세요?</h2>
+  <p>고른 일에 맞춰 첫 화면이 달라져요.</p>
   <div id="chooseMode"></div>
-  <p class="fineprint">나중에 설정에서 바꿀 수 있어요.</p>
+  <p class="fineprint">두 화면 모두 모든 기능을 쓸 수 있어요.<br>설정에서 언제든 바꿀 수 있어요.</p>
 </section>
 <button id="monthlySendReminder" class="btn tint" type="button" hidden>백업할 기록이 있어요 · 전체 백업 열기</button>
 <section id="tab-today" hidden>
-  <div id="todayBox"></div>
+  <div id="todayBox" aria-live="polite"></div>
 </section>
 <section id="tab-records" hidden></section>
 <section id="tab-overview" hidden></section>
@@ -174,6 +174,7 @@
       </div>
       <p class="full hint" id="dayHelp" style="margin:-2px 0 4px" hidden></p>
       <div class="full trip-only"><label for="cc">출장 나라</label><select id="cc" name="country"></select></div>
+      <button type="button" class="full" id="extraPlace" aria-controls="city client" aria-expanded="false" hidden>도시와 고객사 추가</button>
       <div class="trip-only"><label for="city">도시</label><input id="city" name="city" list="cities" autocomplete="off" placeholder="예: 도시 이름"></div>
       <div class="trip-only"><label for="site">현장 이름 (필수)</label><input id="site" name="site" list="sites" autocomplete="off" placeholder="예: 서부 공장"></div>
       <div class="trip-only"><label for="client">고객사 이름 (선택)</label><input id="client" name="client" list="clients" autocomplete="off" placeholder="예: 고객사 이름"></div>

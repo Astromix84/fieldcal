@@ -346,7 +346,7 @@ function dateNotice(){
       if(date>=s&&date<=e&&row.dayHours)missing+=Number(unknown(row.dayHours))-Number(base);
     }
   }
-  note.textContent=s&&e>=s?[change,overlapText({id:S.editStay,start:s,end:e,kind:kindNow()}),missing&&usesDayHours(kindNow(),s,e,fS.lodging.value)?`외출 시간을 모르는 ${missing}일은 일당 계산을 보류해요.`:""].filter(Boolean).join(" · "):"";
+  note.textContent=s&&e>=s?[change,overlapText({id:S.editStay,start:s,end:e,kind:kindNow()}),missing&&usesDayHours(kindNow(),s,e,fS.lodging.value)?`외출 시간을 나중에 입력하면 ${missing}일분의 일당을 계산해요.`:""].filter(Boolean).join(" · "):"";
   note.hidden=!note.textContent;
 }
 function kindNow(){return fS.kind.value}
@@ -376,7 +376,8 @@ function syncKind(){
   document.querySelectorAll("#dateQuick button[data-dur]").forEach(b=>{
     const dur=b.dataset.dur;
     if(durLabels[dur])b.textContent=durLabels[dur];
-    const pressed=dur==="today"?s===today()&&duration===0:duration===Number(dur);
+    if(dur==="today"){b.textContent="오늘로 설정";b.removeAttribute("aria-pressed");return}
+    const pressed=duration===Number(dur);
     b.setAttribute("aria-pressed",String(pressed));
   });
   info.classList.remove("is-err");
@@ -437,6 +438,7 @@ $("recentSites").addEventListener("click",e=>{
   toast(`'${p.site}' 정보를 채웠어요 · 날짜만 확인하세요`);
 });
 function resetStay(prefill){
+  S.homeStay=null;
   entry.finishTrip();
   clearDraftData("stays");dateMode="";compactDates(false);fS.reset();S.editStay=null;editingOriginal.stays=null;endTouched=false;$("stayTitle").textContent="일정 적기";$("stayCancel").hidden=true;$("stayErr").textContent="";
   const last=[...S.stays].filter(x=>x.kind==="출장").sort((a,b)=>b.start.localeCompare(a.start))[0];
@@ -468,9 +470,9 @@ fS.addEventListener("submit",async e=>{
       if(check!==overlapText(o))throw Error("일정이 달라졌어요. 다시 확인해 주세요.");
       return put("stays",o,{locked:true,expected:original,expectNew:!wasEdit});
     });
-    const todayEntry=(entry.stage||$("tab-cal").classList.contains("simple-day"))&&o.start<=today()&&o.end>=today();
+    const todayEntry=(wasEdit&&S.homeStay===o.id||entry.stage||$("tab-cal").classList.contains("simple-day"))&&o.start<=today()&&o.end>=today();
     resetStay();fS.hidden=true;$("openStay").hidden=false;monthBoard.clearDraft();monthBoard.showSaved(o.start);
-    if(todayEntry&&ui.prefs.mode==="record"){showTab("today");toast(kind+" 일정을 저장했어요.");vibrateStep();return}
+    if(todayEntry&&(ui.prefs.mode==="record"||ui.active==="today")){showTab("today");toast(kind+" 일정을 저장했어요.");vibrateStep();return}
     $("calBoard").scrollIntoView({block:"start"});
     $("todayBox").setAttribute("aria-live","polite");
     if($("calDayDetail").getBoundingClientRect().top>innerHeight-120)$("calDayDetail").scrollIntoView({block:"center"});
@@ -480,7 +482,11 @@ fS.addEventListener("submit",async e=>{
   finally{save.disabled=false}
 });
 $("openStay").onclick=()=>{compactDates(false);$("stayCancel").hidden=false;goToStayForm()};
-$("stayCancel").onclick=()=>{resetStay();monthBoard.clearDraft();fS.hidden=true;$("openStay").hidden=false};
+$("stayCancel").onclick=()=>{
+  const fromToday=!!S.homeStay&&S.homeStay===S.editStay&&ui.active==="cal";
+  resetStay();monthBoard.clearDraft();fS.hidden=true;$("openStay").hidden=false;
+  if(fromToday)showTab("today");
+};
 $("backYear").onclick=async()=>{
   showTab("year");$("backYear").hidden=true;
   await window.FieldCalAnnual.run();
@@ -782,7 +788,17 @@ fP.addEventListener("submit",async e=>{
     const notice=$("paidNotice");notice.hidden=false;
     const action=o.biz==="환불"?"환불받음":o.biz==="개인"?"개인 지출 저장":"지출 저장";
     notice.innerHTML="<strong>"+esc(fmt(o.date)+" · "+o.merchant+" "+o.amount+" "+o.currency+" "+action)+'</strong><div class="row"><button class="btn small tint" data-again>'+fmt(o.date)+' 지출 추가</button><button class="btn small" data-back>달력 보기</button><button class="btn small" data-revert>'+(previous?"수정 전으로":"방금 추가 취소")+'</button></div>';
-    if(rapid)entry.quickSaved(o);
+    if(rapid && o.date===today() && ui.active==="pay"){
+      notice.hidden=true;pendingPay=null;S.recentPay=o;S.previousPay=previous||null;
+      showTab("today");vibrateStep();
+      const line=$("todayBox").querySelector(".just");
+      if(line){
+        if(line.getBoundingClientRect().bottom>innerHeight-document.querySelector("nav.tabs").offsetHeight)line.scrollIntoView({block:"center",behavior:"instant"});
+        line.querySelector(".bill-edit").focus({preventScroll:true});
+      }
+      return;
+    }
+    if(rapid)entry.quickSaved(o,!!previous);
     if(ui.active==="pay")ui.motion.enter(notice);
     if(ui.active==="pay")window.scrollTo({top:0,behavior:"instant"});
     vibrateStep();
@@ -808,6 +824,42 @@ $("paidNotice").onclick=async e=>{
   }catch(err){toast(err.message);return}
   $("paidNotice").hidden=true;
 };
+$("todayBox").addEventListener("click",async e=>{
+  const b=e.target.closest("button");if(!b||b.disabled)return;
+  if(b.dataset.weekDay&&validDate(b.dataset.weekDay)){
+    const d=b.dataset.weekDay;
+    showTab("cal");
+    if(entry.stage||$("tab-cal").classList.contains("simple-day"))return;
+    $("backYear").hidden=true;
+    monthBoard.showSaved(d,{fromWeek:true});
+    const panel=$("calDayDetail").hidden?$("calDraftBar"):$("calDayDetail");
+    if(!panel.hidden){
+      panel.focus({preventScroll:true});
+      if(panel.getBoundingClientRect().bottom>innerHeight-document.querySelector("nav.tabs").offsetHeight)panel.scrollIntoView({block:"center"});
+    }
+    return;
+  }
+  if(b.dataset.fastFix&&b.dataset.fastFix===S.recentPay?.id){
+    if(editPay(b.dataset.fastFix,true)){
+      showTab("pay");entry.showQuick(fP.merchant.value);
+    }
+    return;
+  }
+  if(!b.dataset.undoFast||b.dataset.undoFast!==S.recentPay?.id)return;
+  const target=S.recentPay,previous=S.previousPay;
+  b.disabled=true;
+  try{
+    if(previous)await put("pays",previous,{expected:target});
+    else await del("pays",target.id,{expected:target,quiet:true});
+    if(S.recentPay===target){
+      S.recentPay=null;S.previousPay=null;
+      if(ui.active==="today")ui.render();
+    }
+    toast(previous?"수정 전 금액과 내용으로 되돌렸어요":"방금 적은 지출을 되돌렸어요");
+    $("todayBox").querySelector("[data-fast]")?.focus({preventScroll:true});
+  }catch(error){b.disabled=false;toast(error.message)}
+});
+
 $("payCancel").onclick=()=>resetPay();
 function openReviewPay(id){
   const row=S.pays.find(o=>o.id===id&&isManualPay(o));
@@ -1020,6 +1072,7 @@ function showTab(name,restoring=false,back=false){
   if(name!=="pay"&&$("tab-pay").classList.contains("quick-saved")){
     entry.endQuick();$("paidNotice").hidden=true;pendingPay=null;
   }
+  if(ui.active==="today"&&name!=="today"){S.recentPay=null;S.previousPay=null}
   const page=ui.show(name,restoring,back);
   if(page==="pay")syncPayDetails();
   if(page==="send")renderLastSend();
@@ -1946,6 +1999,7 @@ function backWithin(page){
       offerDrafts(true,"stays");
     }
     $("stayCancel").click();
+    if(ui.active==="today")return true;
     if(stayHere){window.scrollTo({top:0,behavior:"instant"});ui.motion.enter($("calBoard"));return true}
     return false;
   }

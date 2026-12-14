@@ -17,15 +17,16 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     const cur=payCurrency();
     const value=Number(left||0).toLocaleString("ko-KR")+(right!=null?"."+right:"");
     $("quickAmount").textContent=value+({EUR:"€",GBP:"£",KRW:"원"}[cur]||" "+cur);
+    $("quickAmount").classList.toggle("lengthy",$("quickAmount").textContent.length>9);
     $("quickAmount").classList.toggle("empty-value",!s);
     const n=readAmount(),places=cur==="KRW"?0:currencyDigits(cur);
     const bad=right!=null&&(!places||right.length>places);
     $("quickError").textContent=bad?(places?"소수점 아래 "+places+"자리까지만 적어 주세요.":"원화는 소수점을 지워 주세요."):"";
     $("quickSave").disabled=!n||bad||fP.querySelector('[type=submit]').disabled;
-    $("quickSave").textContent=(n&&!bad?money(n,cur)+" ":"")+"기록하기";
+    $("quickSave").textContent=(n&&!bad?money(n,cur)+" ":"")+(S.editPay?"수정하기":"저장하기");
     quick.querySelector('[data-digit="."]').disabled=!places||s.includes(".");
     $("bankNote").hidden=fP.biz.value==="개인"||!["Wise","N26"].includes(fP.paymethod.value);
-    $("quickInfo").textContent=[fmt(fP.date.value),cur,fP.paymethod.value,fP.biz.value].join(" · ");
+    $("quickInfo").textContent=[fP.date.value===today()?"오늘":fmt(fP.date.value),({EUR:"유로",KRW:"원",GBP:"파운드",USD:"달러"})[cur]||cur,fP.paymethod.value,fP.biz.value==="업무"?"업무용":fP.biz.value].join(" · ");
   }
   const opt=(key,title,values,current)=>`<label><span>${title}</span><select aria-label="${title}" id="${key}">${values.map(([v,t])=>`<option value="${esc(v)}" ${v===current?"selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
   function showQuick(name){
@@ -36,21 +37,25 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     const currency=payCurrency();
     const units=[...new Set(["EUR","KRW","USD","CHF","GBP","PLN","SAR","AED",currency])].filter(x=>/^[A-Z]{3}$/.test(x));
     const methods=[...fP.paymethod.options].map(o=>[o.value,o.text]);
+    const ride=({택시:"taxi",기차:"train",주차:"park"})[name];
     quick.innerHTML=`<div class="quick-head">
-      <button class="text-link" data-full>영수증·상세 입력 ${icon("ChevronRight",16)}</button>
-      <h2 id="quickTitle">${expenses[name][0]}, 얼마였나요?</h2>
+      <div class="q-top"><span class="ride ${ride}"><img src="${window.FcArt[ride]}" width="32" height="32" alt=""></span>
+      <button type="button" class="text-link" data-full>영수증·상세 입력 ${icon("ChevronRight",16)}</button></div>
+      <h2 id="quickTitle">${expenses[name][0]}, 얼마였어요?</h2>
       <output id="quickAmount" aria-label="금액"></output></div>
-      <button type="button" id="quickAdjust" class="btn" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span>${icon("Pencil",17)}</button>
+      <button type="button" id="quickAdjust" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span><b id="changeLabel">변경</b></button>
+
+
       <div class="quick-fields" id="quickFields">
         <label><span>쓴 날짜</span><input id="quickDate" aria-label="쓴 날짜" type="date" required value="${esc(fP.date.value)}"></label>
-        ${opt("quickCurrency","화폐 단위",units.map(u=>[u,u]).concat([["other","다른 화폐"]]),currency)}
+        ${opt("quickCurrency","화폐 단위",units.map(u=>[u,({EUR:"유로",KRW:"원",USD:"미국 달러",GBP:"영국 파운드"})[u]||u]).concat([["other","다른 화폐"]]),currency)}
         ${opt("quickMethod","결제수단",methods,fP.paymethod.value)}
         ${opt("quickUse","용도",[["업무","업무 · 교통"],["개인","개인"]],fP.biz.value)}
       </div>
       <p id="bankNote" class="sub-hint">연말에 통장과 연결한 뒤 업무비에 넣어요.</p>
       <p id="quickError" class="err" role="alert"></p>
       <div class="quick-pad" role="group" aria-label="금액 입력">${["1","2","3","4","5","6","7","8","9",".","0","delete"].map(k=>`<button type="button" data-digit="${k}" ${k==="delete"?'aria-label="한 자리 지우기"':""}>${k==="delete"?icon("Delete",25):k}</button>`).join("")}</div>
-      <button class="btn main" id="quickSave"></button><button type="button" class="text-link" data-quit-quick>입력 취소</button>`;
+      <button class="btn main" id="quickSave"></button>`;
     amountLabel();window.scrollTo({top:0,behavior:"instant"});
   }
   function startQuick(name){
@@ -97,6 +102,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     if(b.id==="quickAdjust"){
       const expand=b.getAttribute("aria-expanded")!=="true";
       b.setAttribute("aria-expanded",String(expand));
+      $("changeLabel").textContent=expand?"접기":"변경";
       if(expand)ui.motion.enter($("quickFields"));
       return;
     }
@@ -118,14 +124,14 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     if(!fast)return;
     quick.inert=false;amountLabel();$("quickError").textContent=message;
   }
-  function quickSaved(row){
+  function quickSaved(row,editing=false){
     pay.classList.add("quick-saved");
     $("paidNotice").innerHTML=`<div class="success-icon">${icon("Check",32)}</div>
       <h2>${esc(row.merchant)} ${esc(money(row.amount,row.currency))}<br>기록했어요</h2>
       <p>${esc(fmt(row.date)+" · "+row.method+" · "+row.biz+(row.cat?" · "+row.cat:""))}</p>
       ${["N26","Wise"].includes(row.method)?'<p class="hint">연말 정리에서 통장 거래와 연결해 주세요.</p>':""}
       <button class="btn main" data-today>오늘 기록 보기</button>
-      <div class="row"><button class="btn" data-fix>금액·날짜 수정</button><button class="btn" data-revert>방금 추가 취소</button></div>`;
+      <div class="row"><button class="btn" data-fix>금액·날짜 수정</button><button class="btn" data-revert>${editing?"수정 전으로":"방금 추가 취소"}</button></div>`;
   }
 
   // The standard form stays available for direct entry and editing existing trips.
@@ -137,7 +143,22 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     [review]
   ];
   const common=[fS.querySelector('[aria-label="종류"]'),$("changeDates"),$("dayHelp")];
+  const extra=$("extraPlace");
+  const clearSiteError=()=>{
+    if(stage===1&&fS.site.value.trim()&&$("stayErr").textContent==="현장 이름을 적어 주세요.")$("stayErr").textContent="";
+  };
+  fS.site.addEventListener("input",clearSiteError);
+  $("recentSites").addEventListener("click",()=>queueMicrotask(clearSiteError));
+  extra.onclick=()=>{
+    const open=extra.getAttribute("aria-expanded")!=="true";
+    extra.setAttribute("aria-expanded",String(open));
+    extra.textContent=open?"도시와 고객사 접기":"도시와 고객사 추가";
+    if(open)ui.motion.enter($("city").parentElement);
+  };
   function finishTrip(){
+    dockForm();
+    extra.hidden=true;extra.setAttribute("aria-expanded","false");extra.textContent="도시와 고객사 추가";
+    delete fS.dataset.phase;
     stage=0;startedInCalendar=false;
     cal.classList.remove("guided-trip","simple-day");
     ui.syncHeader();
@@ -151,7 +172,8 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   function reviewContent(){
     const from=fS.start.value,end=fS.end.value||from;
     const count=dnum(end)-dnum(from)+1;
-    const dates=from+(count>1?" ~ "+end:"");
+    const showDate=s=>new Date(s+"T12:00").toLocaleDateString("ko-KR",{month:"long",day:"numeric",...(s.slice(0,4)!==today().slice(0,4)?{year:"numeric"}:{})});
+    const dates=showDate(from)+(count>1?" ~ "+showDate(end):"");
     const line=(title,value,step)=>`<button type="button" class="summary-line" data-stage="${step}"><span>${title}</span><b>${esc(value)}</b>${icon("ChevronRight",17)}</button>`;
     const daily=Object.entries(JSON.parse($("stayDays").value||"{}")).filter(([d])=>d>=from&&d<=end).map(([,answers])=>answers);
     const meals=["b","l","d"].map((k,n)=>{
@@ -178,13 +200,14 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
   function tripStage(n){
     const prev=stage;
     stage=n;
+    fS.dataset.phase=String(n);extra.hidden=n!==1;
     cal.classList.add("guided-trip");progress.hidden=host.hidden=false;review.hidden=n!==4;
     ui.syncHeader();
     $("stayErr").textContent="";
-    $("stayTitle").textContent=["","어디로 출장 가시나요?","언제부터 언제까지인가요?","숙소와 식사를 확인해 주세요","출장 내용을 확인해 주세요"][n];
+    $("stayTitle").textContent=["","어느 현장에 가세요?","언제부터 언제까지인가요?","숙소와 식사를 확인해 주세요","출장 내용을 확인해 주세요"][n];
     const single=fS.start.value===(fS.end.value||fS.start.value);
-    if(n===3&&single)$("stayTitle").textContent="당일 출장 정보를 확인해 주세요";
-    progress.innerHTML=`<div class="line-title"><b>출장 입력 · ${n} / 4</b><button type="button" class="text-link" data-direct>한 화면에서 입력</button></div><progress value="${n}" max="4" aria-label="출장 입력 단계"></progress>`;
+    if(n===3&&single)$("stayTitle").textContent="외출 시간과 식사를 알려 주세요";
+    progress.innerHTML=`<div class="line-title"><b>출장 ${n} / 4</b><button type="button" class="text-link" data-direct>한 화면에서 입력</button></div><progress value="${n}" max="4" aria-label="출장 입력 단계"></progress>`;
     for(const el of common)el.classList.add("offstage");
     for(const [i,group] of groups.entries())for(const el of group)el.classList.toggle("offstage",i+1!==n);
     if(single)$("lodge").parentElement.classList.add("offstage");
@@ -240,17 +263,55 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,validDate,s
     if(!old){prepareLodging();fS.lodging.value=""}
     $("stayCancel").hidden=false;syncKind();goToStayForm();
   }
+  // This is the same validated form used by the calendar, temporarily shown above Today.
+  const daySheet=document.createElement("dialog");
+  daySheet.id="daySheet";daySheet.setAttribute("aria-labelledby","stayTitle");
+  daySheet.setAttribute("data-noswipe","");
+  const whereFormGoes=document.createComment("day editor");
+  fS.before(whereFormGoes);
+  daySheet.innerHTML='<img class="art" width="54" height="54" alt=""><div class="day-date"></div>';
+  document.querySelector("main").append(daySheet);
+  function dockForm(){
+    if(fS.parentNode!==daySheet)return;
+    whereFormGoes.after(fS);fS.hidden=true;
+    if(daySheet.open)daySheet.close();
+  }
+  daySheet.addEventListener("close",()=>{
+    if(fS.parentNode!==daySheet||daySheet.open)return;
+    if($("staySave").disabled){daySheet.showModal();return}
+    if(fS.memo.value.trim()){
+      dockForm();
+      cal.classList.remove("simple-day");
+      $("stayTitle").textContent="일정 적기";$("staySave").textContent="일정 저장";
+      fS.hidden=false;$("openStay").hidden=true;
+      remember("stays");
+      toastDay("메모는 일정 이어 쓰기에 남겨뒀어요");
+      return;
+    }
+    $("stayCancel").click();
+  });
+  function toastDay(msg){window.FieldCal?.toast(msg)}
+  daySheet.addEventListener("cancel",e=>{if($("staySave").disabled)e.preventDefault()});
+  daySheet.addEventListener("click",e=>{
+    if(e.target!==daySheet||$("staySave").disabled)return;
+    const rect=daySheet.getBoundingClientRect();
+    if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)daySheet.close();
+  });
   function startDay(kind){
     if(kind==="출장"){startTrip();return}
-    if(!leaveDraft("stays"))return;
+    if(!leaveDraft("stays")||daySheet.open)return;
     resetStay();fS.kind.value=kind;
-    navigate("cal");syncDraft(true);remember("stays");
+    syncKind();
     cal.classList.add("simple-day");
-    ui.syncHeader();
-    $("stayTitle").textContent=kind==="재택"?"오늘 재택근무를 기록할까요?":"오늘을 휴무로 기록할까요?";
+    daySheet.querySelector("img").src=window.FcArt[kind==="재택"?"laptop":"beach"];
+    daySheet.querySelector(".day-date").textContent=new Date(today()+"T12:00").toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long"});
+    $("stayTitle").textContent=kind==="재택"?"재택근무를 기록할까요?":"휴무로 기록할까요?";
     $("staySave").textContent=kind+" 저장";$("stayCancel").hidden=false;
-    goToStayForm();
+    daySheet.append(fS);fS.hidden=false;
+    daySheet.showModal();$("stayTitle").focus({preventScroll:true});daySheet.scrollTop=0;
   }
+
+
   $("startTrip").onclick=()=>startTrip(!$("calDraftBar").hidden&&!S.editStay&&!!fS.start.value);
   $("todayBox").onclick=e=>{
     const b=e.target.closest("button");if(!b)return;
