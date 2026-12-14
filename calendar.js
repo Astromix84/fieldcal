@@ -353,8 +353,10 @@ function syncDailyControls(){
   const enabled=kindNow()==="출장"&&count>0,days=dayAnswers();
   renderDayRows("Hours",enabled&&fS.lodging.value==="숙박없음",start,count,days);
   renderDayRows("Meals",enabled,start,count,days);
-  $("mealLabel").textContent=count<=1?"숙박비·출장비에 포함된 식사":
-    $("dailyMealsToggle").checked?`선택한 ${count}일의 날짜별 식사`:`선택한 ${count}일 모두에 포함된 식사`;
+  const byDate=count>1&&$("dailyMealsToggle").checked;
+  $("mealLabel").textContent=byDate?"날마다 포함된 식사를 골라 주세요":"숙박비나 출장비에 어떤 식사가 포함됐나요?";
+  $("mealScope").textContent=byDate?"날짜별로 받은 식사만 골라 주세요.":count>1?
+    `선택한 ${count}일에 모두 적용돼요. 포함된 식사가 없으면 비워 두세요.`:"포함된 식사가 없으면 비워 두세요.";
 }
 fS.addEventListener("click",e=>{
   const btn=e.target.closest("[data-days-page]");if(!btn)return;
@@ -471,6 +473,7 @@ $("recentSites").addEventListener("click",e=>{
 });
 function resetStay(prefill){
   S.homeStay=null;
+  $("mealHelp").open=false;
   clearStayError();
   entry.finishTrip();
   clearDraftData("stays");dateMode="";compactDates(false);fS.reset();S.editStay=null;editingOriginal.stays=null;endTouched=false;$("stayTitle").textContent="일정 적기";$("stayCancel").hidden=true;$("stayErr").textContent="";
@@ -690,7 +693,7 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   setPayOptions(vat,[["","미확인"],...rates.map(r=>[r,r])],vatValue);
   vat.disabled=!effective;
   const warnings=[];
-  if(!effective)warnings.push("영수증에 적힌 판매처의 지역을 먼저 고르면 부가세(VAT)를 적을 수 있어요.");
+  if(!effective)warnings.push("구매한 지역을 먼저 고르면 부가세율을 적을 수 있어요.");
   if(effective&&effective!=="독일")warnings.push("해외 영수증의 현지 부가세와 독일 부가세(역과세) 처리는 Sorted에서 확인하세요.");
   if(fP.receipt.value==="없음")warnings.push("영수증이 없으면 부가세 공제가 어려울 수 있어요.");
   $("ownMealHint").hidden=!ownMeal;
@@ -705,8 +708,11 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   fP.querySelector('[type="submit"]').textContent=S.editPay?"수정 내용 저장":noun+" 저장";
   fP.querySelector(".hint").textContent=refund?"업무에 쓴 돈을 돌려받았다면 환불 날짜와 금액을 적어 주세요.":"택시비·숙박비처럼 이미 쓴 돈을 적어 두세요. N26 거래는 연말 정리에서 통장 파일을 넣으면 불러와요.";
   const regionText=region.value==="auto"&&hint?hint.region+"(추천)":(effective||"지역 미확인");
-  const vatText=vat.value?(germanRates.includes(vat.value)?"VAT "+vat.value:vat.value):"VAT 미확인";
-  badge.textContent=!business?"개인 지출":(refund?"업무 환불 · ":"")+(ownMeal?"본인 식사":regionText+" · "+vatText);
+  const vatText=vat.value?(germanRates.includes(vat.value)?"부가세 "+vat.value:vat.value.replace("VAT","부가세")):"세율 미확인";
+  const summary=!business?["개인 지출"]:ownMeal?["본인 식사"]:[
+    refund&&"환불",regionText,vatText,$("pInvoiceDate").value&&"청구서 "+fmt($("pInvoiceDate").value)];
+  if($("p7").value.trim())summary.push("메모 있음");
+  badge.textContent=summary.filter(Boolean).join(" · ");
   badge.dataset.tone=!business?"private":refund?"refund":supplierRegions.includes(region.value)&&vat.value&&!ownMeal?"confirmed":"";
   const amount=readAmount();
   const rate=region.value==="독일"&&germanRates.includes(vat.value)?parseInt(vat.value,10):null;
@@ -715,6 +721,7 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   $("assetHint").hidden=!asset;
   $("assetHint").textContent=asset?"800€가 넘는 장비는 한 번에 비용 처리할지 나눠서 처리할지 Sorted에서 확인하세요.":"";
   $("separateField").hidden=!taxDetails||!S.editPay||S.pays.some(m=>m.id===S.editPay&&m.txKey)||!["N26","Wise"].includes(fP.paymethod.value);
+  entry.syncChoices();
 }
 function clearPayError(){
   const error=$("payErr"),field=fP.querySelector('[aria-errormessage="payErr"]');
@@ -744,6 +751,7 @@ fP.addEventListener("change",e=>{
 });
 function resetPay(date=today()){
   payListOrigin=null;
+  $("taxHelp").open=false;
   entry.endQuick();
   clearDraftData("pays");returnDate="";fP.cat.querySelector("option[data-legacy]")?.remove();
   fP.reset();$("amountHint").textContent="";S.editPay=null;editingOriginal.pays=null;priorHint=null;currencyTouched=false;otherCatExpanded=false;
@@ -863,8 +871,8 @@ $("paidNotice").onclick=async e=>{
 };
 $("todayBox").addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b||b.disabled)return;
-  if(b.dataset.weekDay&&validDate(b.dataset.weekDay)){
-    const d=b.dataset.weekDay;
+  if(validDate(b.dataset.weekDay||b.dataset.homeReview||"")){
+    const d=b.dataset.weekDay||b.dataset.homeReview;
     showTab("cal");
     if(entry.stage||$("tab-cal").classList.contains("simple-day"))return;
     $("backYear").hidden=true;
@@ -877,8 +885,9 @@ $("todayBox").addEventListener("click",async e=>{
     return;
   }
   if(b.dataset.fastFix&&b.dataset.fastFix===S.recentPay?.id){
+    const origin=b.querySelector(".ride img")?.getBoundingClientRect();
     if(editPay(b.dataset.fastFix,true)){
-      showTab("pay");entry.showQuick(fP.merchant.value);
+      showTab("pay");entry.showQuick(fP.merchant.value,origin);
     }
     return;
   }
@@ -922,7 +931,7 @@ function openReviewPay(id){
   if(!editPay(row.id,true))return;
   showTab("pay");
   $("payMoreDetails").open=true;
-  const check=$("separateField").hidden?fP.paymethod:$("pSeparate");
+  const check=$("separateField").hidden?($("choose-p4")||fP.paymethod):$("pSeparate");
   check.focus({preventScroll:true});check.scrollIntoView({block:"center"});
 }
 function editPay(id,fromReview=false){
@@ -1004,8 +1013,8 @@ function visiblePayRows(){
 function payCardMeta(o){
   const parts=[];
   if(isManualPay(o)&&["업무","환불"].includes(o.biz)&&o.cat!=="본인 식사"){
-    parts.push(o.region||(o.regionHint?o.regionHint+"(추천)":"지역 미확인"),
-      o.vat?(germanRates.includes(o.vat)?"VAT "+o.vat:o.vat):"VAT 미확인");
+    parts.push(!o.receipt&&"영수증 미확인",o.region||(o.regionHint?o.regionHint+"(추천)":"지역 미확인"),
+      o.vat?(germanRates.includes(o.vat)?"부가세 "+o.vat:String(o.vat).replace("VAT","부가세")):"세율 미확인");
     if(o.invoiceDate&&o.invoiceDate!==o.date)parts.push("청구서 "+fmt(o.invoiceDate));
   }
   if(o.memo&&o.memo!=="연말 정리에서 표시")parts.push(o.memo);
@@ -1930,7 +1939,7 @@ function snapshotDrafts(){
           pending.dataset.key=separate;
         }
       }
-      const fields=Array.from(form.elements).filter(el=>el.name||el.id).map(el=>[el.id,el.name,el.value,el.checked]);
+      const fields=Array.from(form.elements).filter(el=>el.tagName!=="BUTTON"&&(el.name||el.id)).map(el=>[el.id,el.name,el.value,el.checked]);
       const text=JSON.stringify({fields,orig:editingOriginal[col],returnDate,at:Date.now(),mode:dateMode,detailsOpen:$("payMoreDetails").open,
         stage:col==="stays"?entry.stage:0,quick:col==="pays"?entry.fast:""});
       sessionStorage.setItem(draftKey+col,text);
@@ -1968,6 +1977,8 @@ async function offerDrafts(recheck=false,ownDraft=""){
     if(!d?.fields||dirty.has(col))continue;
     const row=document.createElement("div"),stay=col==="stays";
     row.dataset.draft=col;row.dataset.key=key;
+    const draftDate=Array.isArray(d.fields)&&d.fields.find(field=>field?.[0]===(stay?"s1":"p1"))?.[2];
+    if(/^\d{4}-\d{2}-\d{2}$/.test(draftDate))row.dataset.date=draftDate;
     row.innerHTML='<button type="button" data-resume>'+(stay?"일정":"지출")+' 이어 쓰기</button><button type="button" data-discard>초안 버리기</button>';
     $("resumeDraft").append(row);syncDraftRows();
     row.onclick=e=>{
@@ -2078,7 +2089,7 @@ function setupFlow(){
 // unfinished schedule with the same snapshot mechanism as a page refresh.
 function backWithin(page){
   if(page==="round")return window.FieldCalAnnual?.back?.();
-  if(page==="transactions"&&$("txDetail")){$("txDetail").previousElementSibling.click();return true}
+  if(page==="transactions"&&$("txDetail")){$("txRows").querySelector('[data-tx][aria-expanded="true"]')?.click();return true}
   if(page==="pay"){
     const confirm=$("payList").querySelector(".confirm [data-no]");
     if(confirm){confirm.click();return true}

@@ -7,9 +7,153 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   const quick=$("quickEntry"),cal=$("tab-cal"),pay=$("tab-pay");
   let stage=0,fast="",startedInCalendar=false;
   const expenses={택시:["택시비","교통"],기차:["기차표","교통"],주차:["주차비","교통"]};
+  // Keep the original form values as the single source for drafts, validation,
+  // native fallback and exports. The sheet commits only on an explicit option tap.
+  const sheet=$("choiceSheet"),grip=$("choiceGrip"),list=$("choiceList");
+  const currencies={EUR:"유로",KRW:"원",GBP:"영국 파운드",USD:"미국 달러",SAR:"사우디 리얄",CHF:"스위스 프랑",PLN:"폴란드 즈워티",AED:"아랍에미리트 디르함",QAR:"카타르 리얄"};
+  const pickers={p3:"화폐 단위",p4:"결제수단",quickCurrency:"화폐 단위",quickMethod:"결제수단",quickUse:"용도",quickReceipt:"영수증 보관"};
+  const receipts=[["","아직 확인하지 않았어요"],["있음","보관하고 있어요"],["없음","없어요"]];
+  let choice=null,drag=null;
+  const getValue=key=>key==="quickReceipt"?fP.receipt.value:$(key).value;
+  function syncChoices(){
+    for(const [key,title] of Object.entries(pickers)){
+      const button=$("choose-"+key);
+      if(!button)continue;
+      const value=getValue(key);
+      let label;
+      if(key==="quickReceipt"){
+        button.closest("label").hidden=fP.biz.value==="개인";
+        label=value||"미확인";
+      }else{
+        const source=$(key);
+        button.disabled=source.disabled;
+        label=source.selectedOptions[0]?.text||value;
+        if(key==="p3"&&currencies[value])label=currencies[value]+" ("+value+")";
+      }
+      const field=button.querySelector(".choice-value");
+      if(field.textContent!==label)field.textContent=label;
+      button.setAttribute("aria-label",title+" · "+label);
+    }
+  }
+  function useChoices(keys){
+    if(!sheet?.showModal)return;
+    for(const key of keys){
+      const source=$(key);
+      if(!source||$("choose-"+key))continue;
+      const receipt=key==="quickReceipt",button=document.createElement("button");
+      button.type="button";button.id="choose-"+key;button.dataset.choiceFor=key;
+      button.className="choice-value-button";
+      button.setAttribute("aria-haspopup","dialog");button.setAttribute("aria-controls",sheet.id);
+      button.setAttribute("aria-expanded","false");
+      button.innerHTML='<span class="choice-value"></span>'+icon("ChevronDown",18);
+      if(receipt)source.replaceWith(button);
+      else{
+        const label=source.labels[0];
+        source.before(button);
+        if(label){
+          if(label.contains(source))label.after(source);
+          label.htmlFor=button.id;
+        }
+        source.classList.add("choice-source","sr-only");
+        source.tabIndex=-1;source.setAttribute("aria-hidden","true");
+      }
+      button.onclick=()=>openChoices(key,button);
+    }
+    syncChoices();
+  }
+  function openChoices(key,button){
+    if(sheet.open||button.disabled)return;
+    const receipt=key==="quickReceipt",currency=key==="p3"||key==="quickCurrency";
+    const values=receipt?receipts:[...$(key).options].filter(o=>!o.disabled).map(o=>[o.value,
+      currency&&currencies[o.value]?currencies[o.value]+" ("+o.value+")":o.value==="기타"&&currency?"통화 코드 직접 입력":o.text]);
+    choice={key,button,values};
+    $("choiceTitle").textContent=receipt?"영수증을 보관하고 있나요?":currency?"어떤 화폐로 냈나요?":key==="quickUse"?"어디에 쓴 돈인가요?":"어떻게 결제했나요?";
+    list.replaceChildren();
+    for(const [i,[value,label]] of values.entries()){
+      const row=document.createElement("button");
+      const current=value===getValue(key);
+      row.type="button";row.dataset.choiceIndex=i;
+      row.setAttribute("aria-pressed",String(current));
+      const name=document.createElement("span");name.textContent=label;row.append(name);
+      if(current)row.insertAdjacentHTML("beforeend",icon("Check",22));
+      list.append(row);
+    }
+    button.setAttribute("aria-expanded","true");
+    sheet.style.removeProperty("translate");
+    sheet.showModal();
+    const current=list.querySelector('[aria-pressed="true"]')||list.firstElementChild;
+    current?.focus({preventScroll:true});
+    list.scrollTop=current?Math.max(0,current.offsetTop-list.offsetTop-list.clientHeight/2):0;
+    ui.motion.animate(sheet,[{transform:"translateY(28px)",opacity:.72},{transform:"none",opacity:1}],225);
+  }
+  function resetChoice(){
+    drag=null;sheet.style.removeProperty("translate");
+    if(!choice)return;
+    const opener=choice.button;
+    choice=null;opener.setAttribute("aria-expanded","false");
+    if(opener.isConnected&&opener.getClientRects().length)opener.focus({preventScroll:true});
+  }
+  function closeChoices(){
+    if(sheet.open)sheet.close();
+    resetChoice();
+  }
+  sheet.addEventListener("close",()=>{if(!sheet.open)resetChoice()});
+  $("choiceClose").onclick=closeChoices;
+  sheet.addEventListener("click",e=>{
+    if(e.target!==sheet)return;
+    const r=sheet.getBoundingClientRect();
+    if(e.clientY<r.top||e.clientX<r.left||e.clientX>r.right||e.clientY>r.bottom)closeChoices();
+  });
+  list.onclick=e=>{
+    const target=e.target.closest("button[data-choice-index]");
+    if(!target||!choice||!sheet.open)return;
+    const {key,values}=choice;
+    const [value]=values[Number(target.dataset.choiceIndex)];
+    const same=value===getValue(key);
+    closeChoices();
+    if(same)return;
+    if(key==="quickReceipt"){
+      const radio=[...fP.querySelectorAll('[name="receipt"]')].find(r=>r.value===value);
+      radio?.click();amountLabel();remember("pays");
+    }else{
+      const source=$(key);
+      source.value=value;
+      source.dispatchEvent(new Event("input",{bubbles:true}));
+      source.dispatchEvent(new Event("change",{bubbles:true}));
+      if(key==="p3"&&value==="기타")$("pCurrencyCode").focus();
+    }
+    syncChoices();
+  };
+  list.onkeydown=e=>{
+    if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key))return;
+    e.preventDefault();
+    const last=list.children.length-1,i=Number(e.target.closest("button")?.dataset.choiceIndex||0);
+    const to=e.key==="Home"?0:e.key==="End"?last:Math.min(last,Math.max(0,i+(e.key==="ArrowDown"?1:-1)));
+    list.children[to]?.focus();
+  };
+  grip.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0||e.target.closest("button"))return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,dy:0};
+    grip.setPointerCapture?.(e.pointerId);
+  };
+  grip.onpointermove=e=>{
+    if(e.pointerId!==drag?.id)return;
+    drag.dy=Math.max(0,e.clientY-drag.y);
+    if(!ui.motionOff())sheet.style.translate="0 "+drag.dy+"px";
+  };
+  grip.onpointerup=e=>{
+    if(e.pointerId!==drag?.id)return;
+    const {dy,x}=drag;drag=null;sheet.style.removeProperty("translate");
+    if(dy>=65&&dy>Math.abs(e.clientX-x)*1.5)closeChoices();
+    else if(dy)ui.motion.animate(sheet,[{translate:"0 "+dy+"px"},{translate:"0 0"}],145);
+  };
+  grip.onlostpointercapture=grip.onpointercancel=()=>{drag=null;sheet.style.removeProperty("translate")};
+  useChoices(["p3","p4"]);
   function endQuick(){
+    if(choice)closeChoices();
     fast="";quick.inert=false;quick.replaceChildren();quick.hidden=true;
     fP.hidden=false;pay.classList.remove("quick-mode","quick-saved");
+    ui.syncHeader();
   }
   function amountLabel(typed=false){
     const s=fP.amount.value;
@@ -22,7 +166,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       const digit=document.createElement("span");
       digit.className="new-digit";digit.textContent=value.slice(-1);
       output.replaceChildren(value.slice(0,-1),digit,unit);
-      ui.motion.animate(digit,[{opacity:.55,transform:"translateY(3px)"},{opacity:1,transform:"none"}],120);
+      ui.motion.animate(digit,[{opacity:.84},{opacity:1}],95);
     }else output.textContent=value+unit;
     $("quickAmount").classList.toggle("lengthy",$("quickAmount").textContent.length>9);
     $("quickAmount").classList.toggle("empty-value",!s);
@@ -33,13 +177,15 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     $("quickSave").textContent=(n&&!bad?money(n,cur)+" ":"")+(S.editPay?"수정하기":"저장하기");
     quick.querySelector('[data-digit="."]').disabled=!places||s.includes(".");
     $("bankNote").hidden=fP.biz.value==="개인"||!["Wise","N26"].includes(fP.paymethod.value);
-    $("quickInfo").textContent=[fP.date.value===today()?"오늘":fmt(fP.date.value),({EUR:"유로",KRW:"원",GBP:"파운드",USD:"달러"})[cur]||cur,fP.paymethod.value,fP.biz.value==="업무"?"업무용":fP.biz.value].join(" · ");
+    $("quickInfo").textContent=[fP.date.value===today()?"오늘":fmt(fP.date.value),({EUR:"유로",KRW:"원",GBP:"파운드",USD:"달러"})[cur]||cur,fP.paymethod.value,fP.biz.value==="업무"?"업무용":fP.biz.value,fP.biz.value!=="개인"&&fP.receipt.value&&"영수증 "+fP.receipt.value].filter(Boolean).join(" · ");
+    syncChoices();
   }
   const opt=(key,title,values,current)=>`<label><span>${title}</span><select aria-label="${title}" id="${key}">${values.map(([v,t])=>`<option value="${esc(v)}" ${v===current?"selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
-  function showQuick(name){
+  function showQuick(name,origin){
     if(!Object.hasOwn(expenses,name))return;
     fast=name;
     pay.classList.add("quick-mode");
+    ui.syncHeader();
     fP.hidden=true;quick.hidden=false;
     const currency=payCurrency();
     const units=[...new Set(["EUR","KRW","USD","CHF","GBP","PLN","SAR","AED",currency])].filter(x=>/^[A-Z]{3}$/.test(x));
@@ -58,23 +204,21 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
         ${opt("quickCurrency","화폐 단위",units.map(u=>[u,({EUR:"유로",KRW:"원",USD:"미국 달러",GBP:"영국 파운드"})[u]||u]).concat([["other","다른 화폐"]]),currency)}
         ${opt("quickMethod","결제수단",methods,fP.paymethod.value)}
         ${opt("quickUse","용도",[["업무","업무 · 교통"],["개인","개인"]],fP.biz.value)}
+        <label class="quick-receipt" hidden><span>영수증 보관</span><span id="quickReceipt"></span></label>
       </div>
       <p id="bankNote" class="sub-hint">연말에 통장과 연결한 뒤 업무비에 넣어요.</p>
       <p id="quickError" class="err" role="alert"></p>
       <div class="quick-pad" role="group" aria-label="금액 입력">${["1","2","3","4","5","6","7","8","9",".","0","delete"].map(k=>`<button type="button" data-digit="${k}" ${k==="delete"?'aria-label="한 자리 지우기"':""}>${k==="delete"?icon("Delete",25):k}</button>`).join("")}</div>
       <button class="btn main" id="quickSave"></button>`;
+    useChoices(["quickCurrency","quickMethod","quickUse","quickReceipt"]);
     amountLabel();window.scrollTo({top:0,behavior:"instant"});
     const vehicle=quick.querySelector(".q-top img");
-    const entryFrames={
-      "택시":[{transform:"translateX(-6px) scale(.9)"},{transform:"translateX(1px) scale(1.04)",offset:.63},{transform:"none"}],
-      "기차":[{transform:"translateY(-5px) scale(.78)",opacity:.55},{transform:"translateY(1px) scale(1.02)",opacity:1,offset:.72},{transform:"none"}],
-      "주차":[{transform:"translateX(-8px)"},{transform:"translateX(1px) rotate(3deg)",offset:.67},{transform:"none"}]
-    };
-    ui.motion.animate(vehicle,entryFrames[name],390,{fill:"backwards",delay:60});
+    ui.motion.carry(origin,vehicle);
   }
-  function startQuick(name){
+  function startQuick(name,button){
+    const origin=button?.querySelector(".ride img")?.getBoundingClientRect();
     if(!Object.hasOwn(expenses,name)||!openPayForDate(today()))return;
-    fP.merchant.value=name;fP.cat.value=expenses[name][1];syncPayDetails();showQuick(name);
+    fP.merchant.value=name;fP.cat.value=expenses[name][1];syncPayDetails();showQuick(name,origin);
   }
   function digit(value){
     if(!fast||$("quickSave").disabled&&fP.querySelector("[type=submit]").disabled)return;
@@ -101,7 +245,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       $("quickCurrency").value=cur;
     }
     if(id==="quickCurrency"){
-      if(value==="other"){toFull();fP.currency.focus();return}
+      if(value==="other"){toFull();($("choose-p3")||fP.currency).focus();return}
       const custom=![...fP.currency.options].some(o=>o.value===value);
       fP.currency.value=custom?"기타":value;
       $("pCurrencyCode").value=custom?value:"";fP.currency.dispatchEvent(new Event("change",{bubbles:true}));
@@ -140,6 +284,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   }
   function quickSaved(row,editing=false){
     pay.classList.add("quick-saved");
+    ui.syncHeader();
     $("paidNotice").innerHTML=`<div class="success-icon">${icon("Check",32)}</div>
       <h2>${esc(row.merchant)} ${esc(money(row.amount,row.currency))}<br>기록했어요</h2>
       <p>${esc(fmt(row.date)+" · "+row.method+" · "+row.biz+(row.cat?" · "+row.cat:""))}</p>
@@ -327,7 +472,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   $("todayBox").onclick=e=>{
     const b=e.target.closest("button");if(!b)return;
     if(b.dataset.kind)startDay(b.dataset.kind);
-    if(b.dataset.fast)startQuick(b.dataset.fast);
+    if(b.dataset.fast)startQuick(b.dataset.fast,b);
     if(b.hasAttribute("data-today-pay"))openPayForDate(today());
   };
   fS.addEventListener("click",e=>{
@@ -356,7 +501,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     if(stage<=1)return false;
     tripStage(stage-1);remember("stays");return true;
   }
-  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,tripNext,restore,previousStep,
+  return {endQuick,startQuick,showQuick,quickSaved,quickFailed,finishTrip,startTrip,tripNext,restore,previousStep,syncChoices,
     get startedInCalendar(){return startedInCalendar},
     get stage(){return stage},get fast(){return fast}};
 };

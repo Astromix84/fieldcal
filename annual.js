@@ -21,13 +21,8 @@ document.currentScript.dataset.started = "true";
   note.textContent=format+(id==="aWise"?" · 사용한 경우":id==="aSorted"?" · 기존 거래와 중복 확인":" · 입출금 분류");
   label.append(note);
   const top=document.createElement("div");top.className="source-row";box.insertBefore(top,title);top.append(title,upload);
-  upload.setAttribute('aria-label',bank+' '+format+' 파일 선택');
-  upload.textContent="파일 선택";
   const state=document.createElement("p");
   state.id=id+"Retention";state.className="file-retention";state.hidden=true;pick.after(state);
-  const remove=pick.querySelector("[data-clear]");
-  remove.textContent="목록에서 빼기";
-  remove.setAttribute("aria-label",bank+" 파일을 이 탭의 목록에서 빼기");
   if(id==="aSorted")pick.before(helper);
  }
  previousHelp.remove();
@@ -704,7 +699,14 @@ let revision=0;
 const downloadedCSVs=new Set();
 const sortedCSV=items=>toCSV(["Date","Description","Amount"],items);
 const csvMark=(category,content)=>category+"\n"+content;
-function invalidate(resetCache=false){
+function processing(on){
+  A.processing=on;
+  $("aGo").disabled=on||D.busy;
+  $("aGo").setAttribute("aria-busy",String(on));
+  $("aGo").textContent=on?"자료를 정리하고 있어요…":"파일 확인하고 거래 분류 시작";
+}
+function invalidate(resetCache=false,loading=false){
+  processing(loading);
   revision++;A.out=null;batch=[];$("yearSteps").hidden=true;$("undoBatch").hidden=true;
   downloadedCSVs.clear();
   D.cards=[];D.hist=[];D.states.clear();D.next=0;D.later=0;D.n={yes:0,no:0};
@@ -725,12 +727,28 @@ function invalidate(resetCache=false){
 }
 async function run(){
   await restoringFiles;
-  if(D.busy)return;
-  invalidate(false);
-  try{refreshInputs()}catch(error){$("aMsg").textContent=error.message;return}
+  if(D.busy||A.processing)return;
+  // A delayed cross-tab write can invalidate the old result synchronously.
+  // Pin the revision only after that sync so the new calculation is not discarded.
+  try{refreshInputs()}catch(error){
+    invalidate();$("aMsg").textContent=error.message;$("aMsg").classList.add("file-error");
+    $("aGo").textContent="다시 정리하기";return;
+  }
+  invalidate(false,true);
   const current=revision;
-  try{await calculate(current,false)}catch(e){
-    if(current===revision)$("aMsg").textContent="정리할 파일을 읽지 못했어요. 원본 파일과 정리할 해를 확인해주세요.";
+  try{
+    await calculate(current,false);
+  }catch(e){
+    if(current===revision)$("aMsg").textContent="파일을 끝까지 읽지 못했어요. 파일과 연도를 확인하고 다시 시도해 주세요.";
+  }finally{
+    if(current===revision){
+      processing(false);
+      if(!A.out){
+        $("aMsg").classList.add("file-error");
+        $("aGo").textContent="다시 정리하기";
+        FC.ui.render();
+      }
+    }
   }
 }
 async function loadInputs(year){
@@ -756,7 +774,9 @@ async function loadInputs(year){
 async function calculate(current,silent){
   const year=$("aYear").value,msg=$("aMsg");
   if(!silent)msg.textContent="정리하는 중…";
-  try{await loadRef()}catch(e){if(current===revision)msg.textContent="규칙 파일을 못 불러왔어요. 인터넷 연결을 확인해주세요.";return}
+  try{await loadRef()}catch(e){if(current===revision)msg.textContent=navigator.onLine===false?
+    "오프라인에서 필요한 자료를 찾지 못했어요. 인터넷에 연결한 뒤 다시 시도해 주세요.":
+    "정리 기준을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.";return}
   if(current!==revision)return;
   const parsed=await loadInputs(year);
   if(current!==revision)return;
@@ -880,7 +900,8 @@ async function calculate(current,silent){
   }
   const keys=await pathGuide.keysFor(rows);
   if(current!==revision)return;
-  const summary={income:incC,cost:confirmedC+pdC+hoC,left:chk.length,dupes:rec.filter(r=>r[0].includes("후보")).length,
+  const empty=!rows.length&&!FC.stays.some(s=>s.start.slice(0,4)<=year&&s.end.slice(0,4)>=year);
+  const summary={empty,income:incC,cost:confirmedC+pdC+hoC,left:chk.length,dupes:rec.filter(r=>r[0].includes("후보")).length,
     errors:errors.length,omissions:inputAudit.length+missingLodging+fxMiss.size,missingMonths:missingMonths.length};
   A.out={year,sheets,groups,compared,fresh,rec,pending,pendingC,calendarIssues,allowanceNotes,rows,chk,summary,
     pdCSV:toCSV(["Date","Amount","Country code","Country (BMF)","Description"],pdRows)};
@@ -938,8 +959,10 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     [provisional?"예상 이익 (추천 포함)":"예상 이익",profit,profit<0?"stat-neg":""],
     ["분류할 거래",chk.length+"건",chk.length?"stat-warn":""]
   ];
-  $("aSum").innerHTML='<div class="stat">'+stats
-    .map(([k,v,tone])=>`<div class="${tone}"><b>${typeof v==="number"?esc(eur(cents(v)))+"€":esc(v)}</b><span>${k}</span></div>`).join("")+"</div>"+
+  const metrics=A.out.summary.empty?FC.ui.notice(errors.length?"error":"empty",errors.length?"자료를 확인해 주세요":A.out.year+"년에 정리할 일정이나 거래가 없어요",
+    "선택한 연도와 통장 파일의 거래 날짜를 확인해 주세요.",'<button type="button" class="btn small tint" data-year-jump="aYear">연도와 파일 확인</button>'):
+    '<div class="stat">'+stats.map(([k,v,tone])=>`<div class="${tone}"><b>${typeof v==="number"?esc(eur(cents(v)))+"€":esc(v)}</b><span>${k}</span></div>`).join("")+"</div>";
+  $("aSum").innerHTML=metrics+
     (provisional?`<p class="note" id="aConfirmedCosts"><b>확정 업무비용 ${eur(confirmed)}€</b> · 확정 비용만 뺀 이익 ${eur(cents(income)-confirmed)}€`+
       (A.out.pending.length?`<br>업무비로 확정할 거래 ${A.out.pending.length}건 · ${eur(A.out.pendingC)}€<br>추천 거래는 확정해야 파일에 들어가요.`:"")+"</p>":"")+
     costSources(rows,travel,home)+
@@ -947,6 +970,9 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     (errors.length?`<ul class="warn" aria-label="파일과 설정 오류">${errors.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:"")+
     (missingMonths.length?`<details id="aMissingMonths"><summary>N26 거래가 없는 달이 있어요. 조회 기간을 확인해 주세요.</summary><p>${esc(A.out.year)}년 거래 0건인 달 · ${missingMonths.map(m=>m+"월").join(", ")}</p></details>`:"")+
     (warn.length?`<ul class="annual-advice" aria-label="확인할 내용">${warn.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:"");
+  $("aSum").querySelectorAll(".stat b").forEach((el,i)=>{
+    if(el.textContent.includes("€"))FC.ui.motion.amount("annual"+i,A.out.year,el);
+  });
   if(A.out.calendarIssues.length){
     const items=A.out.calendarIssues.map(([date,text])=>
       `<li><span><b>${esc(date)}</b> · ${esc(text)}</span> <button class="btn small tint" type="button" data-cal-date="${esc(date)}" aria-label="${esc(date)} 달력 열기">달력 열기</button></li>`).join("");
@@ -1012,7 +1038,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     });
     const remaining=indexed.length-visible.length;
     const more=remaining?`<div class="row"><button type="button" class="btn" style="flex:1" data-more>다음 ${Math.min(80,remaining)}건 보기 (남은 ${remaining}건)</button></div>`:"";
-    const empty=q&&!items.length?`<div class="empty">검색 결과가 없어요.<div class="row" style="justify-content:center"><button type="button" class="btn small tint" data-clear-q>확인할 거래 전체 보기 (${chk.length}건)</button></div></div>`:"";
+    const empty=q&&!items.length?FC.ui.notice("search","검색 결과가 없어요","가게 이름이나 메모를 바꿔 보세요.",`<button type="button" class="btn small tint" data-clear-q>확인할 거래 전체 보기 (${chk.length}건)</button>`):"";
     const list=$("aChkList");
     if(list){list.innerHTML=items.join("")+empty+more;list.onchange()}
   }
@@ -1550,6 +1576,12 @@ function assignFiles(id,files){
 }
 function showFileState(id,files,problem="",checking=false){
   const label=$(id+"n"),clear=document.querySelector('[data-clear="'+id+'"]');
+  const upload=document.querySelector('[data-pick="'+id+'"]'),bank=id.slice(1);
+  const multiple=files.length>1;
+  upload.textContent=multiple?"전체 교체":"파일 선택";
+  upload.setAttribute("aria-label",bank+(id==="aSorted"?" ZIP":" CSV")+" "+upload.textContent);
+  clear.textContent=multiple?files.length+"개 모두 빼기":"목록에서 빼기";
+  clear.setAttribute("aria-label",bank+" 파일 "+clear.textContent);
   const has=files.length>0;
   label.textContent=has?(files.length>1?files.length+"개 · ":"")+files.map(f=>f.name).join(", ")+(checking?" · 확인 중":""):"선택된 파일 없음";
   label.classList.toggle("has-files",has&&!problem&&!checking);
@@ -1566,6 +1598,46 @@ function showFileState(id,files,problem="",checking=false){
   alert.textContent=problem;alert.hidden=!problem;
   $(id).setAttribute("aria-invalid",String(!!problem));
   $(id+"Move")?.setAttribute("hidden","");
+  $(id+"Fixes").replaceChildren();
+  $(id+"Fixes").hidden=true;
+}
+function repairFiles(id,files,indices,version){
+  const box=$(id+"Fixes");
+  for(const index of indices){
+    const file=files[index],group=document.createElement("div");
+    const picker=document.createElement("input"),button=document.createElement("button");
+    picker.type="file";picker.hidden=true;picker.accept=$(id).accept;
+    picker.dataset.replaceIndex=String(index);
+    button.type="button";button.className="btn tint small";
+    button.dataset.retryFile=id;
+    const title=id.slice(1)+" "+(files.length>1?(index+1)+"번째 ":"")+file.name;
+    button.textContent=files.length===1?"이 파일 다시 선택":"이 파일만 다시 선택";
+    button.setAttribute("aria-label",title+" "+button.textContent);
+    button.setAttribute("aria-describedby",id+"Problem");
+    if(files.length>1){
+      const label=document.createElement("span");label.textContent=(index+1)+". "+file.name;group.append(label);
+    }
+    const update=replacement=>{
+      // The tab may have been reset while the system file picker was open.
+      if(fileVersion!==version||slotFiles(id)[index]!==file)return;
+      const next=[...files];
+      if(replacement)next[index]=replacement;else next.splice(index,1);
+      assignFiles(id,next);updateSelection(false,id);
+      document.querySelector('[data-pick="'+id+'"]').focus({preventScroll:true});
+    };
+    button.onclick=()=>picker.click();
+    picker.onchange=()=>{if(picker.files.length)update(picker.files[0])};
+    group.append(button,picker);
+    if(files.length>1){
+      const remove=document.createElement("button");
+      remove.type="button";remove.className="btn small";
+      remove.setAttribute("aria-label",title+" 이 파일만 빼기");
+      remove.textContent="이 파일만 빼기";remove.onclick=()=>update(null);
+      group.append(remove);
+    }
+    box.append(group);
+  }
+  box.hidden=!box.childElementCount;
 }
 function readBankFiles(id,texts,files,year){
   const audit=[],names=files.map(f=>f.name);
@@ -1577,17 +1649,25 @@ async function validateSlot(id,year,version){
   const files=slotFiles(id);
   showFileState(id,files,"",true);
   if(!files.length)return "";
-  let problem="",move=false;
+  let problem="",move=false,invalid=[];
   const other=id==="aN26"?"aWise":"aN26";
   try{
     if(id==="aSorted")await loadSorted(files[0],year);
     else{
-      const texts=await Promise.all(files.map(f=>f.text()));
-      const issues=readBankFiles(id,texts,files,year);
+      const reads=await Promise.allSettled(files.map(f=>f.text()));
+      if(version!==fileVersion)return "";
+      const texts=reads.map(r=>r.status==="fulfilled"?r.value:"");
+      // Index each input separately for repairs, even if two CSVs have the same name.
+      const issues=files.flatMap((file,i)=>{
+        const errors=reads[i].status==="rejected"?[[file.name,0,"파일 오류","파일을 열지 못했어요."]]:
+          readBankFiles(id,[texts[i]],[file],year);
+        if(errors.length)invalid.push(i);
+        return errors;
+      });
       if(issues.length){
-        move=issues.length===files.length&&!readBankFiles(other,texts,files,year).length;
+        move=invalid.length===files.length&&reads.every(r=>r.status==="fulfilled")&&!readBankFiles(other,texts,files,year).length;
         const name=other.slice(1);
-        problem=move?name+" 파일이에요. "+name+" 칸으로 옮겨 주세요.":issues.map(r=>r[0]+" · "+r[3]).join(" ");
+        problem=move?name+" 파일이에요. "+name+" 칸으로 옮겨 주세요.":issues.map(r=>r[0]+" · "+r[3].replace("파일을 제외했어요.","이 파일은 계산에서 빠져요.")).join(" ");
       }
     }
   }catch(error){
@@ -1595,6 +1675,7 @@ async function validateSlot(id,year,version){
   }
   if(version!==fileVersion)return "";
   showFileState(id,files,problem);
+  if(problem)repairFiles(id,files,invalid.length?invalid:files.map((_,i)=>i),version);
   if(move)$(id+"Move").hidden=false;
   return problem;
 }
@@ -1700,6 +1781,8 @@ for(const id of fileIds){
   const out=$(id+"n"),pick=out.parentElement;
   const alert=document.createElement("p");alert.id=id+"Problem";alert.className="file-error";alert.hidden=true;
   alert.setAttribute("role","alert");pick.after(alert);
+  const fixes=document.createElement("div");
+  fixes.id=id+"Fixes";fixes.className="file-repairs";fixes.hidden=true;alert.after(fixes);
   const upload=document.querySelector('[data-pick="'+id+'"]');
   const described=out.id+" "+alert.id+" "+id+"Retention";
   $(id).setAttribute("aria-describedby",described);
@@ -1726,6 +1809,7 @@ for(const id of fileIds){
     assignFiles(id,[]);updateSelection();upload.focus({preventScroll:true});
     FC.toast(id.slice(1)+" 파일을 목록에서 뺐어요. 원본은 그대로예요.");
   };
+  showFileState(id,slotFiles(id));
 }
 $("clearAnnualFiles").onclick=()=>{
   for(const id of fileIds)assignFiles(id,[]);

@@ -72,17 +72,18 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     const backup=!!(out?.compared);
     const issues=s?s.omissions+out.calendarIssues.length:0;
     const hasRecords=count||FC.pays.some(r=>r.date.startsWith(yr)&&(!r.txKey||r.linkedManual));
+    const hasResults=s&&!s.empty;
     const steps=[
       ["일정","출장 일정 확인",count?"일정 "+count+"건 · 달력에서 날짜 확인":"달력 열기"],
       ["자료","통장 자료 불러오기",files?"선택한 파일 "+files+"개":"N26 · Wise · Sorted 장부"],
-      ["분류","거래 분류",s?"미분류 "+s.left+"건"+(q.parked?" · 미룬 거래 "+q.parked+"건":"")+" · 추천 "+out.pending.length+"건":"파일 확인 후 진행"],
-      ["누락","빠진 기록 확인",s?issues?"확인할 항목 "+issues+"건":s.missingMonths?"N26 거래가 없는 달 "+s.missingMonths+"개월":"일정과 통장 내역 점검":"외출 시간과 통장 파일 점검"],
-      ["중복","중복 지출 확인",s?(backup?"장부 일치 후보 "+s.dupes+"건":"장부 대조 전 · 이미 올린 내역 확인"):"기존 장부와 대조"],
-      ["검토","최종 금액 검토",s?"확정 업무비 "+eur(s.cost)+"€":"수입과 확정 비용 확인"],
-      ["파일","파일 만들기",s?"업로드용 "+Object.keys(out.groups).length+"개 · 보관용 엑셀":"엑셀과 장부용 파일 받기"]
+      ["분류","거래 분류",hasResults?"미분류 "+s.left+"건"+(q.parked?" · 미룬 거래 "+q.parked+"건":"")+" · 추천 "+out.pending.length+"건":"파일 확인 후 진행"],
+      ["누락","빠진 기록 확인",hasResults?issues?"확인할 항목 "+issues+"건":s.missingMonths?"N26 거래가 없는 달 "+s.missingMonths+"개월":"일정과 통장 내역 점검":"외출 시간과 통장 파일 점검"],
+      ["중복","중복 지출 확인",hasResults?(backup?"장부 일치 후보 "+s.dupes+"건":"장부 대조 전 · 이미 올린 내역 확인"):"기존 장부와 대조"],
+      ["검토","최종 금액 검토",hasResults?"확정 업무비 "+eur(s.cost)+"€":"수입과 확정 비용 확인"],
+      ["파일","파일 만들기",hasResults?"업로드용 "+Object.keys(out.groups).length+"개 · 보관용 엑셀":"엑셀과 장부용 파일 받기"]
     ];
     const pending=s?.left||out?.pending.length;
-    const target=!s||s.errors?1:pending?2:issues?3:s.dupes?4:5;
+    const target=!hasResults||s.errors?1:pending?2:issues?3:s.dupes?4:5;
     const stepsOpen=!!box.querySelector(".outline[open]");
     let head;
     if(!s)head=`<img src="${window.FcArt.task}" class="guide-art" width="63" height="63" alt=""><h3>${files?"선택한 자료로 이어갈까요?":yr+"년 통장 내역도<br>같이 정리할까요?"}</h3>
@@ -90,6 +91,7 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
       ${action(files?"run":"자료",files?"선택한 자료로 이어서 정리":"통장 파일 불러오기","main")}
       ${!files&&hasRecords?action("run","앱에 적은 일정과 지출만 정리","tint"):""}`;
     else if(s.errors)head=`<h3>불러온 자료를 확인해 주세요</h3><p class="fineprint">일부 자료를 읽지 못했어요. 빠진 내용이 없는지 확인하세요.</p>${action("자료","파일 다시 확인","main")}`;
+    else if(s.empty)head=`<h3>${yr}년에 정리할 기록이 없어요</h3><p class="fineprint">통장 파일의 거래 기간을 확인하거나 다른 연도를 골라 주세요.</p>${action("자료","연도와 파일 확인","main")}`;
     else if(q.all.length){
       head=`<h3>분류할 거래가 ${s.left}건 있어요</h3><p class="fineprint">${q.parked?"미뤄 둔 "+q.parked+"건도 포함돼요. ":""}${waiting?"직접 비교할 "+waiting+"건은 목록에서 확인해요.":"중간에 멈춰도 저장된 분류는 유지돼요."}</p>
        ${q.next?action("resume","이어서 하기 · 이번 묶음 "+q.done+"/"+q.queue.length+"건 저장","main"):""}

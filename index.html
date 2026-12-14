@@ -6,7 +6,7 @@
 <meta name="text-scale" content="scale">
 <!-- 휴대폰 맨 위 상태 표시줄을 상단 바와 같은 색으로(토스처럼 이어 보이게) -->
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f4f6">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17171c">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101215">
 <title>현장 달력</title>
 <link rel="icon" type="image/png" href="teal-192.png">
 <meta name="robots" content="noindex,nofollow">
@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="7d6024f9c2a6">
+<meta name="fieldcal-release" content="f5f8ffdcf425">
 </head>
 <body>
 <header class="top">
@@ -41,6 +41,13 @@
 </header>
 
 <main inert>
+<dialog id="choiceSheet" aria-labelledby="choiceTitle" data-noswipe>
+  <div class="choice-grip" id="choiceGrip">
+    <div class="grip-mark" aria-hidden="true"></div>
+    <div class="choice-head"><h2 id="choiceTitle"></h2><button type="button" id="choiceClose" aria-label="선택창 닫기">×</button></div>
+  </div>
+  <div id="choiceList" role="group" aria-labelledby="choiceTitle"></div>
+</dialog>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle" data-noswipe>
   <div class="settings-head">
     <button type="button" id="settingsBack" aria-label="설정 목록으로" hidden></button>
@@ -76,6 +83,7 @@
     <button id="appCheckUpdate" class="btn small" type="button">업데이트 확인</button></div>
   <p id="appUpdateMsg" role="status" class="hint"></p>
 </div>
+    <div data-network-note hidden></div>
   </div>
 </dialog>
 <dialog class="backupCompare" id="storageInfo" aria-labelledby="storageTitle">
@@ -103,6 +111,7 @@
 <section id="tab-cal" hidden>
   <button type="button" class="text-link" id="returnGuide" data-go="guide" hidden>‹ 단계별 정리로 돌아가기</button>
   <section class="card" id="calBoard" aria-labelledby="calMonthLabel">
+    <div class="cal-main">
     <div class="cal-head">
       <div class="cal-nav">
         <button type="button" id="calPrev" aria-label="지난달">‹</button>
@@ -133,7 +142,11 @@
       <div id="calMonthSummary"></div>
       <button type="button" id="calHomeMode" aria-pressed="false">평일 재택 선택</button>
     </div>
-    <div id="calDayDetail" tabindex="-1" hidden></div>
+    </div>
+    <div class="cal-side">
+      <div id="calDayDetail" tabindex="-1" hidden></div>
+      <div id="calIdle"></div>
+    </div>
   </section>
   <div id="stayStart"><button type="button" class="btn main" id="startTrip">출장 추가</button><button class="btn" id="openStay" type="button">한 화면에서 입력</button></div>
   <button class="btn tint" id="backYear" type="button" hidden>연말 정리로 돌아가기</button>
@@ -185,14 +198,18 @@
       <div class="trip-only"><label for="client">고객사 이름 (선택)</label><input id="client" name="client" list="clients" autocomplete="off" placeholder="예: 고객사 이름"></div>
       <div class="trip-only"><label for="lodge">숙소는 어떻게 했나요?</label><select id="lodge" name="lodging"><option value="직접결제">내가 냄</option><option value="회사제공">회사가 제공</option><option value="숙박없음">매일 귀가</option></select></div>
       <div class="full trip-only"><label id="mealLabel">숙박비·출장비에 포함된 식사</label>
-        <label class="daily-toggle" hidden><input type="checkbox" id="dailyMealsToggle" aria-controls="dailyMeals">날짜별로 식사 선택</label>
+        <label class="daily-toggle" hidden><input type="checkbox" id="dailyMealsToggle" aria-controls="dailyMeals">날짜마다 달라요</label>
         <div class="checks" id="commonMeals" role="group" aria-labelledby="mealLabel">
           <label><input type="checkbox" name="b"><span>아침</span></label>
           <label><input type="checkbox" name="l"><span>점심</span></label>
           <label><input type="checkbox" name="d"><span>저녁</span></label>
         </div>
         <div id="dailyMeals" class="daily-rows" hidden></div>
-        <p class="sub-hint">체크한 식사는 해당 날짜의 일당에서 차감돼요. 거래처가 무료로 제공한 식사는 체크하지 마세요.</p>
+        <p id="mealScope" class="sub-hint"></p>
+        <details class="plain-help" id="mealHelp">
+          <summary>어떤 식사를 고르나요?</summary>
+          <p>숙박비나 출장비에 포함된 식사만 골라 주세요. 거래처에서 무료로 준 식사는 빼 주세요. 고른 식사는 그날의 일당 계산에 반영돼요.</p>
+        </details>
       </div>
       <div class="full"><label for="m1">메모</label><input id="m1" name="memo" autocomplete="off" placeholder="특이사항 (선택)"></div>
     </div>
@@ -252,7 +269,7 @@
         </div>
       </div>
       <details id="payMoreDetails" class="full mini-help pay-more">
-        <summary><strong>영수증 정보와 메모</strong><span id="payMoreSummary" class="pay-more-badge"></span></summary>
+        <summary><strong>영수증 자세히 · 메모</strong><span id="payMoreSummary" class="pay-more-badge"></span></summary>
         <div class="grid pay-more-grid">
           <div class="full">
             <label>업무 · 환불 · 개인</label>
@@ -262,12 +279,16 @@
               <label><input type="radio" name="biz" value="개인"><span>개인</span></label>
             </div>
           </div>
-          <div data-tax-detail><label for="pRegion">판매처가 있는 지역</label>
+          <div data-tax-detail><label for="pRegion">어디에서 샀나요?</label>
             <select id="pRegion"><option value="auto">미확인</option></select>
           </div>
-          <div data-tax-detail><label for="pVat">영수증 부가세(VAT)</label>
+          <div data-tax-detail><label for="pVat">영수증의 부가세율</label>
             <select id="pVat"><option value="">미확인</option></select>
           </div>
+          <details class="full plain-help" id="taxHelp" data-tax-detail>
+            <summary>부가세율은 어디에 있나요?</summary>
+            <p>영수증에서 VAT나 MwSt. 옆의 %를 찾아보세요. 알 수 없으면 ‘미확인’으로 남겨도 돼요. 추천 지역이 다르면 직접 바꿔 주세요.</p>
+          </details>
           <div class="full" data-tax-detail><label for="pInvoiceDate">청구서 날짜 (선택)</label><input type="date" id="pInvoiceDate" aria-describedby="invoiceDateHint"><p class="sub-hint" id="invoiceDateHint">결제일과 다를 때만 적어요.</p></div>
           <div class="full" id="separateField" hidden><label><input type="checkbox" id="pSeparate"> N26·Wise 통장 내역에는 없는 별도 결제예요</label></div>
           <div class="full"><label for="p7">메모</label><input id="p7" name="memo" autocomplete="off" placeholder="예: 숙박 현장명, 접대 상대·목적 (선택)"></div>
@@ -348,6 +369,7 @@
 <section id="tab-year" hidden>
   <div id="yearTools"></div>
   <div class="card" id="yearInputs">
+    <div data-network-note hidden></div>
     <h2>연말 정리</h2>
     <p class="hint">통장 거래와 지출 기록, 출장 일정을 모아 Sorted에 올릴 파일을 만들어요. <span id="yearGuide"></span></p>
     <div class="files">

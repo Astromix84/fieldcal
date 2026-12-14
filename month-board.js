@@ -73,6 +73,24 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     render();
   }
   function clearDraft(){setDraftRange("","",{active:false})}
+  function renderAside(now,showDraft){
+    const intro=$("calIdle");
+    if(!$("calDayDetail").hidden||!intro.getClientRects().length){intro.replaceChildren();return}
+    const entries=[...cells.entries()].filter(([iso,d])=>iso.startsWith(month)&&(d.records.length||d.payCount));
+    const upcoming=entries.filter(([iso])=>iso>=now),earlier=entries.filter(([iso])=>iso<now).reverse();
+    const summary=homeMode?picked.size+"일 재택 선택":showDraft?period(draft.start,draft.end)+" 선택":entries.length?"날짜별 기록":"이달에 적은 기록이 없어요";
+    const help=homeMode?"재택근무한 평일을 골라 주세요.":showDraft?"기간을 확인하고 일정 입력을 누르세요.":entries.length?"날짜를 누르면 일정과 지출을 함께 볼 수 있어요.":"달력에서 일한 날을 눌러 기록을 시작하세요.";
+    const shortcuts=homeMode?"":[...upcoming,...earlier].slice(0,4).map(([iso,d])=>{
+      const name=d.warning?"확인할 일정":d.records.length?(d.trip?.site||d.records[0].kind):"지출만 기록";
+      return `<button type="button" data-inspect="${iso}"><span>${fmt(iso)}</span><b>${esc(name)}</b>${d.payCount?`<small>지출 ${d.payCount}건</small>`:""}</button>`;
+    }).join("");
+    intro.innerHTML=`<h3>${summary}</h3><p>${help}</p>${shortcuts}`;
+  }
+  $("calIdle").onclick=e=>{
+    const iso=e.target.closest("[data-inspect]")?.dataset.inspect;
+    if(!iso||!cells.has(iso)||homeMode)return;
+    selected=iso;render();$("calDayDetail").focus({preventScroll:true});
+  };
   // The next month's preview must never change the current selection or its records.
   function view(month,preview=false){
     const first=month+"-01",last=shiftDate(adjacentMonth(1,month)+"-01",-1);
@@ -156,6 +174,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     $("calHomeSave").disabled=saving||!picked.size;
     $("calBoard").inert=saving;
     detail();
+    renderAside(now,showDraft);
     // Keep just the day's action when its detail is already open within this range.
     $("blankPayment").hidden=!showDraft||(!$("calDayDetail").hidden&&selected>=draft.start&&selected<=draft.end);
     if(showDraft)$("blankPayment").textContent=period(draft.start,draft.start)+" 지출 추가";
@@ -179,6 +198,13 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     const moving=state.editStay&&getDateMode()==="move";
     const extend=!moving&&draft.active&&draft.start===draft.end&&iso>draft.start;
     newStay(extend?draft.start:iso,iso);
+  }
+  if(window.ResizeObserver){
+    const observer=new ResizeObserver(()=>{
+      if(!$("calBoard").getClientRects().length)return;
+      renderAside(today(),!homeMode&&draft.active&&validDate(draft.end)&&draft.end>=draft.start);
+    });
+    observer.observe($("calBoard").querySelector(".cal-main"));
   }
   function reveal(){
     const panel=$("calDayDetail");
