@@ -259,7 +259,10 @@ function conflict(o){
 }
 function overlapText(o){
   const s=conflict(o);
-  return s?fmt(s.start>o.start?s.start:o.start)+" ~ "+fmt(s.end<o.end?s.end:o.end)+" · "+(s.site||s.kind)+" 일정과 겹쳐요. 기간을 확인해 주세요.":"";
+  if(!s)return "";
+  const first=s.start>o.start?s.start:o.start,last=s.end<o.end?s.end:o.end;
+  const days=first===last?fmt(first):fmt(first)+" ~ "+fmt(last);
+  return days+" · "+(s.site||s.kind)+" 일정과 겹쳐요.";
 }
 // A trip keeps its original start/end for lodging, travel days and cross-border handovers.
 // Only exceptions to the common answers are stored, keyed by the actual calendar date.
@@ -355,8 +358,8 @@ function syncDailyControls(){
   renderDayRows("Meals",enabled,start,count,days);
   const byDate=count>1&&$("dailyMealsToggle").checked;
   $("mealLabel").textContent=byDate?"날마다 포함된 식사를 골라 주세요":"숙박비나 출장비에 어떤 식사가 포함됐나요?";
-  $("mealScope").textContent=byDate?"날짜별로 받은 식사만 골라 주세요.":count>1?
-    `선택한 ${count}일에 모두 적용돼요. 포함된 식사가 없으면 비워 두세요.`:"포함된 식사가 없으면 비워 두세요.";
+  $("mealScope").hidden=byDate||count<=1;
+  $("mealScope").textContent=byDate||count<=1?"":`선택한 ${count}일에 모두 적용돼요.`;
 }
 fS.addEventListener("click",e=>{
   const btn=e.target.closest("[data-days-page]");if(!btn)return;
@@ -395,10 +398,7 @@ function syncKind(){
   const multipleDailyTrips=dailyReturn&&fS.start.value&&fS.end.value>fS.start.value;
   $("dayHoursField").hidden=!usesDayHours(kind,fS.start.value,fS.end.value,fS.lodging.value);
   $("dayHoursLabel").textContent=multipleDailyTrips?"출장으로 집을 비운 시간이 매일 8시간을 넘었나요?":"출장으로 집을 비운 시간이 8시간을 넘었나요?";
-  $("dailyTripHint").hidden=!multipleDailyTrips;
-  const help=$("dayHelp");
-  help.hidden=trip;
-  help.textContent=kind==="재택"?"실제로 일한 날만 적어주세요. 연속 기간으로 넣으면 주말도 포함돼요.":"휴무·개인으로 적은 날은 출장·재택 일당에서 빠져요.";
+  $("dayHelp").hidden=trip||kind==="재택";
   const durLabels=trip&&!dailyReturn?{"1":"1박2일","2":"2박3일","4":"4박5일"}:{"1":"2일","2":"3일","4":"5일"};
   const info=$("rangeInfo"),s=fS.start.value,e=fS.end.value||s;
   const duration=s&&e>=s?dnum(e)-dnum(s):-1;
@@ -412,7 +412,9 @@ function syncKind(){
   info.classList.remove("is-err");
   if(s&&e&&e>=s){
     const n=dnum(e)-dnum(s)+1;
-    info.textContent=dateCaption(s,e)+" · "+(n===1?"당일":n+"일"+(kind==="재택"?" · 주말 포함":""));
+    const firstDay=new Date(s+"T00:00:00Z").getUTCDay();
+    const weekend=kind==="재택"&&(firstDay===0||firstDay+duration>=6);
+    info.textContent=dateCaption(s,e)+" · "+(n===1?"당일":n+"일")+(weekend&&n>1?" · 주말 포함":"");
   }else if(s&&e&&e<s){
     info.textContent="끝날이 첫날보다 빨라요";
     info.classList.add("is-err");
@@ -706,7 +708,7 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   fP.querySelector('label[for="p2"]').textContent=refund?"돌려받은 금액":"쓴 금액";
   fP.querySelector('label[for="p5"]').textContent=refund?"무엇을 환불받았나요? (필수)":"어디에 썼나요? (필수)";
   fP.querySelector('[type="submit"]').textContent=S.editPay?"수정 내용 저장":noun+" 저장";
-  fP.querySelector(".hint").textContent=refund?"업무에 쓴 돈을 돌려받았다면 환불 날짜와 금액을 적어 주세요.":"택시비·숙박비처럼 이미 쓴 돈을 적어 두세요. N26 거래는 연말 정리에서 통장 파일을 넣으면 불러와요.";
+
   const regionText=region.value==="auto"&&hint?hint.region+"(추천)":(effective||"지역 미확인");
   const vatText=vat.value?(germanRates.includes(vat.value)?"부가세 "+vat.value:vat.value.replace("VAT","부가세")):"세율 미확인";
   const summary=!business?["개인 지출"]:ownMeal?["본인 식사"]:[
@@ -720,7 +722,12 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   const asset=business&&fP.biz.value!=="환불"&&fP.cat.value==="장비·소모품"&&payCurrency()==="EUR"&&Math.round(amount*100)>Math.round(threshold*100);
   $("assetHint").hidden=!asset;
   $("assetHint").textContent=asset?"800€가 넘는 장비는 한 번에 비용 처리할지 나눠서 처리할지 Sorted에서 확인하세요.":"";
-  $("separateField").hidden=!taxDetails||!S.editPay||S.pays.some(m=>m.id===S.editPay&&m.txKey)||!["N26","Wise"].includes(fP.paymethod.value);
+  const method=fP.paymethod.value,bankHint=$("payBankHint");
+  const linked=S.editPay&&S.pays.some(p=>p.id===S.editPay&&p.txKey);
+  const bankPayment=taxDetails&&["N26","Wise"].includes(method)&&!linked;
+  $("separateField").hidden=!S.editPay||!bankPayment;
+  bankHint.hidden=!bankPayment||(!$("separateField").hidden&&$("pSeparate").checked);
+  bankHint.textContent=bankHint.hidden?"":`연말 정리에서 ${method} 거래와 연결해 주세요.`;
   entry.syncChoices();
 }
 function clearPayError(){
@@ -1002,9 +1009,8 @@ function visiblePayRows(){
   $("merchants").replaceChildren(...merchants.map(name=>new Option(name,name)));
   const bar=$("payFilterBar");
   bar.hidden=!reviewCount;
-  $("payListHint").hidden=bar.hidden;
   const active=!reviewCount?"manual":!manual.length&&payFilter==="manual"?"review":payFilter;
-  for(const [key,count,label] of [["manual",manual.length,"직접 메모"],["review",reviewCount,"연말 분류"],["all",S.pays.length,"전체"]]){
+  for(const [key,count,label] of [["manual",manual.length,"직접 입력"],["review",reviewCount,"연말 분류"],["all",S.pays.length,"전체"]]){
     const button=bar.querySelector('[data-pay-filter="'+key+'"]');
     button.textContent=label+" ("+count+")";button.setAttribute("aria-pressed",String(key===active));
   }
@@ -1048,7 +1054,7 @@ function render(){
     return `<div class="item k-${esc(o.kind)}" data-id="${esc(o.id)}">
       <div class="item-head"><div class="item-meta"><span class="pill ${pillClass}">${pillLabel}</span>${payCount?`<span class="pill gray">지출 ${payCount}건</span>`:""}<span class="when">${fmt(o.start)}${o.end!==o.start?" – "+fmt(o.end):""} <small>(${days}일)</small></span></div></div>
       <span class="what">${what}</span>${sub?`<span class="sub">${sub}</span>`:""}
-      <span class="acts"><button class="btn small" data-act="edit">일정 수정</button>${o.kind==="출장"?'<button class="btn small tint" data-act="next">'+esc(fmt(o.end))+'부터 다음 현장 추가</button><button class="btn small calendar-pay" data-act="pay">'+esc(fmt(tripPayDate(o)))+' 지출 추가</button>':""}<button class="btn small danger" data-act="del">이 ${o.kind==="출장"?"출장":"일정"} 삭제</button></span></div>`}).join("")).join(""):`<p class="empty">출장 기간은 달력에서 첫날과 마지막 날을 눌러 선택하세요.</p>`;
+      <span class="acts"><button class="btn small" data-act="edit">일정 수정</button>${o.kind==="출장"?'<button class="btn small tint" data-act="next">'+esc(fmt(o.end))+'부터 다음 현장 추가</button><button class="btn small calendar-pay" data-act="pay">'+esc(fmt(tripPayDate(o)))+' 지출 추가</button>':""}<button class="btn small danger" data-act="del">이 ${o.kind==="출장"?"출장":"일정"} 삭제</button></span></div>`}).join("")).join(""):"";
   renderPayList();
   const names=[...new Set(S.stays.map(x=>x.client).filter(Boolean))];
   const cities=[...new Set(S.stays.map(x=>x.city).filter(Boolean))];
@@ -1072,7 +1078,7 @@ function renderPayList(){
       <span class="payment-figures"><span class="what"><b>${esc(manual?ui.payName(o.merchant):o.merchant)}</b></span><span class="amt">${esc(manual?ui.money(o.amount,o.currency):ui.recordFlow(o))}</span></span>
       <span class="sub">${esc([o.cat,o.method].filter(Boolean).join(" · "))}</span></summary>
       <span class="sub record-meta">${payCardMeta(o)}</span>
-      <div class="acts">${!manual?'<button class="btn small danger" data-act="del">분류 취소</button>':'<button class="btn small tint" data-act="edit">지출 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">지출 삭제</button>'}</div></details>`}).join("")).join(""):`<p class="empty">아직 기록한 지출이 없어요.</p>`;
+      <div class="acts">${!manual?'<button class="btn small danger" data-act="del">분류 취소</button>':'<button class="btn small tint" data-act="edit">지출 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">지출 삭제</button>'}</div></details>`}).join("")).join(""):"";
 }
 // 국경 이동일은 다음 현장을 사용한다. 서로 겹치는 다른 일정은 수정하기 전까지 보류한다.
 function calendarDays(stays){
@@ -1166,6 +1172,7 @@ function showTab(name,restoring=false,back=false){
 }
 /* ── 백업과 복원 ── */
 const sendHistoryKey="fieldcal.monthlySend";
+const recoveryKey="fieldcal.beforeImport";
 const sendInterval=30*864e5;
 const stamp=rows=>Object.fromEntries(rows.map(r=>[r.id,r.saved||""]));
 function exportDate(time){
@@ -1183,10 +1190,16 @@ function backupScope(history){
   const changes=[...new Set([...Object.keys(now),...Object.keys(prior)])].filter(k=>now[k]!==prior[k]).length;
   const dates=[...S.stays.flatMap(o=>[o.start,o.end]),...S.pays.map(o=>o.date)].sort();
   $("backupScope").textContent=(dates.length?dates[0]+" ~ "+dates.at(-1)+" · ":"")+"일정 "+S.stays.length+"건 · 지출 기록 "+S.pays.length+"건";
-  $("fullStatus").textContent=history.full?exportLabel(history,"full")+" · 이후 변경 "+changes+"건":"전체 백업 기록 없음 · 백업할 기록 "+changes+"건";
+  $("fullStatus").textContent=history.full?exportLabel(history,"full")+" · 이후 변경 "+changes+"건":"전체 백업 기록 없음";
   return changes;
 }
 function renderLastSend(){
+  let available=false;
+  try{
+    const previous=readDeviceSettings(recoveryKey);
+    available=!!(previous.undoToken||previous.pays);
+  }catch{} // Invalid or inaccessible storage has no downloadable recovery file.
+  $("previousBackup").hidden=$("undoHint").hidden=!available;
   const share=shareableFile("전체백업.json",new Blob(["{}"],{type:"application/json;charset=utf-8"}));
   $("dlAll").textContent=share?"전체 기록 공유하기":"전체 백업 파일 받기";
   $("dlAll").classList.toggle("export-btn",!share);
@@ -1195,18 +1208,17 @@ function renderLastSend(){
     $(id).textContent=label+(csvShare?" CSV 공유":" CSV 받기");
     $(id).classList.toggle("export-btn",!csvShare);
   }
-  $("sendHint").textContent="일정·지출·설정·환율이 파일 하나에 들어가요. "+(share?"공유 창에서 보낼 상대나 저장할 곳을 직접 고르세요.":"받은 파일은 안전한 곳에 보관하세요.");
+  $("sendHint").textContent="일정·지출·설정·환율이 한 파일에 담겨요."+(share?" 공유할 상대를 확인해 주세요.":"");
   const status=$("lastSendStatus");
   try{
     const history=readDeviceSettings(sendHistoryKey),changes=backupScope(history);
     const partial=["일정","결제"].filter(k=>history[k]).sort((a,b)=>history[b]-history[a]);
-    $("partialStatus").textContent=partial.map(k=>exportLabel(history,k)).join(" · ")||"이렇게 내보내면 전체 백업 날짜는 바뀌지 않아요.";
+    $("partialStatus").textContent=partial.map(k=>exportLabel(history,k)).join(" · ")||"일부만 내보내면 전체 백업 날짜는 바뀌지 않아요.";
     const lines=[];
     if(partial.length&&history[partial[0]]>(history.full||0))lines.push(exportLabel(history,partial[0]));
     else if(history.lastSentAt&&!history.full&&!partial.length)lines.push(exportDate(history.lastSentAt)+" 내보내기 요청 · 이전 버전이라 범위를 알 수 없어요.");
     const due=changes>0&&Date.now()-(history.full||history.firstRecordAt)>=sendInterval;
     if(due)lines.push("30일이 지났어요. 변경된 기록을 전체 백업해 주세요.");
-    else if(!history.full)lines.push("처음에는 전체 기록을 백업해 주세요.");
     status.textContent=lines.join("\n");status.classList.toggle("is-overdue",due);
   }catch{
     $("fullStatus").textContent=$("partialStatus").textContent="";
@@ -1584,7 +1596,6 @@ async function restoreSettings(data,file){
 }
 // A recovery file is valid only for the matching local import. Ordinary backups
 // still merge by modification time; importing an old copy is not an undo.
-const recoveryKey="fieldcal.beforeImport";
 async function restoreCheckpoint(token){
   if(S.mode!=="local")return {error:"이 기기에 저장한 기록에서만 복구할 수 있어요."};
   syncLocalRecords();
@@ -2150,7 +2161,7 @@ window.addEventListener("storage",event=>{
     catch(error){window.FieldCalAnnual.state.fx={};$("pvDone").textContent=error.message}
   }
   if(changed("fieldcal.private")||changed("fieldcal.fx"))window.FieldCalAnnual?.invalidate?.(true);
-  if(changed(sendHistoryKey)){renderLastSend();checkSendReminder(false)}
+  if(changed(sendHistoryKey)||changed(recoveryKey)){renderLastSend();checkSendReminder(false)}
 });
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSendReminder(true)});
 (async()=>{

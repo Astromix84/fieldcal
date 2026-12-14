@@ -290,7 +290,7 @@ button:focus-visible,a:focus-visible,input[type=file]:focus-visible{outline:2.5p
 /* 결제 메모 */
 #fPay{container-type:inline-size}
 #fPay>.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.25rem,45%)),1fr));gap:.45rem .75rem}
-#fPay>.hint{margin-bottom:.6rem}
+#stayList:empty,#payList:empty,#lastSendStatus:empty{display:none}
 #fPay>.grid label{margin-bottom:.2rem}
 #fPay .seg label{margin:0}
 #fPay .seg span{min-height:2.75rem;overflow-wrap:anywhere}
@@ -425,6 +425,7 @@ a.btn:hover{text-decoration:none}
 #tab-send .row .btn{flex:1 1 160px}
 #dlAll{width:100%}
 #lastSendStatus{font-variant-numeric:tabular-nums}
+#lastSendStatus:empty+#dlAll{margin-top:var(--space-4)}
 #lastSendStatus.is-overdue{color:var(--warn-ink)}
 #sendMoreDetails .export-grid{
   display:grid;gap:.5rem;margin-top:.625rem;

@@ -4,9 +4,7 @@ document.currentScript.dataset.started = "true";
 // Present a single source list. Keep original inputs, validation messages and help links.
 {
  const container=document.getElementById('yearInputs');
- const helper=document.getElementById('yearGuide');
- const previousHelp=helper.closest('p');
- container.querySelector('h2').textContent="정리할 파일을 골라 주세요";
+ container.querySelector('h2').textContent="정리할 파일";
  const selectYear=document.getElementById('aYear').parentElement;
  selectYear.classList.add('period-row');
  for(const [id,bank,format] of [['aN26','N26','CSV'],['aWise','Wise','CSV'],['aSorted','Sorted','ZIP']]){
@@ -23,9 +21,7 @@ document.currentScript.dataset.started = "true";
   const top=document.createElement("div");top.className="source-row";box.insertBefore(top,title);top.append(title,upload);
   const state=document.createElement("p");
   state.id=id+"Retention";state.className="file-retention";state.hidden=true;pick.after(state);
-  if(id==="aSorted")pick.before(helper);
  }
- previousHelp.remove();
  const files=container.querySelector('.files'),status=container.querySelector('.annual-cache');
  container.insertBefore(status,files.nextSibling);
  container.after(document.getElementById('yearTools'));
@@ -818,7 +814,10 @@ async function calculate(current,silent){
   const compared=Boolean(S),fresh=!S&&!parsed.sortedErr;
   if(compared)rec=reconcile(rows,S,hasBank);
   else for(const t of rows)t.inSorted=t.kind==="업무"&&otherInvoiceYear(t)?"청구서 연도 확인":"대조 안 함";
-  if(fresh)warn.push(freshUploadNote(year));
+  // Keep the full warning in the downloaded workbook. On screen the same
+  // decision is explained once in the notice above the download buttons.
+  const workbookNote=fresh?freshUploadNote(year):null;
+  if(workbookNote)warn.push(workbookNote);
   const bankIssues=bankScheduleIssues(n26.concat(wise),schedule);
   const calendarIssues=[...bankIssues,...historyIssues];
   for(const r of pd)if(r.why==="당일 출장 시간 미확인")calendarIssues.push([r.d,r.why]);
@@ -906,7 +905,7 @@ async function calculate(current,silent){
   A.out={year,sheets,groups,compared,fresh,rec,pending,pendingC,calendarIssues,allowanceNotes,rows,chk,summary,
     pdCSV:toCSV(["Date","Amount","Country code","Country (BMF)","Description"],pdRows)};
   pathGuide.restore(A.out,keys);
-  show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploadable);msg.textContent="";
+  show(sum,chk,fxMiss,{errors,warn:warn.filter(note=>note!==workbookNote),missingMonths},rows,inputAudit,uploadable);msg.textContent="";
   $("yearSteps").hidden=false;
   markStep(!chk.length?"aSum":"aChk");
   const blocked=inputAudit.some(r=>r[2]==="파일 오류")||parsed.sortedErr;
@@ -1038,11 +1037,12 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     });
     const remaining=indexed.length-visible.length;
     const more=remaining?`<div class="row"><button type="button" class="btn" style="flex:1" data-more>다음 ${Math.min(80,remaining)}건 보기 (남은 ${remaining}건)</button></div>`:"";
-    const empty=q&&!items.length?FC.ui.notice("search","검색 결과가 없어요","가게 이름이나 메모를 바꿔 보세요.",`<button type="button" class="btn small tint" data-clear-q>확인할 거래 전체 보기 (${chk.length}건)</button>`):"";
+    const empty=q&&!items.length?FC.ui.notice("search","검색 결과가 없어요","",`<button type="button" class="btn small tint" data-clear-q>확인할 거래 전체 보기 (${chk.length}건)</button>`):"";
     const list=$("aChkList");
     if(list){list.innerHTML=items.join("")+empty+more;list.onchange()}
   }
   function renderReview(){
+    if(A.out.summary.empty){$("aChk").replaceChildren();return}
     if(!chk.length){
       $("aChk").innerHTML=(D.hist.length?modeToggle():"")+'<button class="btn main" data-finish>분류 완료 · '+(A.out.pending.length?"추천 "+A.out.pending.length+"건 확인하기":"검토 결과 보기")+'</button>';
       return;
@@ -1148,6 +1148,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
   const counts=[
     ["분류할 거래",chk.length,"aChk"],["업무비로 확정할 거래",n,"aApprove"],["중복 후보",A.out.rec.filter(r=>r[0].includes("후보")).length,"aCats"],
     ["일정 확인",issues,"aCalendarAudit"],["파일에 들어갈 거래",Object.values(A.out.groups).flat().length,"aCats"]];
+  $("workLeft").hidden=!counts.some(([,count])=>count>0);
   $("workLeft").innerHTML=counts.map(([label,count,id])=>'<button data-target="'+id+'" '+(count?"":"disabled")+'>'+label+' <b>'+count+'건</b></button>').join("");
   $("workLeft").onclick=e=>{
     const id=e.target.closest("button")?.dataset.target;if(!id)return;
@@ -1169,14 +1170,16 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
   $("aCats").innerHTML=links.join("");
   $("aCatsTitle").textContent=`Sorted에 올릴 CSV 파일 ${links.length}개`;
   $("aCatsTitle").hidden=!links.length;
-  let exportNote=A.out.fresh?freshUploadNote(A.out.year):"Sorted 장부 ZIP을 읽지 못해 파일 생성을 보류했어요. ‘자료 → Sorted 장부 ZIP’에서 파일을 확인해 주세요.";
+  const firstUpload=`${A.out.year}년 자료를 처음 올릴 때만 그대로 쓰세요. 이미 올린 거래가 있으면 ‘자료’에서 Sorted 장부 ZIP으로 중복을 확인해 주세요.`;
+  let exportNote=A.out.fresh?firstUpload:"장부용 파일 생성을 보류했어요. ‘자료’에서 Sorted 장부 ZIP을 다시 확인해 주세요.";
   if(A.out.compared)exportNote=links.length
     ?"비용별 CSV를 Sorted에 올린 뒤 판매처 위치와 부가세를 확인해 주세요. 환불은 비용에서 빼요."
     :"이번 대조에서 Sorted에 올릴 CSV로 정리된 비용이 없어요.";
-  if(n&&!links.length&&(A.out.compared||A.out.fresh))exportNote="추천 비용을 확인·확정하면 Sorted에 올릴 CSV 버튼이 열려요."+(A.out.fresh?" "+freshUploadNote(A.out.year):"");
+  if(n&&!links.length&&(A.out.compared||A.out.fresh))exportNote="추천 비용을 확정하면 장부용 CSV를 받을 수 있어요."+(A.out.fresh?" "+firstUpload:"");
   const unverified=!A.out.compared;
   const checklist=[chk.length&&"미분류 "+chk.length+"건",n&&"추천 미확정 "+n+"건",candidates.length&&"중복 후보 "+candidates.length+"건"].filter(Boolean);
   $("exportYear").textContent=A.out.year+"년 · "+(A.out.compared?"장부 대조 완료":A.out.fresh?"장부 대조 전":"장부 읽기 실패");
+  $("exportCounts").hidden=!checklist.length&&A.out.summary.empty;
   $("exportCounts").textContent=checklist.length?"장부용 CSV에서 제외 · "+checklist.join(" · "):"분류할 거래와 미확정 추천이 없어요.";
   readiness.classList.toggle("needs-review",unverified||!!checklist.length||!!A.out.summary.errors);
   $("aExportNote").textContent=exportNote;
@@ -1390,10 +1393,10 @@ function drawDeck(){
   const box=$("aChk"),c=D.cards[0],nx=D.cards[1],ch=c?CHOICE[c.type]:CHOICE.out,left=D.cards.length;
   if(!left&&!D.skipped&&!D.later&&!D.hist.length){box.innerHTML="";return}
   const saved=D.n.yes+D.n.no;
-  box.innerHTML=`<div class="deckcard"><div class="chk-bar"><h3 class="month"><span>확인필요 카드</span></h3>${modeToggle()}</div>
-    ${c?`<p class="hint">오른쪽은 <b>${esc(ch.right[1])}</b> · 왼쪽은 <b>${esc(ch.left[1])}</b> · 위는 나중에</p>`:""}
+  box.innerHTML=`<div class="deckcard"><div class="chk-bar"><h3 class="month"><span>확인할 거래</span></h3>${modeToggle()}</div>
+    ${c?`<p class="hint">← ${esc(ch.left[1])}　↑ 나중에　${esc(ch.right[1])} →</p>`:""}
     ${saved?`<div class="prog"><span style="width:${Math.round(100*saved/(saved+D.remaining))}%"></span></div>`:""}
-    <p class="count">${left?`남은 카드 ${left}장 · `:""}카드에서 저장 ${saved}건 · 남은 거래 ${D.remaining}건${left&&D.later?` · 미룸 ${D.later}건`:""}${left&&D.skipped?` · 목록 확인 ${D.skipped}건`:""}</p>
+    <p class="count">${left?`남은 카드 ${left}장 · `:""}${saved?`저장 ${saved}건 · `:""}남은 거래 ${D.remaining}건${left&&D.later?` · 미룸 ${D.later}건`:""}${left&&D.skipped?` · 목록 확인 ${D.skipped}건`:""}</p>
     <div class="deck" id="deck">${c?(nx?cardHTML(nx,false):"")+cardHTML(c,true):deckResult()}</div>
     ${c?`<p class="chosen" role="status"></p>`:""}
     ${c?`<div class="row deckbtns"><button class="btn danger" type="button" data-d="left">← ${esc(ch.left[1])}</button><button class="btn" type="button" data-d="up" >나중에</button><button class="btn main" type="button" data-d="right">${esc(ch.right[1])} →</button></div>
@@ -1560,7 +1563,7 @@ const fileSlots={aN26:"n26",aWise:"wise",aSorted:"sorted"};
 const fileIds=Object.keys(fileSlots);
 const sessionKey="fieldcal.annualFiles.v1."+location.pathname.replace(/index\.html$/,"");
 const fileStatus=$("fileSessionStatus");
-const noFiles="선택한 파일은 이 탭에만 임시 보관해요. 공용 기기에서는 작업 후 목록에서 빼 주세요.";
+const noFiles="파일은 이 탭에만 보관해요. 공용 기기에서는 사용 후 목록에서 빼 주세요.";
 let fileVersion=0;
 const slotFiles=id=>id==="aSorted"?(A.files.sorted?[A.files.sorted]:[]):A.files[fileSlots[id]];
 function assignFiles(id,files){
@@ -1732,9 +1735,8 @@ async function updateSelection(restored=false,changed=""){
   }
   if(reports.some(Boolean)){
     forgetFiles();
-    $("aMsg").textContent=reports.filter(Boolean).join(" ");
-    $("aMsg").classList.add("file-error");
-    sessionMessage("오류가 있는 파일을 다시 고르거나 목록에서 빼 주세요. 지금 선택한 파일은 새로고침하면 사라져요.",true,"새로고침하면 다시 선택해야 해요");
+    // The failed filename and repair action already appear at the source.
+    sessionMessage("잘못된 파일을 바꾸거나 빼 주세요. 지금 새로고침하면 모든 파일을 다시 골라야 해요.",true,"임시 보관 안 됨");
     return;
   }
   if(!count&&!restored&&year===String(new Date().getFullYear()))return;
@@ -1749,7 +1751,7 @@ async function updateSelection(restored=false,changed=""){
       if(saved.length>4*1024*1024)throw Error("quota");
       sessionStorage.setItem(sessionKey,saved);
     }
-    if(count)sessionMessage((restored?year+"년 파일 "+count+"개를 다시 불러왔어요. 거래 분류를 시작하면 다시 계산해요.":"파일 "+count+"개는 이 탭을 새로고침해도 유지돼요.")+" 목록에서 빼도 기기의 원본 파일은 남아요.",false,restored?"이 탭에서 다시 불러왔어요":"이 탭에 보관됨 · 새로고침해도 유지");
+    if(count)sessionMessage((restored?year+"년 파일 "+count+"개를 다시 불러왔어요. 분류를 시작하면 다시 계산해요.":"파일 "+count+"개는 이 탭을 새로고침해도 유지돼요.")+" 목록에서 빼도 원본은 남아요.",false,restored?"다시 불러옴":"이 탭에 보관됨");
   }catch{
     if(version!==fileVersion)return;
     forgetFiles();
@@ -1824,7 +1826,6 @@ function showN26Period(){
   const end=Number(year)===now.getFullYear()?now:new Date(Number(year),11,31);
   const day=String(end.getDate()).padStart(2,"0"),month=String(end.getMonth()+1).padStart(2,"0");
   $("aN26Period").textContent=`01.01.${year} – ${day}.${month}.${year}`;
-  $("yearGuide").textContent=year+"년 장부에 이미 적은 거래가 있으면 이 파일로 중복을 확인해요.";
 }
 showN26Period();
 $("aYear").onchange=()=>{showN26Period();updateSelection()};

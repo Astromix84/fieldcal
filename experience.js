@@ -96,7 +96,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   };
   const modeCards=()=>[["record","CalendarPlus","일정과 지출 기록","오늘 간 현장과 쓴 돈을 적어요"],
     ["manage","ChartNoAxesCombined","거래와 연말 정리","거래를 분류하고 연말 자료를 만들어요"]].map(([m,ic,title,text])=>
-    `<button type="button" class="choice-card" data-choose="${m}"${prefs.mode?' aria-pressed="'+(m===prefs.mode)+'"':""}><span class="ico-pad">${art(m==="record"?"schedule":"pie",51)}</span><span><b>${title}</b><small>${text}</small>${prefs.mode?'<small class="menu-preview">'+menus[m].map(x=>x[1]).join(" · ")+'</small>':""}</span>${icon(prefs.mode===m?"CircleCheck":"ChevronRight",20)}</button>`).join("");
+    `<button type="button" class="choice-card" data-choose="${m}"${prefs.mode?' aria-pressed="'+(m===prefs.mode)+'"':""}><span class="ico-pad">${art(m==="record"?"schedule":"pie",51)}</span><span><b>${title}</b>${prefs.mode?'<small class="menu-preview">'+menus[m].map(x=>x[1]).join(" · ")+'</small>':'<small>'+text+'</small>'}</span>${icon(prefs.mode===m?"CircleCheck":"ChevronRight",20)}</button>`).join("");
   function appearance(){
     root.dataset.theme=prefs.theme;root.dataset.size=prefs.size;root.dataset.motion=prefs.motion;
     root.dataset.mode=prefs.mode||"start";
@@ -478,13 +478,13 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const symbols={search:"Search",empty:"ReceiptText",loading:"Clock3",error:"CircleAlert",offline:"CloudUpload"};
     return `<div class="context-note ${state}"${state==="loading"?' role="status"':""}>
       <span class="context-symbol">${icon(symbols[state],23)}</span>
-      <div><b>${esc(title)}</b><p>${esc(explanation)}</p>${action}</div></div>`;
+      <div><b>${esc(title)}</b>${explanation?"<p>"+esc(explanation)+"</p>":""}${action}</div></div>`;
   }
   function networkNote(){
     const offline=navigator.onLine===false;
     for(const host of document.querySelectorAll("[data-network-note]")){
       host.hidden=!offline;
-      host.innerHTML=offline?notice("offline","인터넷에 연결되지 않았어요","이 기기에 저장한 기록과 파일은 볼 수 있어요. 은행 사이트와 업데이트는 연결 후 이용해 주세요."):"";
+      host.innerHTML=offline?notice("offline","인터넷에 연결되지 않았어요","기기에 보관한 기록과 파일은 계속 볼 수 있어요."):"";
     }
   }
   window.addEventListener("online",networkNote);
@@ -550,7 +550,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     const pic=trip?"trip":current?.kind==="재택"?"laptop":current?.kind==="휴무"?"beach":"case";
     const existingArt=$("todayBox").querySelector(".work-art");
     const schedule=!current?`<div class="workset"><button type="button" data-kind="출장" class="btn main">출장</button><button type="button" data-kind="재택" class="btn">재택</button><button type="button" data-kind="휴무" class="btn">휴무</button></div>`:
-      rows.length>1?`<p class="trip-meta">${transfer?esc((rows.find(o=>o.end===now)?.site||"이전 현장")+" → "+(current.site||"다음 현장")):"같은 날의 일정을 확인하고 고칠 수 있어요."}</p>
+      rows.length>1?`${transfer?'<p class="trip-meta">'+esc((rows.find(o=>o.end===now)?.site||"이전 현장")+" → "+(current.site||"다음 현장"))+'</p>':""}
         <div class="workset exist"><button type="button" class="btn ${conflict?"main":"tint"}" data-home-review="${now}">${transfer?"이동 일정 보기":"겹친 일정 보기"}</button></div>`:
       `${meta?'<p class="trip-meta">'+esc(meta)+'</p>':""}<div class="workset exist">${trip?'<button class="btn tint" data-home-extend="'+esc(current.id)+'">출장 연장</button>':""}<button class="btn" data-stay-id="${esc(current.id)}">일정 수정</button></div>`;
     const quick=`<div class="rides">${["택시","기차","주차","기타"].map(title=>`<button type="button" ${title==="기타"?'data-today-pay aria-label="기타 지출"':'data-fast="'+title+'"'}><span class="ride ${rideIcon(title)}">${art(rideIcon(title),30)}</span>${title==="기타"?"기타":rideText(title)}</button>`).join("")}</div>`;
@@ -584,11 +584,13 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   }
   function records(){
     const rows=manual(month),title=monthLabel(month),expense=expenseSummary(rows);
+    const figures=rows.length?`<p class="fineprint">직접 기록 · ${expense.label}</p><b class="figure">${esc(expense.value)}</b>${expense.detail?'<p class="expense-math">'+esc(expense.detail)+'</p>':""}`:"";
+    const list=rows.length?`<section class="panel"><div class="line-title"><h3>${Number(month.slice(-2))}월 지출 기록</h3><b>${rows.length}건</b></div>${bills(rows,true)}</section>`:"";
     $("tab-records").innerHTML=`<div class="page-title"><h2>내 기록</h2><button class="text-link" data-go="pay">${icon("Plus",18)}지출 기록</button></div>
     ${draftLink("pays","pay","지출")}<section class="panel"><div class="month-picker"><button data-month="-1" aria-label="이전 달">${icon("ChevronLeft")}</button><strong>${esc(title)}</strong><button data-month="1" aria-label="다음 달">${icon("ChevronRight")}</button></div>
-    <p class="fineprint">${rows.length?"직접 기록 · "+expense.label:"직접 적은 지출"}</p><b class="figure">${esc(expense.value||"기록 없음")}</b>${expense.detail?'<p class="expense-math">'+esc(expense.detail)+'</p>':""}${metrics(month)}</section>
-    <div class="panel links">${link("guide","ListChecks","연말 정리","자료부터 파일 만들기까지 단계별로")}${link("send","CloudUpload","백업·복원","기록을 파일로 보관하거나 가족과 공유해요")}${link("transactions","ReceiptText","전체 거래 보기","직접 적은 지출과 통장 거래 검색")}</div>
-    <section class="panel"><div class="line-title"><h3>${Number(month.slice(-2))}월 지출 기록</h3><b>${rows.length}건</b></div>${rows.length?bills(rows,true):notice("empty","이달에 적은 지출이 없어요","쓴 날짜를 골라 한 건씩 적을 수 있어요.")}</section>`;
+    ${figures}${metrics(month)}</section>
+    <div class="panel links">${link("guide","ListChecks","연말 정리")}${link("send","CloudUpload","백업·복원")}${link("transactions","ReceiptText","전체 거래 보기")}</div>
+    ${list}`;
   }
   const yearValue=()=>$("aYear").value||today().slice(0,4);
   const output=()=>window.FieldCalAnnual?.state.out;
@@ -605,7 +607,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     ].filter(([, ,n])=>!!n):[];
     const head=summary?.empty?"":summary?`<div class="overview-figures">${[["수입",summary.income],["확정 업무비용",summary.cost],["확정 비용 반영 이익",summary.income-summary.cost]].map(([k,v])=>`<div><small>${k}</small><strong>${esc(money(v/100))}</strong></div>`).join("")}</div>
       <p class="fineprint">현재 불러온 자료 기준 · 미분류와 미확정 추천은 제외했어요.</p>`:
-      `<section class="dash-intro"><span class="ico-pad">${art("folder",72)}</span><h3>${files?"선택한 파일 "+files+"개로<br>정리를 이어 가세요":"통장 파일을<br>불러와 주세요"}</h3><p>${yr}년 수입과 비용을 모아 볼 수 있어요.</p><button class="btn main" data-year-jump="aYear">${files?"불러온 자료 확인":"통장·자료 선택"} ${icon("ArrowRight",20)}</button></section>`;
+      `<section class="dash-intro"><span class="ico-pad">${art("folder",72)}</span><h3>${yr}년 수입과 비용</h3>${files?'<p>선택한 파일 '+files+'개</p>':""}<button class="btn main" data-year-jump="aYear">${files?"불러온 자료 확인":"통장·자료 선택"} ${icon("ArrowRight",20)}</button></section>`;
     const next=work[0];
     const primary=summary?.empty?`<section class="panel next-work">${notice(summary.errors?"error":"empty",summary.errors?"파일을 확인해 주세요":yr+"년 기록이 없어요","연도와 통장 파일의 거래 기간을 확인해 주세요.",'<button type="button" class="btn main" data-year-jump="aYear">연도와 파일 확인</button>')}</section>`:summary?`<section class="panel next-work">
       <h3>${next?next[1]+" "+next[2]+"건":yr+"년 분류를 마쳤어요"}</h3>
@@ -619,7 +621,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     $("tab-overview").innerHTML=`<div class="page-title"><h2>현황</h2>${yearPicker()}</div>
       ${primary}${head}<div class="dashboard-grid">${links}
       <div><section class="panel"><div class="line-title"><h3>기기에 저장한 기록</h3><button class="text-link" data-go="cal">달력 ${icon("ChevronRight",16)}</button></div>${metrics(yr)}${draftLink("stays","cal","일정")}</section>
-      <div class="panel links">${link("send","CloudUpload","백업·복원","가족이 보낸 기록을 불러올 수 있어요")}${link("guide","ListChecks","단계별 연말 정리")}${link("today","CalendarPlus","오늘 일정·지출 입력")}</div></div></div>`;
+      <div class="panel links">${link("send","CloudUpload","백업·복원")}${link("guide","ListChecks","단계별 연말 정리")}${link("today","CalendarPlus","오늘 일정·지출 입력")}</div></div></div>`;
     if(!summary)$("tab-overview").querySelector(".dashboard-grid").classList.add("single");
     if(active==="overview")$("tab-overview").querySelectorAll(".overview-figures strong").forEach((el,i)=>motion.amount("overview"+i,yr,el));
   }
@@ -688,21 +690,21 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
       ${draftLink("pays","pay","지출")}
       <div class="tx-actions"><button data-go="pay" class="btn">${icon("ReceiptText",19)}지출 기록</button><button class="btn main" data-year-jump="${out?.summary.left?"aChk":"aYear"}">${out?.summary.left?"미분류 "+out.summary.left+"건 처리":"통장 파일 선택"}</button></div>
       <section class="panel tx-panel"><h3>${out?"정리 중인 거래":"기기에 저장한 거래"}</h3>
-      <p class="fineprint">${out?"정리 화면에서 거래를 선택해 한꺼번에 분류할 수 있어요.":"통장 파일을 불러와 계산하면 이곳에서 함께 검색할 수 있어요."}</p>
       <div class="tx-find"><input id="txSearch" type="search" placeholder="날짜, 가게 이름, 메모 검색" aria-label="거래 검색" value="${esc(search)}">
       <select id="txFilter" aria-label="거래 분류">${["전체","업무","개인","수입","환불","이체","확인필요"].map(k=>`<option ${filter===k?"selected":""}>${k}</option>`).join("")}</select></div>
       <div id="txCount" class="fineprint" role="status"></div>
-      <div class="tx-split"><div id="txRows"></div><aside id="txAside" aria-label="선택한 거래"><div class="tx-prompt">${art("receipt",48)}<h4>거래를 선택해 주세요</h4><p>목록에서 거래를 고르면 금액과 메모, 장부 대조 결과가 여기에 보여요.</p></div></aside></div></section>`;
+      <div class="tx-split"><div id="txRows"></div><aside id="txAside" aria-label="선택한 거래"><div class="tx-prompt">${art("receipt",48)}<h4>상세 내역을 볼 거래를 골라 주세요</h4></div></aside></div></section>`;
     txObserver?.observe($("txRows"));
     function draw(){
       $("txDetail")?.remove();
       const q=search.toLowerCase().trim();
       const results=all.filter(t=>(filter==="전체"||filter===t.biz||filter==="이체"&&t.biz==="이동"||filter==="수입"&&t.biz==="기타수입")&&
         [t.date,t.merchant,t.desc,t.biz,t.cost,t.original?.note].join(" ").toLowerCase().includes(q));
+      $("txCount").hidden=!results.length;
       $("txCount").textContent=results.length+"건";
       $("txRows").innerHTML=results.length?results.slice(0,limit).map((t,i)=>`<button class="tx-line" type="button" data-tx="${i}" aria-expanded="false"><span>${esc(fmt(t.date))}</span><span class="line-copy"><b>${esc(t.merchant||"이름 없음")}</b><small>${esc(t.desc)}</small></span><span class="tagline">${esc(t.biz==="이동"?"이체":t.biz)}</span><b>${esc(t.cost)}</b></button>`).join("")+(results.length>limit?'<button class="btn" id="txMore">거래 더 보기</button>':""):
-        q||filter!=="전체"?notice("search","조건에 맞는 거래가 없어요","검색어와 분류를 지우면 모든 거래를 다시 볼 수 있어요.",'<button type="button" class="btn small tint" id="txReset">검색 조건 지우기</button>'):
-        notice("empty",yr+"년에 표시할 거래가 없어요","연도를 바꾸거나 지출을 적고 통장 파일을 불러와 보세요.");
+        q||filter!=="전체"?notice("search","조건에 맞는 거래가 없어요","",'<button type="button" class="btn small tint" id="txReset">검색 조건 지우기</button>'):
+        notice("empty",yr+"년 거래가 없어요","");
       if($("txReset"))$("txReset").onclick=()=>{
         forgetSearch();$("txSearch").value="";$("txFilter").value=filter;draw();$("txSearch").focus({preventScroll:true});
       };
@@ -719,7 +721,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
   function drawPage(page){
     const annual=window.FieldCalAnnual?.state;
     if(annual?.processing&&!annual.out&&["overview","transactions","guide"].includes(page)){
-      $("tab-"+page).innerHTML=notice("loading",yearValue()+"년 자료를 정리하고 있어요","읽기가 끝나면 거래와 합계를 함께 보여 드릴게요.");
+      $("tab-"+page).innerHTML=notice("loading",yearValue()+"년 자료를 정리하고 있어요","");
       return;
     }
     if(page==="today")home();
@@ -1149,14 +1151,14 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
     if($("appUpdateCard"))$("appUpdateCard").hidden=!!panel||!$("appUpdateCard").dataset.enabled;
     const ask=(id,name,info)=>shortcut('data-setting="'+id+'"',name,prefPages[id],info);
     if(panel==="mode"){
-      $("settingsData").innerHTML='<p class="hint">이 기기의 첫 화면과 아래 메뉴를 바꿔요. 두 모드 모두 같은 기록을 사용해요.</p>'+modeCards();
+      $("settingsData").innerHTML='<p class="hint">모드를 바꿔도 기록은 그대로예요.</p>'+modeCards();
     }else if(panel==="data"){
       renderLastSend();
       $("settingsData").innerHTML=`<p class="hint">${esc($("fullStatus").textContent||$("lastSendStatus").textContent)}</p>
         ${shortcut('data-storage',"Database","저장된 기록",S.stays.length+"개 일정 · "+S.pays.length+"개 지출·거래")}
-        ${shortcut('data-admin="send"',"CloudUpload","백업·복원","기록 받기, 공유, 복원 취소")}
-        ${ask("fx","Coins","기기에 저장한 환율 확인·삭제")}
-        ${shortcut('data-admin="files"',"Files","연말 파일 관리","이 탭에 남아 있는 원본 파일 확인·지우기")}`;
+        ${shortcut('data-admin="send"',"CloudUpload","백업·복원")}
+        ${ask("fx","Coins","환율 확인·삭제")}
+        ${shortcut('data-admin="files"',"Files","연말 파일 관리","이 탭에서 파일 확인·제거")}`;
     }else if(panel==="defaults"||panel==="display"||panel==="fx"){
       const args=panel==="display"?["size","theme","motion","haptics"]:["method","country","lodging"];
       let fields="",canSave=true;
@@ -1164,7 +1166,7 @@ window.createFieldExperience=function({$,S,esc,CN,today,shiftDate,dnum,fmt,month
         try{
           const rates=readDeviceSettings("fieldcal.fx"),known=Object.keys(rates).filter(c=>/^[A-Z]{3}$/.test(c));
           canSave=!!known.length;
-          fields=known.length?'<p class="hint">1유로에 해당하는 금액이에요. 값을 지우고 저장하면 해당 환율이 삭제돼요.</p>'+known.map(cur=>`<label class="field-label" for="fx-${cur}">${cur}</label><input id="fx-${cur}" name="${cur}" data-currency inputmode="decimal" value="${esc(rates[cur])}">`).join(""):'<p class="blank">저장된 수동 환율이 없어요. 연말 정리에서 필요한 통화의 환율을 입력할 수 있어요.</p>';
+          fields=known.length?'<p class="hint">1유로에 해당하는 금액이에요. 값을 지우고 저장하면 해당 환율이 삭제돼요.</p>'+known.map(cur=>`<label class="field-label" for="fx-${cur}">${cur}</label><input id="fx-${cur}" name="${cur}" data-currency inputmode="decimal" value="${esc(rates[cur])}">`).join(""):'<p class="blank">저장한 환율이 없어요. 필요한 환율은 연말 정리에서 입력해요.</p>';
         }catch(e){canSave=false;fields='<p class="err">'+esc(e.message)+'</p>'}
       }else fields=args.map(prefSelect).join("");
       $("devicePrefs").innerHTML=fields+'<p class="err" role="alert"></p>'+(canSave?'<div class="row"><button type="button" class="btn" data-setting="">취소</button><button class="btn main" type="submit">저장</button></div>':"");

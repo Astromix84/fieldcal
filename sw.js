@@ -1,12 +1,12 @@
 // Generated from the public field calendar shell.
-const assets={"annual-files.js": "sha256-WsP7Law/INFyan/xL1Y1s2nAn4QJoAqFrijaxTVqe3k=", "annual.js": "sha256-qfEfPoccUe3oloQ+C9/9VpbUKfgb6Ra2+N3Lz2ye2DU=", "calendar.css": "sha256-lqUPERXas8keZyXqrltiXSJaZDnbV+1qUdthNF3D528=", "calendar.js": "sha256-trOvSfW74zXJkF/KmhygQmXkfdbXRD3uwwObYYhvoeo=", "entry.js": "sha256-I/5igobQ8hoBCzNBOF7vQ9djxJ+rcLQ/+jPKJRM830k=", "experience.css": "sha256-kJ06uPto2NPAb07ZKxDzmWcE6tFP0dot0eN3TnGP1GE=", "experience.js": "sha256-LHBcRmWtlKOc5c2K6JqrUuZDZGpbJqFWBpXCkw5v168=", "guide.js": "sha256-VHjzlS37xWzrzpHCuJsOnVJ9ZmsNV8nawnZywh5iwRM=", "manifest.webmanifest": "sha256-A7p2zPiUqmIe4F2VcsM7gdals0Max1PwK0SxccAh1gc=", "month-board.js": "sha256-RUtdMLDH1kcKIocfl8kN33OkyH9bISePbDlktRQlrk8=", "rates.csv": "sha256-wVPBNYnK32ogm2WFh9toGpPK5QJi38njwdU00m75B4o=", "rules.json": "sha256-r/RcaJHYHhLsOydv79XwSiHjKZqw4JCLyuKWTJ2b0S0=", "teal-192.png": "sha256-60smUK0Q4Fy+AXzIP4hcx77S9ERhyaYnHkwkiTddTSs=", "teal-512.png": "sha256-gZs4ETgGGZ1ko1LcGfrRMtrSodovs3jQz+z1X+ttgJE=", "teal-maskable-512.png": "sha256-DBZEgbfDXZKNKWxFDSZsAB+ptoAYb04gNFfbeZKOl40="};
+const assets={"annual-files.js": "sha256-WsP7Law/INFyan/xL1Y1s2nAn4QJoAqFrijaxTVqe3k=", "annual.js": "sha256-9N7qNXnTXmQ1cFw86wu3JqK6ttjVjBwp7kc/kHK21pM=", "calendar.css": "sha256-6xaLWscPFtP+U2F4NbNazTjm9b+PHWgs9NyZjhX6f4s=", "calendar.js": "sha256-JTHmrdN6HKG3yRas2cHx5a9sAusetgIg4sr5+EZDoJk=", "entry.js": "sha256-I/5igobQ8hoBCzNBOF7vQ9djxJ+rcLQ/+jPKJRM830k=", "experience.css": "sha256-8MEt2R4H7ncJqrY7joeilmkeWRyDfljbiTmAueRASCs=", "experience.js": "sha256-aHRqevV/Ea8Nfn+ewAHvY1GXiMptzCVklrm7V01h1vU=", "guide.js": "sha256-5HdGINpZE2kJT48cflwft+2ZMeKCIxeohINeDjsBABk=", "manifest.webmanifest": "sha256-A7p2zPiUqmIe4F2VcsM7gdals0Max1PwK0SxccAh1gc=", "month-board.js": "sha256-m6ms9/Wb91ulyGHX4nIcDPOgreA+zsFbWiUwpvJRK5Y=", "rates.csv": "sha256-wVPBNYnK32ogm2WFh9toGpPK5QJi38njwdU00m75B4o=", "rules.json": "sha256-r/RcaJHYHhLsOydv79XwSiHjKZqw4JCLyuKWTJ2b0S0=", "teal-192.png": "sha256-60smUK0Q4Fy+AXzIP4hcx77S9ERhyaYnHkwkiTddTSs=", "teal-512.png": "sha256-gZs4ETgGGZ1ko1LcGfrRMtrSodovs3jQz+z1X+ttgJE=", "teal-maskable-512.png": "sha256-DBZEgbfDXZKNKWxFDSZsAB+ptoAYb04gNFfbeZKOl40="};
 const prefix="fieldcal-shell:"+encodeURIComponent(self.registration.scope)+":";
-const cacheName=prefix+"469f4ef5bb38";
+const cacheName=prefix+"fb6b73f43d05";
 const urls=new Map(Object.entries(assets).map(([file,integrity])=>[
   new URL(file,self.registration.scope).href,integrity
 ]));
 const entry=new URL("index.html",self.registration.scope).href;
-const marker='<meta name="fieldcal-release" content="469f4ef5bb38">';
+const marker='<meta name="fieldcal-release" content="fb6b73f43d05">';
 let preparing;
 async function checkShell(){
   const cache=await caches.open(cacheName);

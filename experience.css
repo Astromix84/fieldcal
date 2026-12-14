@@ -85,7 +85,6 @@ button.route-line+.route-line{border-top:1px solid var(--line)}
 .blank{padding:16px 0}
 .welcome{padding-top:clamp(36px,10vh,96px);max-width:464px;margin:auto}
 .welcome h2{font-size:1.95rem}
-.welcome>p:not(.fineprint){font-size:1rem;line-height:1.65;color:var(--mute);margin:14px 0 30px}
 .welcome .fineprint{text-align:center;margin-top:var(--space-6)}
 .choice-card{width:100%;border-radius:22px;background:var(--subtle);gap:14px;padding:22px 17px;margin:14px 0}
 .choice-card .ico-pad{width:49px;height:49px;border-radius:17px}
@@ -489,9 +488,8 @@ nav.tabs button[aria-selected=true]{font-weight:760}
 nav.tabs button::before{display:none}
 nav.tabs .glyph.solid{stroke:none}
 #tab-start{padding-top:clamp(26px,7svh,75px);max-width:460px}
-#tab-start h2,#tab-start>p:not(.fineprint){margin-inline:7px}
+#tab-start h2{margin:0 7px var(--space-6)}
 #tab-start h2{font-size:clamp(1.77rem,7.8vw,2.2rem);line-height:1.36;font-weight:755;letter-spacing:-.044em}
-#tab-start>p:not(.fineprint){margin-block:10px 34px;font-size:1.075rem}
 #tab-start .fineprint{font-size:.93rem;line-height:1.62}
 .choice-card .ico-pad:has(img),.route-line .ico-pad:has(img){background:transparent!important}
 .choice-card .ico-pad img{max-width:100%}
@@ -563,7 +561,8 @@ html[data-page="today"] main{padding-top:4px;padding-bottom:calc(var(--nav-heigh
 }
 .dash-intro .ico-pad:has(img){float:right;width:72px;height:72px;margin:2px 0 14px 10px;background:none}
 .dash-intro h3{font-size:1.66rem;line-height:1.36}
-.dash-intro p{clear:both}
+.dash-intro p,.dash-intro .btn{clear:both}
+.dash-intro h3+.btn{margin-top:var(--space-4)}
 .dash-intro .btn{min-height:54px}
 .card,.panel,.dash-intro{box-shadow:none;border:none;border-radius:23px}
 @media (hover:hover){
@@ -765,7 +764,6 @@ input::placeholder,textarea::placeholder,#tab-cal.guided-trip #fStay #site::plac
 #yearInputs .mini-help p{color:var(--ink2);font-size:.93rem;line-height:1.62}
 #yearInputs .mini-help a.btn{background:var(--subtle);color:var(--ink2);width:100%}
 #yearInputs .period-box{background:var(--subtle);width:100%;padding:11px 14px}
-#yearInputs #yearGuide{display:block;font-size:.9rem;color:var(--mute);line-height:1.5;margin:10px 0 0;word-break:keep-all}
 #yearInputs .annual-cache{color:var(--mute);font-size:.91rem;line-height:1.55;background:var(--subtle);border-radius:14px;padding:13px 15px;word-break:keep-all}
 #yearInputs #aGo{min-height:55px;font-size:1.04rem}
 #yearInputs #aMsg:empty{display:none}
@@ -817,7 +815,7 @@ main>section.tab-peek[hidden][inert]{
   user-select:none;-webkit-user-select:none;will-change:translate
 }
 #tab-today.tab-peek[hidden]{--peek-padding:4px;padding-bottom:calc(var(--nav-height) + 22px)}
-@media(max-height:600px){#tab-cal.tab-peek{--peek-padding:5px}}
+@media(max-height:680px){#tab-cal.tab-peek{--peek-padding:5px}}
 @media(min-height:790px) and (max-width:580px){#tab-year.tab-peek{--peek-padding:6px}}
 @media(min-width:900px){main>:is(#tab-overview,#tab-transactions).tab-peek[hidden]{max-width:1100px}}
 @media(min-width:1000px){
@@ -872,18 +870,23 @@ nav.tabs button.swipe-target,nav.tabs button.swipe-target .glyph{color:var(--blu
   #tab-round .round-hero .figure{font-size:1.6rem}
   #tab-round .round-actions{margin-top:var(--space-2)}
   #tab-round .fineprint{margin-top:var(--space-1)}
+  html[data-page=round] main{padding-top:5px}
+}
+/* Keep the grid still when a date is selected on a short phone. */
+@media(max-height:680px){
   .cal-current{margin-bottom:0}
   .cal-head{margin-bottom:0}
   #tab-cal #calBoard{padding-top:6px}
   .cal-grid{row-gap:1px}
-  .cal-day{padding-block:2px;min-height:46px}
+  .cal-day{padding-block:1px;min-height:var(--target)}
   .cal-day .cal-num{width:28px;height:28px}
   .cal-day .cal-tag{min-height:1.17em;line-height:1.17}
   .cal-meta{margin-top:5px;padding-top:6px}
   #calMonthSummary{flex-basis:105px;gap:2px 8px}
   #calHomeMode{padding-inline:var(--space-2)}
   .cal-week{padding:3px 0}
-  html:is([data-page=cal],[data-page=round]) main{padding-top:5px}
+  html[data-page=cal] main{padding-top:5px}
+  #calDraftBar{padding-block:var(--space-1);margin-top:var(--space-1);gap:var(--space-1)}
 }
 @media(max-height:480px) and (min-width:640px){
   :root{--nav-height:calc(52px + env(safe-area-inset-bottom))}
@@ -964,13 +967,19 @@ html.short-keyboard #tab-cal.guided-trip #fStay>:is(#tripActions,.saveRow):not([
   #calBoard #calDayDetail h3,.cal-side #calIdle h3{font-size:1.16rem;line-height:1.4}
   #calBoard #calDayDetail p{font-size:1rem;line-height:1.6}
   #calDayDetail[hidden]+#calIdle{display:block}
-  #calIdle p,.tx-prompt p{font-size:.96rem;line-height:1.6;color:var(--mute);margin-block:var(--space-2) var(--space-4)}
+  #calIdle h3{margin-bottom:var(--space-3)}
   #calIdle button{background:none;border:0;border-top:1px solid var(--line);display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;
     width:100%;min-height:var(--primary);text-align:left;color:var(--ink);font-size:1rem;padding:var(--space-2) 0}
   #calIdle button b{flex:1;overflow-wrap:anywhere}
   #calIdle button span,#calIdle button small{flex:none;color:var(--mute);font-size:.9rem}
   #calIdle button:hover b{color:var(--blue-ink)}
   #tab-cal #stayStart,#tab-cal #stayList,#tab-cal:not(.guided-trip,.simple-day) #fStay{width:calc((100% - var(--space-6))*1.3/2.3);margin-inline:0}
+  /* The second column exists only for saved records or a selected day. */
+  #tab-cal #calBoard:has(#calDayDetail[hidden]+#calIdle:empty){display:block}
+  #calBoard .cal-side:has(#calDayDetail[hidden]+#calIdle:empty){display:none}
+  #tab-cal:not(.guided-trip,.simple-day):has(#calDayDetail[hidden]+#calIdle:empty) :is(#calBoard,#stayStart,#stayList,#fStay){
+    width:100%;max-width:684px;margin-inline:auto
+  }
   #calBoard #calDayDetail button[data-extend],#calBoard #calDayDetail button[data-pay]{background:var(--blue-bg)}
   #txAside{display:block;background:var(--subtle);border-radius:var(--radius-panel);padding:var(--space-5)}
   .tx-split{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(360px,1fr);gap:var(--space-6);align-items:start}

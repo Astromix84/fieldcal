@@ -73,18 +73,17 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     render();
   }
   function clearDraft(){setDraftRange("","",{active:false})}
-  function renderAside(now,showDraft){
+  function renderAside(now){
     const intro=$("calIdle");
-    if(!$("calDayDetail").hidden||!intro.getClientRects().length){intro.replaceChildren();return}
+    if(!$("calDayDetail").hidden||homeMode||getComputedStyle(intro).display==="none"){intro.replaceChildren();return}
     const entries=[...cells.entries()].filter(([iso,d])=>iso.startsWith(month)&&(d.records.length||d.payCount));
+    if(!entries.length){intro.replaceChildren();return}
     const upcoming=entries.filter(([iso])=>iso>=now),earlier=entries.filter(([iso])=>iso<now).reverse();
-    const summary=homeMode?picked.size+"일 재택 선택":showDraft?period(draft.start,draft.end)+" 선택":entries.length?"날짜별 기록":"이달에 적은 기록이 없어요";
-    const help=homeMode?"재택근무한 평일을 골라 주세요.":showDraft?"기간을 확인하고 일정 입력을 누르세요.":entries.length?"날짜를 누르면 일정과 지출을 함께 볼 수 있어요.":"달력에서 일한 날을 눌러 기록을 시작하세요.";
-    const shortcuts=homeMode?"":[...upcoming,...earlier].slice(0,4).map(([iso,d])=>{
+    const shortcuts=[...upcoming,...earlier].slice(0,4).map(([iso,d])=>{
       const name=d.warning?"확인할 일정":d.records.length?(d.trip?.site||d.records[0].kind):"지출만 기록";
       return `<button type="button" data-inspect="${iso}"><span>${fmt(iso)}</span><b>${esc(name)}</b>${d.payCount?`<small>지출 ${d.payCount}건</small>`:""}</button>`;
     }).join("");
-    intro.innerHTML=`<h3>${summary}</h3><p>${help}</p>${shortcuts}`;
+    intro.innerHTML=`<h3>날짜별 기록</h3>${shortcuts}`;
   }
   $("calIdle").onclick=e=>{
     const iso=e.target.closest("[data-inspect]")?.dataset.inspect;
@@ -156,6 +155,8 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     $("calGrid").innerHTML=data.html;
     if(oldFocus)$("calGrid").querySelector(`[data-date="${oldFocus}"]`)?.focus({preventScroll:true});
     $("calHomeMode").setAttribute("aria-pressed",String(homeMode));
+    // The selection bar already has a cancel button.
+    $("calHomeMode").hidden=homeMode;
     $("calDraftBar").hidden=homeMode||!draft.active;
     if(!$("calDraftBar").hidden){
       const single=draft.start===draft.end;
@@ -164,17 +165,19 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
       let hint;
       if(!showDraft)hint="끝날이 첫날보다 빨라요.";
       else if(state.editStay)hint=single?`수정 중 · ${dates}`:`수정 중 · ${dates} (${days}일)`;
-      else if(single)hint=dates+" 선택 · 여러 날이면 마지막 날을 누르세요";
-      else hint=`${dates} · ${days}일`;
+      else if(single)hint=longDate(draft.start,draft.start.slice(0,4)!==month.slice(0,4))+" 선택 · 여러 날이면 마지막 날도 눌러 주세요";
+      else if(draft.start.slice(0,7)===draft.end.slice(0,7)&&draft.start.slice(0,4)===month.slice(0,4)){
+        hint=longDate(draft.start,false)+" ~ "+Number(draft.end.slice(8))+"일 · "+days+"일간";
+      }else hint=dates+" · "+days+"일간";
       if($("calDraftText").textContent!==hint)$("calDraftText").textContent=hint;
       $("calDraftClear").hidden=Boolean(state.editStay);
     }
     $("calHomeBar").hidden=$("calHomeActions").hidden=!homeMode;
-    $("calHomeSave").textContent=`선택한 ${picked.size}일 재택 저장`;
+    $("calHomeSave").textContent=picked.size?`선택한 ${picked.size}일 재택 저장`:"재택 저장";
     $("calHomeSave").disabled=saving||!picked.size;
     $("calBoard").inert=saving;
     detail();
-    renderAside(now,showDraft);
+    renderAside(now);
     // Keep just the day's action when its detail is already open within this range.
     $("blankPayment").hidden=!showDraft||(!$("calDayDetail").hidden&&selected>=draft.start&&selected<=draft.end);
     if(showDraft)$("blankPayment").textContent=period(draft.start,draft.start)+" 지출 추가";
@@ -202,7 +205,7 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
   if(window.ResizeObserver){
     const observer=new ResizeObserver(()=>{
       if(!$("calBoard").getClientRects().length)return;
-      renderAside(today(),!homeMode&&draft.active&&validDate(draft.end)&&draft.end>=draft.start);
+      renderAside(today());
     });
     observer.observe($("calBoard").querySelector(".cal-main"));
   }
@@ -215,7 +218,12 @@ window.createMonthBoard=function({state,today,shiftDate,fmt,validDate,dnum,count
     render();reveal()
   }
   function setHomeMode(on){
+    const keyboard=document.activeElement===$(on?"calHomeMode":"calHomeCancel");
     homeMode=on;if(!on)picked.clear();selected="";vibrateStep();render();
+    if(keyboard){
+      const focus=on?$("calGrid").querySelector('[aria-current="date"]')||$("calGrid").querySelector("button"): $("calHomeMode");
+      focus?.focus({preventScroll:true});
+    }
   }
   function markSelection(iso){
     const ui=window.FieldCal.ui;

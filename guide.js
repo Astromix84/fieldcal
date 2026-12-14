@@ -86,21 +86,25 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     const target=!hasResults||s.errors?1:pending?2:issues?3:s.dupes?4:5;
     const stepsOpen=!!box.querySelector(".outline[open]");
     let head;
-    if(!s)head=`<img src="${window.FcArt.task}" class="guide-art" width="63" height="63" alt=""><h3>${files?"선택한 자료로 이어갈까요?":yr+"년 통장 내역도<br>같이 정리할까요?"}</h3>
-      <p class="fineprint">${files?"다시 계산하면 저장한 분류와 미뤄 둔 거래를 확인할 수 있어요.":"저장한 분류는 그대로예요. 통장 파일을 다시 골라도 이어서 정리할 수 있어요."}</p>
+    if(!s){
+      const saved=FC.pays.some(p=>p.txKey&&p.date.startsWith(yr));
+      const title=files?yr+"년 파일 "+files+"개를 골랐어요":hasRecords?yr+"년 통장 내역도<br>같이 정리할까요?":yr+"년 통장 내역을<br>불러올까요?";
+      head=`<img src="${window.FcArt.task}" class="guide-art" width="63" height="63" alt=""><h3>${title}</h3>
+      ${saved?'<p class="fineprint">저장한 거래 분류는 그대로예요.</p>':""}
       ${action(files?"run":"자료",files?"선택한 자료로 이어서 정리":"통장 파일 불러오기","main")}
       ${!files&&hasRecords?action("run","앱에 적은 일정과 지출만 정리","tint"):""}`;
-    else if(s.errors)head=`<h3>불러온 자료를 확인해 주세요</h3><p class="fineprint">일부 자료를 읽지 못했어요. 빠진 내용이 없는지 확인하세요.</p>${action("자료","파일 다시 확인","main")}`;
+    }else if(s.errors)head=`<h3>자료를 모두 읽지 못했어요</h3>${action("자료","파일 다시 확인","main")}`;
     else if(s.empty)head=`<h3>${yr}년에 정리할 기록이 없어요</h3><p class="fineprint">통장 파일의 거래 기간을 확인하거나 다른 연도를 골라 주세요.</p>${action("자료","연도와 파일 확인","main")}`;
     else if(q.all.length){
-      head=`<h3>분류할 거래가 ${s.left}건 있어요</h3><p class="fineprint">${q.parked?"미뤄 둔 "+q.parked+"건도 포함돼요. ":""}${waiting?"직접 비교할 "+waiting+"건은 목록에서 확인해요.":"중간에 멈춰도 저장된 분류는 유지돼요."}</p>
+      const notes=[q.parked&&"미룬 거래 "+q.parked+"건 포함",waiting&&"목록에서 직접 비교할 거래 "+waiting+"건"].filter(Boolean);
+      head=`<h3>분류할 거래가 ${s.left}건 있어요</h3>${notes.length?'<p class="fineprint">'+notes.join(" · ")+'</p>':""}
        ${q.next?action("resume","이어서 하기 · 이번 묶음 "+q.done+"/"+q.queue.length+"건 저장","main"):""}
        ${q.available.length?sizeButtons():action("list","전체 목록 보기","main")}
        ${q.parked?action("later","미룬 거래 "+q.parked+"건 다시 보기","tint"):""}`;
     }else if(waiting)head=`<h3>직접 확인할 거래가 ${waiting}건 있어요</h3>${action("list","목록에서 비교하기","main")}`;
     else if(out.pending.length)head=`<h3>추천 비용 ${out.pending.length}건을 확인해 주세요</h3><p class="fineprint">직접 확정한 거래만 장부 파일에 들어가요.</p>${action("추천","추천 비용 검토하기","main")}`;
     else head=`<h3>${issues?"빠진 기록을 확인해 주세요":s.dupes?"장부와 겹칠 수 있는 거래가 있어요":"금액을 확인하고 파일을 받으세요"}</h3>
-      <p class="fineprint">${backup?"장부와 대조한 내역을 확인할 수 있어요.":"이미 올린 기록이 있다면 장부 ZIP을 먼저 넣어 주세요."}</p>${action(steps[target][0],steps[target][1],"main")}`;
+      ${backup?"":'<p class="fineprint">이미 올린 거래가 있으면 장부 ZIP으로 중복을 확인해 주세요.</p>'}${action(steps[target][0],steps[target][1],"main")}`;
     box.innerHTML=`<div class="page-title"><h2>연말 정리</h2>${yearPicker()}</div>
       <div class="panel guide-head">${head}${saveFailed?'<p class="err">기기 저장 공간이 부족해 이번 묶음 순서를 보관하지 못했어요.</p>':""}</div>
       <details class="panel outline" ${stepsOpen?"open":""}><summary>전체 정리 순서 ${icon("ChevronRight",19)}</summary><div class="course">${steps.map(([id,title,note],i)=>`<button type="button" class="course-item ${target===i?"active":""}" data-guide="${id}"><span class="num">${i+1}</span><span class="line-copy"><b>${title}</b><small>${esc(note)}</small></span>${icon("ChevronRight",18)}</button>`).join("")}</div></details>

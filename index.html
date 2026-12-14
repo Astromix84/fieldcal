@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="469f4ef5bb38">
+<meta name="fieldcal-release" content="fb6b73f43d05">
 </head>
 <body>
 <header class="top">
@@ -65,7 +65,7 @@
         <h3>통장 거래 자동 분류</h3>
         <span id="settingsSaved" hidden>저장됨</span>
       </div>
-      <p class="hint">거래처에서 받은 돈과 내 계좌끼리 옮긴 돈을 구분할 때 사용해요.</p>
+      <p class="hint">거래처 입금과 내 계좌 간 이체를 구분해요.</p>
       <label for="pvClients">거래처 이름</label>
       <input id="pvClients" placeholder="예: ABC GmbH, XYZ Ltd" aria-describedby="clientsHint" enterkeyhint="next">
       <p id="clientsHint" class="sub-hint">여러 곳이면 쉼표로 구분해 주세요.</p>
@@ -96,9 +96,8 @@
 <div class="inapp-warn" id="inappWarn" role="alert" hidden></div>
 <section id="tab-start" class="welcome" aria-label="사용 방식 선택" hidden>
   <h2>이 기기에서<br>무엇을 자주 하세요?</h2>
-  <p>고른 일에 맞춰 첫 화면이 달라져요.</p>
   <div id="chooseMode"></div>
-  <p class="fineprint">두 화면 모두 모든 기능을 쓸 수 있어요.<br>설정에서 언제든 바꿀 수 있어요.</p>
+    <p class="fineprint">모든 기능을 쓸 수 있어요.<br>첫 화면은 설정에서 바꿀 수 있어요.</p>
 </section>
 <button id="monthlySendReminder" class="btn tint" type="button" hidden>백업할 기록이 있어요 · 전체 백업 열기</button>
 <p id="savedResult" class="sr-only" role="status" aria-atomic="true"></p>
@@ -123,7 +122,7 @@
       <strong id="calNowLabel"></strong>
       <button type="button" id="calToday" class="chip" aria-label="오늘로 이동">오늘로</button>
     </div>
-    <p id="calHomeBar" hidden>집에서 일한 날짜를 톡톡 눌러 고르세요. 주말을 빼고 여러 날을 한 번에 저장해요.</p>
+    <p id="calHomeBar" hidden>재택근무한 평일을 골라 주세요.</p>
     <div id="calSwipe">
       <div class="cal-week" aria-hidden="true"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
       <div class="cal-window">
@@ -155,7 +154,7 @@
     <h2 id="stayTitle" tabindex="-1">일정 적기</h2>
     <button id="changeDates" type="button" class="btn tint full" hidden></button><p id="overlapNote" role="status" hidden></p>
     <div class="chip-block" id="recentWrap" hidden>
-      <p class="chip-title">최근 현장 빠르게 채우기</p>
+      <p class="chip-title">최근 현장</p>
       <div class="chips" id="recentSites"></div>
     </div>
     <div class="grid">
@@ -188,14 +187,13 @@
         <label><input type="radio" name="dayHours" value="unknown" checked><span>아직 모름</span></label>
         </div>
         <div id="dailyHours" class="daily-rows" hidden></div>
-        <p class="sub-hint" id="dailyTripHint" hidden>아직 모르는 날은 달력에서 나중에 확인할 수 있어요.</p>
       </div>
-      <p class="full hint" id="dayHelp" style="margin:-2px 0 4px" hidden></p>
+      <p class="full hint" id="dayHelp" style="margin:-2px 0 4px" hidden>휴무일은 출장·재택 일당에서 빠져요.</p>
       <div class="full trip-only"><label for="cc">출장 나라</label><select id="cc" name="country"></select></div>
       <button type="button" class="full" id="extraPlace" aria-controls="city client" aria-expanded="false" hidden>도시와 고객사 추가</button>
-      <div class="trip-only"><label for="city">도시</label><input id="city" name="city" list="cities" autocomplete="off" placeholder="예: 도시 이름"></div>
+      <div class="trip-only"><label for="city">도시</label><input id="city" name="city" list="cities" autocomplete="off" placeholder="예: 베를린"></div>
       <div class="trip-only"><label for="site">현장 이름 (필수)</label><input id="site" name="site" list="sites" autocomplete="off" placeholder="예: 서부 공장"></div>
-      <div class="trip-only"><label for="client">고객사 이름 (선택)</label><input id="client" name="client" list="clients" autocomplete="off" placeholder="예: 고객사 이름"></div>
+      <div class="trip-only"><label for="client">고객사 이름 (선택)</label><input id="client" name="client" list="clients" autocomplete="off"></div>
       <div class="trip-only"><label for="lodge">숙소는 어떻게 했나요?</label><select id="lodge" name="lodging"><option value="직접결제">내가 냄</option><option value="회사제공">회사가 제공</option><option value="숙박없음">매일 귀가</option></select></div>
       <div class="full trip-only"><label id="mealLabel">숙박비·출장비에 포함된 식사</label>
         <label class="daily-toggle" hidden><input type="checkbox" id="dailyMealsToggle" aria-controls="dailyMeals">날짜마다 달라요</label>
@@ -208,7 +206,7 @@
         <p id="mealScope" class="sub-hint"></p>
         <details class="plain-help" id="mealHelp">
           <summary>어떤 식사를 고르나요?</summary>
-          <p>숙박비나 출장비에 포함된 식사만 골라 주세요. 거래처에서 무료로 준 식사는 빼 주세요. 고른 식사는 그날의 일당 계산에 반영돼요.</p>
+          <p>숙박비나 출장비에 포함된 식사가 없으면 비워 두세요. 거래처에서 무료로 준 식사는 빼 주세요. 고른 식사는 그날의 일당 계산에 반영돼요.</p>
         </details>
       </div>
       <div class="full"><label for="m1">메모</label><input id="m1" name="memo" autocomplete="off" placeholder="특이사항 (선택)"></div>
@@ -229,7 +227,6 @@
   <div id="quickEntry" hidden></div>
   <form class="card" id="fPay" novalidate>
     <h2 id="payTitle">지출 추가</h2>
-    <p class="hint">택시비·숙박비처럼 이미 쓴 돈을 적어 두세요. N26 거래는 연말 정리에서 통장 파일을 넣으면 불러와요.</p>
     <div class="grid">
       <div class="pay-field">
         <label for="p1">쓴 날짜</label>
@@ -245,6 +242,7 @@
       </div>
       <div><label for="p3">화폐 단위</label><select id="p3" name="currency"><option>EUR</option><option>SAR</option><option>CHF</option><option>GBP</option><option>USD</option><option>PLN</option><option>KRW</option><option>AED</option><option>QAR</option><option>기타</option></select><p class="sub-hint" id="payCurrencyHint" hidden>출장지 기준 자동 선택</p></div>
       <div><label for="p4">결제수단</label><select id="p4" name="paymethod"><option>현금</option><option>Wise</option><option>N26</option><option>한국카드</option><option>기타</option></select></div>
+      <p class="full sub-hint" id="payBankHint" hidden></p>
       <div class="full" id="payCurrencyField" hidden><label for="pCurrencyCode">통화 코드 (영문 3자)</label><input id="pCurrencyCode" maxlength="3" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="예: CZK"></div>
       <div class="full"><label for="p5">어디에 썼나요? (필수)</label><input id="p5" list="merchants" name="merchant" autocomplete="off" placeholder="예: 공항 택시" required><datalist id="merchants"></datalist></div>
       <div class="full" data-business><label for="p6">어떤 비용인가요?</label>
@@ -299,7 +297,6 @@
     <p class="err" id="payErr" role="alert"></p>
     <div class="row saveRow"><button class="btn main" type="submit">지출 저장</button><button class="btn" type="button" id="payCancel" hidden>취소</button></div>
   </form>
-  <p id="payListHint" class="hint" hidden>직접 적은 지출과 연말 정리에서 분류한 통장 거래를 여기서 볼 수 있어요.</p>
   <div id="payFilterBar" class="mode" role="group" aria-label="지출 기록 표시" hidden>
     <button type="button" data-pay-filter="manual">직접 메모</button>
     <button type="button" data-pay-filter="review">연말 분류</button>
@@ -333,7 +330,7 @@
   </div>
   <div class="card" id="backupImport" tabindex="-1">
     <h2>이 앱 백업 불러오기</h2>
-    <p class="hint">현장 달력에서 받은 파일을 고르거나 복사해 둔 내용을 붙여넣으세요. 통장 파일은 연말 정리에서 불러와요.</p>
+    <p class="hint">통장 파일은 ‘연말 정리’에서 불러와요.</p>
     <div class="dropzone" data-drop="restoreFile">
       <strong id="lblRestoreFile">백업 파일 선택</strong>
       <small>CSV 여러 개 또는 전체 백업 JSON 지원</small>
@@ -348,13 +345,13 @@
     <div class="row"><button class="btn" type="button" id="doRestore">붙여넣은 내용 불러오기</button></div>
     <div class="restore-choice" id="restoreChoice" hidden>
       <strong id="restoreChoiceTitle">설정·환율 복원</strong>
-      <p class="hint">일정과 지출을 불러온 뒤 설정과 환율만 따로 확인해요. 바꿀 항목만 선택해 주세요.</p>
+      <p class="hint">설정과 환율은 선택한 항목만 바뀌어요.</p>
       <div id="restoreFields"></div>
       <div class="row"><button type="button" class="btn main" id="applyRestoreChoice">선택한 값 적용</button><button type="button" class="btn" id="skipRestoreChoice">기존 설정·환율 유지</button></div>
     </div>
     <p class="done" id="restoreDone" role="status"></p>
-    <button type="button" class="btn small" id="previousBackup" aria-describedby="undoHint">되돌리기용 파일 받기</button>
-    <p id="undoHint" class="sub-hint">마지막 전체 백업 복원 직전의 일정과 지출로 돌아가려면 이 파일을 같은 기기와 브라우저에서 다시 불러오세요. 복원 뒤 기록이 바뀌면 되돌릴 수 없어요. 설정과 환율은 그대로예요.</p>
+    <button type="button" class="btn small" id="previousBackup" aria-describedby="undoHint" hidden>되돌리기용 파일 받기</button>
+    <p id="undoHint" class="sub-hint" hidden>같은 기기와 브라우저에서 이 파일을 불러오면 마지막 복원 전의 일정과 지출로 돌아가요. 설정과 환율은 유지돼요. 복원 뒤 기록이 바뀌면 되돌릴 수 없어요.</p>
   </div>
   <div class="card">
     <h2>올해 정리</h2>
@@ -371,7 +368,6 @@
   <div class="card" id="yearInputs">
     <div data-network-note hidden></div>
     <h2>연말 정리</h2>
-    <p class="hint">통장 거래와 지출 기록, 출장 일정을 모아 Sorted에 올릴 파일을 만들어요. <span id="yearGuide"></span></p>
     <div class="files">
       <div><label for="aYear">정리할 해</label><select id="aYear"></select></div>
       <div class="annual-cache">
@@ -437,7 +433,7 @@
     <div class="row"><button class="btn main export-btn" type="button" id="aXlsx">엑셀 정리본 받기</button><button class="btn export-btn" type="button" id="aPd">출장 일당 내역 CSV (참고용)</button></div>
     <section id="aApprove" aria-labelledby="aApproveTitle" hidden>
       <h3 id="aApproveTitle"></h3>
-      <p class="hint">확정한 거래만 장부에 올릴 파일에 들어가요. ‘거래별로 보기’에서 일부만 개인으로 저장하거나 결정을 미룰 수 있어요. 미룬 거래는 이 기기에 표시를 남겨요.</p>
+      <p class="hint">확정한 거래만 장부용 파일에 들어가요. ‘거래별로 보기’에서 결정을 미루면 이 기기에 표시돼요.</p>
       <div id="aApproveGroups"></div>
       <button id="aApproveAll" type="button" class="btn main"></button>
     </section>
