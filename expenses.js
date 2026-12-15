@@ -6,6 +6,39 @@ const {supplierRegions,germanRates,foreignVat,validDate,currencyDigits,paymentAm
 let returnDate="",pendingPay=null;
 /* ── 결제 메모 ── */
 const fP=$("fPay");
+const payKind=()=>fP.biz.value==="개인"?"개인":$("pRefund").checked?"환불":"업무";
+const examples={
+  "교통":["공항 택시","공항에서 현장까지","기차표","열차 운행 취소"],
+  "숙박":["베를린 호텔","서부 공장 2박","호텔 예약금","숙박 일정 취소"],
+  "거래처 접대":["거래처와 저녁 식사","김 과장과 상담","식당 예약금","회의 일정 변경"],
+  "본인 식사":["점심 도시락","현장 근처에서 점심","도시락 주문","주문 취소"],
+  "장비·소모품":["작업용 장갑","현장 작업용 3켤레","안전화","크기가 달라 반품"],
+  "통신":["출장용 유심","독일에서 한 달","휴대폰 요금","중복 결제 취소"],
+  "소프트웨어":["도면 프로그램","도면 월 이용료","프로그램 이용료","자동 결제 취소"],
+  "교육·자격":["안전 교육비","현장 출입 교육","교육 신청비","교육 일정 취소"],
+  "세무·회계":["세무사 비용","연말 자료 검토","세무 상담료","상담 예약 취소"],
+  "업무보험":["업무용 보험료","현장 작업 보험","보험료","계약 기간 변경"],
+  "기타":["짐 보관료","공구 가방 보관","예약금","예약 취소"]
+};
+function updatePrompts(kind,taxDetails){
+  const personal=kind==="개인",refund=kind==="환불",unit=payCurrency();
+  const example=Object.hasOwn(examples,fP.cat.value)?examples[fP.cat.value]:examples["기타"];
+  const noun=refund?"환불":personal?"개인 지출":"지출";
+  $("payTitle").textContent=noun+(S.editPay?" 수정":" 추가");
+  fP.querySelector('label[for="p1"]').textContent=refund?"환불받은 날":"쓴 날짜";
+  fP.querySelector('label[for="p2"]').textContent=refund?"돌려받은 금액":"쓴 금액";
+  fP.amount.placeholder=["KRW","JPY"].includes(unit)?"예: 25000":"예: 25.50";
+  $("methodLabel").textContent=refund?"어떻게 받았나요?":"결제 수단";
+  fP.merchant.setAttribute("list",personal?"personalMerchants":refund?"refundMerchants":"merchants");
+  fP.querySelector('label[for="p5"]').textContent=refund?"무엇을 환불받았나요? (필수)":"어디에 썼나요? (필수)";
+  fP.merchant.placeholder="예: "+(personal?"마트에서 장보기":example[refund?2:0]);
+  fP.memo.placeholder=personal?"기억해 둘 내용":"예: "+example[refund?3:1];
+  $("costQuestion").textContent=refund?"어떤 비용을 돌려받았나요?":"어떤 비용인가요?";
+  $("payMoreTitle").textContent=personal?(app.photos.ids.length?"메모":"메모·사진 추가"):taxDetails?"메모와 추가 정보":"메모";
+  fP.querySelector('label[for=pRegion]').textContent=refund?"처음 결제한 곳":"어디에서 샀나요?";
+  $("invoiceDateHint").textContent=refund?"환불받은 날과 다를 때만 적어요.":"결제일과 다를 때만 적어요.";
+  fP.querySelector('[type="submit"]').textContent=S.editPay?"수정 내용 저장":noun+" 저장";
+}
 const euCountries=new Set("AT BE BG HR CY CZ DK EE FI FR GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" "));
 const currencyRegion={PLN:"EU",CZK:"EU",HUF:"EU",DKK:"EU",SEK:"EU",RON:"EU",SAR:"EU 밖",CHF:"EU 밖",GBP:"EU 밖",USD:"EU 밖",KRW:"EU 밖",AED:"EU 밖",QAR:"EU 밖"};
 function payCurrency(){return fP.currency.value==="기타"?$("pCurrencyCode").value.trim().toUpperCase():fP.currency.value}
@@ -27,7 +60,7 @@ function regionSuggestion(){
   if(code==="XX")return null;
   if(code)return {region:code==="DE"?"독일":euCountries.has(code)?"EU":"EU 밖",source:"출장지"};
   const region=currencyRegion[payCurrency()];
-  return region?{region,source:"결제 통화"}:null;
+  return region?{region,source:"통화"}:null;
 }
 function syncTripCurrency(){
   const auto=!S.editPay&&!currencyTouched;
@@ -44,7 +77,7 @@ function syncPayCategory(){
   const other=![...chips].some(b=>b.dataset.payCat===selected);
   for(const b of chips)b.setAttribute("aria-pressed",String(b.dataset.payCat===selected));
   const toggle=$("payOtherCat");
-  toggle.textContent=(other?selected:"분류 더 보기")+" ▾";
+  toggle.textContent=(other?app.ui.category(selected):"다른 항목")+" ▾";
   toggle.classList.toggle("selected",other);
   toggle.setAttribute("aria-expanded",String(otherCatExpanded));
   fP.cat.hidden=!otherCatExpanded;
@@ -66,44 +99,41 @@ function setPayOptions(select,choices,selected){
 }
 function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value){
   syncTripCurrency();syncPayCategory();
-  const business=fP.biz.value!=="개인";
+  const kind=payKind(),business=kind!=="개인";
+  if(!business)$("payCurrencyHint").hidden=true;
   const ownMeal=business&&fP.cat.value==="본인 식사",taxDetails=business&&!ownMeal;
   for(const el of fP.querySelectorAll("[data-business]"))el.hidden=!business;
   for(const el of fP.querySelectorAll("[data-tax-detail]"))el.hidden=!taxDetails;
   $("payCurrencyField").hidden=fP.currency.value!=="기타";
   const region=$("pRegion"),vat=$("pVat"),hint=priorHint||regionSuggestion();
-  const choices=hint?[["auto",`${hint.region} · ${hint.source} 추천`],["","추천 안 씀(미확인)"]]:[["auto","미확인"]];
+  const choices=hint?[["auto",`${hint.region} · ${hint.source} 추천`],["","잘 모르겠어요"]]:[["auto","잘 모르겠어요"]];
   setPayOptions(region,choices.concat(supplierRegions.map(r=>[r,r])),regionValue);
   const effective=region.value==="auto"?hint?.region:region.value;
   const rates=effective==="독일"?germanRates:effective?foreignVat:[];
-  setPayOptions(vat,[["","미확인"],...rates.map(r=>[r,r])],vatValue);
+  setPayOptions(vat,[["","잘 모르겠어요"],...rates.map(r=>[r,r.replace("VAT","부가세")])],vatValue);
   vat.disabled=!effective;
   const warnings=[];
-  if(!effective)warnings.push("구매한 지역을 먼저 고르면 부가세율을 적을 수 있어요.");
-  if(effective&&effective!=="독일")warnings.push("해외 영수증의 현지 부가세와 독일 부가세(역과세) 처리는 Sorted에서 확인하세요.");
+  if(!effective)warnings.push("구매한 곳을 고르면 부가세율을 적을 수 있어요.");
+  if(effective&&effective!=="독일")warnings.push("해외 영수증은 연말에 Sorted에서 현지 부가세와 독일 부가세(역과세)를 확인해 주세요.");
   if(fP.receipt.value==="없음")warnings.push("영수증이 없으면 부가세 공제가 어려울 수 있어요.");
   $("ownMealHint").hidden=!ownMeal;
   $("payTaxHint").hidden=!taxDetails||!warnings.length;
   $("payTaxHint").textContent=warnings.join(" ");
-  const badge=$("payMoreSummary"),refund=fP.biz.value==="환불";
-  const noun=refund?"환불":"지출";
-  $("payTitle").textContent=noun+(S.editPay?" 수정":" 추가");
-  fP.querySelector('label[for="p1"]').textContent=refund?"환불받은 날":"쓴 날짜";
-  fP.querySelector('label[for="p2"]').textContent=refund?"돌려받은 금액":"쓴 금액";
-  fP.querySelector('label[for="p5"]').textContent=refund?"무엇을 환불받았나요? (필수)":"어디에 썼나요? (필수)";
-  fP.querySelector('[type="submit"]').textContent=S.editPay?"수정 내용 저장":noun+" 저장";
+  const badge=$("payMoreSummary"),refund=kind==="환불";
+  updatePrompts(kind,taxDetails);
+  app.photos.sync();
 
-  const regionText=region.value==="auto"&&hint?hint.region+"(추천)":(effective||"지역 미확인");
-  const vatText=vat.value?(germanRates.includes(vat.value)?"부가세 "+vat.value:vat.value.replace("VAT","부가세")):"세율 미확인";
-  const summary=!business?["개인 지출"]:ownMeal?["본인 식사"]:[
-    refund&&"환불",regionText,vatText,$("pInvoiceDate").value&&"청구서 "+fmt($("pInvoiceDate").value)];
+  const regionText=region.value==="auto"&&hint?hint.region+"(추천)":(effective||"");
+  const vatText=vat.value?(germanRates.includes(vat.value)?"부가세 "+vat.value:vat.value.replace("VAT","부가세")):"";
+  const summary=taxDetails?[regionText,vatText,$("pInvoiceDate").value&&"청구서 "+fmt($("pInvoiceDate").value)]:[];
   if($("p7").value.trim())summary.push("메모 있음");
   badge.textContent=summary.filter(Boolean).join(" · ");
+  badge.hidden=!badge.textContent;
   badge.dataset.tone=!business?"private":refund?"refund":supplierRegions.includes(region.value)&&vat.value&&!ownMeal?"confirmed":"";
   const amount=readAmount();
   const rate=region.value==="독일"&&germanRates.includes(vat.value)?parseInt(vat.value,10):null;
   const threshold=rate===null?800:800*(1+rate/100);
-  const asset=business&&fP.biz.value!=="환불"&&fP.cat.value==="장비·소모품"&&payCurrency()==="EUR"&&Math.round(amount*100)>Math.round(threshold*100);
+  const asset=kind==="업무"&&fP.cat.value==="장비·소모품"&&payCurrency()==="EUR"&&Math.round(amount*100)>Math.round(threshold*100);
   $("assetHint").hidden=!asset;
   $("assetHint").textContent=asset?"800€가 넘는 장비는 한 번에 비용 처리할지 나눠서 처리할지 Sorted에서 확인하세요.":"";
   const method=fP.paymethod.value,bankHint=$("payBankHint");
@@ -111,7 +141,8 @@ function syncPayDetails(regionValue=$("pRegion").value,vatValue=$("pVat").value)
   const bankPayment=taxDetails&&["N26","Wise"].includes(method)&&!linked;
   $("separateField").hidden=!S.editPay||!bankPayment;
   bankHint.hidden=!bankPayment||(!$("separateField").hidden&&$("pSeparate").checked);
-  bankHint.textContent=bankHint.hidden?"":`연말 정리에서 ${method} 거래와 연결해 주세요.`;
+  bankHint.textContent=bankHint.hidden?"":`연말에 ${method} 통장의 ${refund?"환불":"결제"} 내역과 연결해 주세요.`;
+  $("separateLabel").textContent=refund?"N26·Wise 통장에 없는 환불이에요":"N26·Wise 통장에 없는 결제예요";
   app.entry.syncChoices();
 }
 function clearPayError(){
@@ -129,10 +160,11 @@ function showPayError(field,message){
   error.textContent=message;field.focus({preventScroll:true});field.scrollIntoView({block:"center"});
 }
 fP.addEventListener("input",e=>{
+  if(e.target.name==="biz"&&fP.biz.value==="개인")$("pRefund").checked=false;
   if(e.target.getAttribute("aria-errormessage")==="payErr"||e.target.name==="biz"||e.target===fP.currency)clearPayError();
   if(["p3","pCurrencyCode"].includes(e.target.id))currencyTouched=true;
   if(["p1","p3","pCurrencyCode"].includes(e.target.id))priorHint=null;
-  if(["p1","p2","p3","p4","p5","pCurrencyCode"].includes(e.target.id)||e.target.name==="biz")$("pSeparate").checked=false;
+  if(["p1","p2","p3","p4","p5","pCurrencyCode","pRefund"].includes(e.target.id)||e.target.name==="biz")$("pSeparate").checked=false;
   syncPayDetails();
 });
 fP.addEventListener("change",e=>{
@@ -145,6 +177,7 @@ function resetPay(date=today()){
   $("taxHelp").open=false;
   app.entry.endQuick();
   clearDraftData("pays");returnDate="";fP.cat.querySelector("option[data-legacy]")?.remove();
+  app.photos.set();
   fP.reset();$("amountHint").textContent="";S.editPay=null;editingOriginal.pays=null;priorHint=null;currencyTouched=false;otherCatExpanded=false;
   try{const method=localStorage.getItem("fieldcal.lastPayMethod");if([...fP.paymethod.options].some(o=>o.value===method))fP.paymethod.value=method}catch{}
   if(app.ui.prefs.method!=="recent")fP.paymethod.value=app.ui.prefs.method;
@@ -163,6 +196,7 @@ $("payDateQuick").addEventListener("click",e=>{
 });
 fP.addEventListener("submit",async e=>{
   e.preventDefault();
+  if(app.photos.pending){toast("사진을 보관하고 있어요. 잠시 뒤 저장해 주세요.");return}
   clearPayError();
   let amt=readAmount();
   const raw=fP.amount.value.trim();
@@ -181,7 +215,7 @@ fP.addEventListener("submit",async e=>{
     fP.amount.value=String(amt);amountPreview()
   }
   if(!fP.date.value)return showPayError(fP.date,"날짜를 골라 주세요.");
-  if(!validDate(fP.date.value))return showPayError(fP.date,(fP.biz.value==="환불"?"환불일":"결제일")+"의 연도를 네 자리로 적어 주세요.");
+  if(!validDate(fP.date.value))return showPayError(fP.date,(payKind()==="환불"?"환불일":"결제일")+"의 연도를 네 자리로 적어 주세요.");
   if(fP.biz.value!=="개인"&&fP.cat.value!=="본인 식사"&&$("pInvoiceDate").value&&!validDate($("pInvoiceDate").value)){
     return showPayError($("pInvoiceDate"),"청구서 날짜의 연도를 네 자리로 적어 주세요.");
   }
@@ -191,10 +225,10 @@ fP.addEventListener("submit",async e=>{
     return showPayError(fP.amount,raw?tip:"금액을 적어 주세요.");
   }
   if(!/^[A-Z]{3}$/.test(currency))return showPayError($("pCurrencyCode"),"화폐 단위를 영문 세 글자로 적어 주세요. 예를 들어 체코 코루나는 CZK예요.");
-  if(!fP.merchant.value.trim())return showPayError(fP.merchant,fP.biz.value==="환불"?"무엇을 환불받았는지 적어 주세요.":"가게 이름이나 쓴 곳을 적어 주세요.");
+  if(!fP.merchant.value.trim())return showPayError(fP.merchant,payKind()==="환불"?"무엇을 환불받았는지 적어 주세요.":"가게 이름이나 쓴 곳을 적어 주세요.");
   const wasEdit=!!S.editPay;
   if(wasEdit&&editingOriginal.pays?.id!==S.editPay){$("payErr").textContent="편집할 결제를 다시 열어 주세요.";return}
-  const o={id:S.editPay||uid(),date:fP.date.value,amount:amt,currency,merchant:fP.merchant.value.trim(),biz:fP.biz.value,cat:fP.cat.value,method:fP.paymethod.value,memo:fP.memo.value.trim(),receipt:fP.receipt?fP.receipt.value:"",saved:new Date().toISOString()};
+  const o={id:S.editPay||uid(),date:fP.date.value,amount:amt,currency,merchant:fP.merchant.value.trim(),biz:payKind(),cat:fP.cat.value,method:fP.paymethod.value,memo:fP.memo.value.trim(),receipt:fP.receipt?fP.receipt.value:"",saved:new Date().toISOString()};
   if(o.biz==="개인"){o.cat="";o.receipt=""}
   else if(o.cat==="본인 식사"){
     Object.assign(o,{region:"",regionHint:"",vat:"",invoiceDate:"",receipt:"",separatePayment:false});
@@ -207,6 +241,7 @@ fP.addEventListener("submit",async e=>{
     o.invoiceDate=$("pInvoiceDate").value;
     o.separatePayment=!$("separateField").hidden&&$("pSeparate").checked;
   }
+  if(app.photos.ids.length){o.photos=app.photos.ids;o.receipt="있음"}
   const previous=S.editPay&&S.pays.find(m=>m.id===S.editPay);
   if(previous?.linkedManual&&previous.txKey&&["date","amount","currency","merchant","biz","method"].every(k=>o[k]===previous[k])){
     o.txKey=previous.txKey;o.signedAmount=previous.signedAmount;o.linkedManual=true;
@@ -216,7 +251,9 @@ fP.addEventListener("submit",async e=>{
   fP.inert=true;
   if(rapid)$("quickEntry").inert=true;
   try{
-    await put("pays",o,{expected:editingOriginal.pays,expectNew:!wasEdit});
+    const expected=editingOriginal.pays;
+    if(o.photos)await app.photos.verify(o.photos);
+    await put("pays",o,{expected,expectNew:!wasEdit});
     try{localStorage.setItem("fieldcal.lastPayMethod",o.method)}catch{}
     const back=returnDate;
     resetPay();pendingPay={o,previous};
@@ -341,14 +378,15 @@ function editPay(id,fromReview=false){
     const legacy=new Option(o.cat,o.cat);
     legacy.dataset.legacy="true";fP.cat.add(legacy);
   }
-  S.editPay=id;fP.date.value=o.date;fP.amount.value=o.amount;fP.merchant.value=o.merchant;fP.biz.value=o.biz;fP.cat.value=o.cat||"교통";fP.paymethod.value=o.method;fP.memo.value=o.memo||"";
+  S.editPay=id;fP.date.value=o.date;fP.amount.value=o.amount;fP.merchant.value=o.merchant;fP.biz.value=o.biz==="개인"?"개인":"업무";fP.cat.value=o.cat||"교통";fP.paymethod.value=o.method;fP.memo.value=o.memo||"";
+  $("pRefund").checked=o.biz==="환불";app.photos.set(o.photos);
   const currency=String(o.currency||"EUR").trim().toUpperCase();
   fP.currency.value=[...fP.currency.options].some(option=>option.value===currency)?currency:"기타";
   $("pCurrencyCode").value=fP.currency.value==="기타"&&currency!=="기타"?currency:"";
   priorHint=o.regionHint?{region:o.regionHint,source:"기존"}:null;
   $("pInvoiceDate").value=o.invoiceDate||"";
   otherCatExpanded=![...fP.querySelectorAll("[data-pay-cat]")].some(b=>b.dataset.payCat===fP.cat.value);
-  $("payMoreDetails").open=o.biz!=="업무"||Boolean(o.region||o.vat||o.invoiceDate||o.memo||o.separatePayment);
+  $("payMoreDetails").open=Boolean(o.region||o.vat||o.invoiceDate||o.memo||o.separatePayment);
   $("pSeparate").checked=!!o.separatePayment;
   fP.receipt.value=o.receipt||"";syncPayDetails(o.region||(priorHint?"auto":""),o.vat||"");
   amountPreview();$("payCancel").hidden=false;
@@ -377,6 +415,13 @@ function amountPreview(){
 fP.addEventListener("input",amountPreview);
 function restoreFields(d,val){
   returnDate=d.returnDate||"";currencyTouched=true;$("payMoreDetails").open=!!d.detailsOpen;
+  // Previous versions put refunds in a third purpose radio.
+  if(!d.fields.some(([id])=>id==="pRefund")){
+    const refund=d.fields.some(([,name,value,checked])=>name==="biz"&&value==="환불"&&checked);
+    if(refund)fP.biz.value="업무";
+    $("pRefund").checked=refund;
+  }
+  app.photos.set(d.photos||d.orig?.photos||[],d.receiptBefore);
   syncPayDetails(val("pRegion"),val("pVat"));amountPreview();
 }
 

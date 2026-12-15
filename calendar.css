@@ -807,3 +807,64 @@ input,select,textarea,#calBoard,#aXlsx,#aSum,#aApprove,#aCalendarAudit,#aCats,#p
 #fStay #changeDates{font-variant-numeric:tabular-nums}
 #calDraftBar .row{margin:0}
 @media(max-width:389px){#calDraftBar .row{width:100%}#calDraftBar .btn{flex:auto}}
+
+/* Purpose, attachments and the phone-sized receipt viewer */
+#fPay #refundRow{display:flex;align-items:center;min-height:var(--target);gap:9px;margin:4px 0 0;font-weight:560;cursor:pointer}
+#refundRow input{flex:none;appearance:auto;accent-color:var(--blue);width:21px;height:21px;min-height:0;margin:0}
+#fPay #payPurpose .seg span,#fPay #receiptState .seg span{white-space:normal;text-align:center;word-break:keep-all;line-height:1.34;padding-inline:5px}
+#fPay #receiptState .seg span{font-size:.91rem;height:100%}
+#fPay #receiptState .seg label:first-child{flex:1.42}
+#fPay .seg label span{height:100%}
+#receiptSlot:empty,#personalReceiptSlot:empty,.photo-error:empty,.photo-stage p:empty,#bankPhotoError:empty{display:none}
+.receipt-editor{margin:5px 0 3px;min-width:0}
+.photo-heading,.photo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.photo-heading{margin-bottom:8px;color:var(--ink2);font-size:.9375rem}
+.photo-heading strong{font-weight:640}
+.photo-heading span{color:var(--mute);font-size:.875rem;font-weight:560}
+#fPay[data-attached] .photo-heading span{color:var(--blue-ink)}
+.photo-pickers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.photo-pickers button,.photo-tools button,.photo-bar button{
+  display:flex;justify-content:center;align-items:center;gap:6px;min-height:var(--control);text-align:center;
+  font:inherit;font-size:.94rem;font-weight:650;border:none;border-radius:var(--radius-field);background:var(--btn-sec);
+  padding:8px 7px;color:var(--ink2);cursor:pointer;line-height:1.36;word-break:keep-all;overflow-wrap:anywhere}
+.photo-pickers [data-camera]{background:var(--blue-bg);color:var(--blue-ink)}
+.photo-pickers .glyph{flex:none}
+.photo-pickers button:active,.photo-tools button:active,.photo-tile:active{opacity:.76}
+.photo-strip{display:flex;gap:9px;overflow:auto;padding:3px;margin:0 -3px 8px;scroll-snap-type:x proximity;overscroll-behavior-x:contain;touch-action:auto}
+.photo-tile{flex:0 0 78px;display:grid;place-content:center;width:78px;height:92px;padding:0;overflow:hidden;border:1px solid var(--line);
+  border-radius:var(--radius-field);color:var(--bad-ink);font-size:.84rem;background:var(--soft);cursor:zoom-in;scroll-snap-align:start}
+.photo-tile img{display:block;width:78px;height:92px;object-fit:cover;object-position:center top}
+.photo-error,#bankPhotoError{font-size:.91rem;line-height:1.5;margin:8px 0;color:var(--bad-ink)}
+.photo-link,#dlPhotos,#saveBankPhotos{width:100%;margin-top:10px}
+#exportPhotos{padding-block:16px;border-bottom:1px solid var(--line)}
+#exportPhotos .sub-hint{margin-top:8px}
+#photoYear{display:block;width:100%}
+#includePersonalRow{display:flex;align-items:center;gap:10px;min-height:var(--target);cursor:pointer}
+#includePersonalRow input{width:20px;min-height:20px;height:20px;accent-color:var(--blue);flex:none}
+.payment-record .photo-link{width:calc(100% - 2 * var(--inside));margin:8px var(--inside) 4px}
+.payment-record .record-meta:empty{display:none}
+@media(max-width:450px){
+  #fStay .trip-only:has(#city,#site,#client){grid-column:1/-1}
+}
+html:has(.photo-dialog[open]){overflow:hidden}
+.photo-dialog{background:var(--surface);color:var(--ink);padding:16px;border:none;border-radius:var(--radius-panel);margin:auto;width:min(92vw,460px);
+  max-height:92vh;max-height:92dvh;overscroll-behavior:contain;overflow:auto;box-sizing:border-box}
+.photo-dialog::backdrop{background:rgba(12,20,32,.65)}
+.photo-bar h2{margin:0;font-size:1.18rem;color:var(--ink)}
+.photo-bar button{padding:0;background:transparent;min-height:44px;min-width:44px;font-size:1.65rem}
+#bankPhotoName,#photoProgress p{font-size:.96rem;color:var(--mute);margin:7px 0 17px;overflow-wrap:anywhere}
+#receiptViewer{width:min(96vw,700px);height:94vh;height:94dvh;max-height:94dvh;padding:8px 13px 14px}
+#receiptViewer[open]{display:flex;flex-direction:column;gap:9px}
+#receiptViewer .photo-bar{padding-left:5px}
+.photo-stage{flex:auto;min-height:90px;border-radius:12px;background:var(--canvas);overflow:auto;touch-action:pan-x pan-y pinch-zoom}
+.photo-stage img{display:block;cursor:zoom-in;width:100%;height:100%;object-fit:contain;max-width:none}
+.photo-stage.zoomed img{width:220%;height:auto;cursor:zoom-out}
+.photo-stage p{padding:21px;color:var(--ink2)}
+.photo-tools{display:flex;gap:7px}
+.photo-tools button{flex:1;min-height:var(--target)}
+.photo-tools button:disabled{opacity:.5}
+.photo-tools [data-photo-replace],.photo-tools [data-zoom]{color:var(--blue-ink);background:var(--blue-bg)}
+.photo-tools [data-photo-remove]{color:var(--bad-ink);background:var(--bad-bg)}
+@media(max-width:365px){.photo-pickers button{font-size:.9rem;gap:4px;padding-inline:4px}.photo-pickers .glyph{width:18px}}
+@media(max-height:470px) and (orientation:landscape){#receiptViewer[open]{display:grid;grid-template-columns:1fr 39%;grid-template-rows:auto 1fr 1fr}.photo-stage{grid-column:1;grid-row:1/4}.photo-tools{align-self:center;flex-wrap:wrap}.photo-bar h2{font-size:1rem}}
+@container(max-width:17rem){.photo-pickers{grid-template-columns:1fr}#fPay #payPurpose .seg span{font-size:.92rem}}

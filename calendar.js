@@ -37,19 +37,21 @@ const dirty=new Set();
 const {mealNames,hourNames,normalizeStayDays,stayForDay,usesDayHours,savedDayHours,germanRates,validDate,currencyDigits}=window.FieldRecordValues;
 const editingOriginal={stays:null,pays:null};
 // These callbacks are used only after all controls have been mounted.
-const app={get ui(){return ui},get entry(){return entry},get monthBoard(){return monthBoard}};
+const app={get ui(){return ui},get entry(){return entry},get monthBoard(){return monthBoard},get photos(){return photos}};
 const store=window.createFieldStore({$,S,toast,showTab,render,closeDeletedEditors,
   renderLastSend:()=>renderLastSend(),checkSendReminder:onOpen=>checkSendReminder(onOpen)});
 const {KEY,syncLocalRecords,withLatestRecords,checkStorageProtection,setState,put,saveReviewPays,del}=store;
 const settings=window.createFieldSettings({$,app,toast,writeStored:store.writeStored,setState});
 const {readDeviceSettings,loadPrivate,settingsDialog,settingsChanged,settingsError,showDeviceSettings,saveRates,setupReady}=settings;
-const {renderLastSend,checkSendReminder,downloadFile,sendHistoryKey,recoveryKey}=window.createFieldBackup({
+const {renderLastSend,checkSendReminder,downloadFile,sendHistoryKey,recoveryKey,exportReceipts}=window.createFieldBackup({
   $,S,app,store,settings,esc,today,uid,toast,showTab,isManualPay,render,closeDeletedEditors});
 const drafts=window.createFieldDrafts({$,S,app,uid,toast,dirty,editingOriginal,syncLocalRecords,
   extraFields:col=>col==="stays"?{mode:dateMode,stage:entry.stage}:
-    {returnDate:expenses.returnDate,detailsOpen:$("payMoreDetails").open,quick:entry.fast},
+    {returnDate:expenses.returnDate,detailsOpen:$("payMoreDetails").open,quick:entry.fast,...photos.draft()},
   restoreForm:restoreEditor});
 const {parkDraft,leaveDraft,clearDraftData,snapshotDrafts,offerDrafts,rememberEntry}=drafts;
+const photos=window.createFieldReceipts({$,app,S,toast,put,protect:checkStorageProtection,
+  remember:()=>rememberEntry("pays"),refresh:()=>syncPayDetails()});
 const expenses=window.createFieldExpenses({$,S,app,CN,esc,today,uid,shiftDate,fmt,toast,dirty,isManualPay,
   vibrateStep,showTab,editingOriginal,put,del,parkDraft,leaveDraft,clearDraftData});
 const {fP,resetPay,editPay,openReviewPay,cancelPayEdit,syncPayDetails,amountPreview,openPayForDate,payCurrency,readAmount}=expenses;
@@ -199,12 +201,25 @@ function dateNotice(){
   note.hidden=!note.textContent;
 }
 function kindNow(){return fS.kind.value}
+// Keep the example in the selected country, even when a recent site fills it.
+const sampleCities={
+  DE:"베를린",FR:"리옹","FR-PARIS":"파리",NL:"암스테르담",BE:"브뤼셀",LU:"룩셈부르크",
+  AT:"빈",CH:"취리히","CH-GENF":"제네바","CH-BERN":"베른",GB:"맨체스터","GB-LONDON":"런던",
+  IT:"밀라노","IT-ROM":"로마",ES:"바르셀로나","ES-MADRID":"마드리드",PT:"리스본",PL:"크라쿠프",
+  "PL-WARSCHAU":"바르샤바",CZ:"프라하",HU:"부다페스트",RO:"부쿠레슈티",GR:"아테네",HR:"자그레브",
+  DK:"코펜하겐",SE:"스톡홀름",NO:"오슬로",FI:"헬싱키",IE:"더블린",TR:"부르사","TR-ISTANBUL":"이스탄불",
+  SA:"담맘","SA-RIAD":"리야드","SA-DJIDDA":"지다",AE:"두바이",QA:"도하",KW:"쿠웨이트시티",
+  BH:"마나마",OM:"무스카트",KR:"서울",CN:"상하이",JP:"오사카","JP-TOKIO":"도쿄",SG:"싱가포르",IN:"뭄바이",US:"시카고"
+};
 function syncKind(){
   // Calendar taps can change the dates while the date fields are collapsed.
   if(!$("changeDates").hidden)compactDates(!!fS.start.value);
   syncDailyControls();
   dateNotice();
   const kind=kindNow(),trip=kind==="출장";
+  const city=sampleCities[fS.country.value];
+  $("city").placeholder=city?"예: "+city:"출장지 도시";
+  $("m1").placeholder=trip?(fS.country.value==="XX"?"출장 간 나라":"예: 포장 기계 점검"):kind==="재택"?"예: 출장 보고서 작성":"예: 가족 여행";
   document.querySelectorAll("#fStay .trip-only").forEach(el=>el.hidden=!trip);
   const dailyReturn=trip&&fS.lodging.value==="숙박없음";
   const multipleDailyTrips=dailyReturn&&fS.start.value&&fS.end.value>fS.start.value;
@@ -281,7 +296,7 @@ $("recentSites").addEventListener("click",e=>{
   fS.site.value=p.site||"";
   fS.client.value=p.client||"";
   if(fS.dataset.phase==="1"&&(p.city||p.client)){
-    $("extraPlace").setAttribute("aria-expanded","true");$("extraPlace").textContent="도시와 고객사 접기";
+    $("extraPlace").setAttribute("aria-expanded","true");$("extraPlace").textContent="도시와 거래처 접기";
   }
   if(fS.site.hasAttribute("aria-errormessage"))clearStayError();
   syncKind();
@@ -483,13 +498,15 @@ function isManualPay(o){return !(o.txKey&&!o.linkedManual)&&o.memo!=="연말 정
 let payFilter="manual";
 function visiblePayRows(){
   const manual=S.pays.filter(isManualPay),reviewCount=S.pays.length-manual.length;
-  const merchants=[...new Set([...manual].sort((a,b)=>String(b.saved||b.date).localeCompare(String(a.saved||a.date)))
-    .map(o=>String(o.merchant||"").trim()).filter(Boolean))];
-  $("merchants").replaceChildren(...merchants.map(name=>new Option(name,name)));
+  const recent=[...manual].sort((a,b)=>String(b.saved||b.date).localeCompare(String(a.saved||a.date)));
+  for(const [kind,id] of [["업무","merchants"],["개인","personalMerchants"],["환불","refundMerchants"]]){
+    const names=[...new Set(recent.filter(o=>o.biz===kind).map(o=>String(o.merchant||"").trim()).filter(Boolean))];
+    $(id).replaceChildren(...names.map(name=>new Option(name,name)));
+  }
   const bar=$("payFilterBar");
   bar.hidden=!reviewCount;
   const active=!reviewCount?"manual":!manual.length&&payFilter==="manual"?"review":payFilter;
-  for(const [key,count,label] of [["manual",manual.length,"직접 입력"],["review",reviewCount,"연말 분류"],["all",S.pays.length,"전체"]]){
+  for(const [key,count,label] of [["manual",manual.length,"직접 입력"],["review",reviewCount,"통장 거래"],["all",S.pays.length,"전체"]]){
     const button=bar.querySelector('[data-pay-filter="'+key+'"]');
     button.textContent=label+" ("+count+")";button.setAttribute("aria-pressed",String(key===active));
   }
@@ -498,8 +515,8 @@ function visiblePayRows(){
 function payCardMeta(o){
   const parts=[];
   if(isManualPay(o)&&["업무","환불"].includes(o.biz)&&o.cat!=="본인 식사"){
-    parts.push(!o.receipt&&"영수증 미확인",o.region||(o.regionHint?o.regionHint+"(추천)":"지역 미확인"),
-      o.vat?(germanRates.includes(o.vat)?"부가세 "+o.vat:String(o.vat).replace("VAT","부가세")):"세율 미확인");
+    parts.push(o.region||(o.regionHint?o.regionHint+"(추천)":""),
+      o.vat?(germanRates.includes(o.vat)?"부가세 "+o.vat:String(o.vat).replace("VAT","부가세")):"");
     if(o.invoiceDate&&o.invoiceDate!==o.date)parts.push("청구서 "+fmt(o.invoiceDate));
   }
   if(o.memo&&o.memo!=="연말 정리에서 표시")parts.push(o.memo);
@@ -525,7 +542,7 @@ function render(){
     const meals=daily.some(row=>Object.keys(mealNames).some(key=>key in row))?"날짜별 선택":[o.b&&"아침",o.l&&"점심",o.d&&"저녁"].filter(Boolean).join("·");
     const pillClass=o.kind==="출장"?"blue":o.kind==="재택"?"ok":"gray";
     const pillLabel=o.kind==="출장"?"출장":o.kind==="재택"?"재택":"휴무·개인";
-    const what=o.kind==="출장"?`${esc(CN[o.country]||o.country)}${o.city?" · "+esc(o.city):""} · <b>${esc(o.site)}</b>${o.client?" · "+esc(o.client):""}`:esc(o.kind==="재택"?"집에서 보고서 작성":"휴무·개인 일정");
+    const what=o.kind==="출장"?`${esc(CN[o.country]||o.country)}${o.city?" · "+esc(o.city):""} · <b>${esc(o.site)}</b>${o.client?" · "+esc(o.client):""}`:esc(o.kind==="재택"?"재택근무":"휴무·개인 일정");
     const duration=usesDayHours(o.kind,o.start,o.end,o.lodging)&&(daily.some(row=>row.dayHours)?"외출 시간 날짜별 선택":hourNames[o.dayHours]||"외출 시간 미확인");
     const lodging=({"직접결제":"숙박비 내가 냄","회사제공":"회사 제공 숙소","숙박없음":"매일 귀가"})[o.lodging];
     const sub=[duration,o.kind==="출장"&&lodging,meals&&("포함된 식사 "+meals),o.memo].filter(Boolean).map(esc).join(" · ");
@@ -548,15 +565,17 @@ function renderPayList(){
   const opened=new Set([...$("payList").querySelectorAll("details[open]")].map(el=>el.dataset.id));
   $("payList").innerHTML=ps.length?groupByMonth(ps,"date").map(([m,xs])=>`<h3 class="month"><span>${monthLabel(m)}</span><small>${xs.length}건</small></h3>`+xs.map(o=>{
     const bizPill=o.biz==="업무"?"blue":o.biz==="수입"||o.biz==="기타수입"?"ok":o.biz==="환불"?"warn":"gray";
-    const rcPill=o.receipt==="있음"?'<span class="pill ok">영수증 있음</span>':o.receipt==="없음"?'<span class="pill bad">영수증 없음</span>':"";
+    const rcPill=o.photos?.length?'<span class="pill ok">사진 '+o.photos.length+'장</span>':o.receipt==="있음"?'<span class="pill ok">영수증 있음</span>':o.receipt==="없음"?'<span class="pill bad">영수증 없음</span>':"";
     const kindClass=({"업무":"출장","수입":"수입","기타수입":"수입","환불":"환불","개인":"개인"})[o.biz]||"휴무";
     const manual=isManualPay(o);
     return `<details class="item payment-record k-${kindClass}" data-id="${esc(o.id)}" ${opened.has(o.id)?"open":""}>
-      <summary><span class="item-head"><span class="item-meta"><span class="pill ${bizPill}">${esc(o.biz)}</span>${rcPill}${o.separatePayment?'<span class="pill gray">별도 결제</span>':""}${o.linkedManual?'<span class="pill gray">통장 연결</span>':""}</span>
+      <summary><span class="item-head"><span class="item-meta"><span class="pill ${bizPill}">${esc(ui.purpose(o))}</span>${rcPill}${o.separatePayment?'<span class="pill gray">별도 결제</span>':""}${o.linkedManual?'<span class="pill gray">통장 연결</span>':""}</span>
       <span class="when">${fmt(o.date)}</span></span>
       <span class="payment-figures"><span class="what"><b>${esc(manual?ui.payName(o.merchant):o.merchant)}</b></span><span class="amt">${esc(manual?ui.money(o.amount,o.currency):ui.recordFlow(o))}</span></span>
-      <span class="sub">${esc([o.cat,o.method].filter(Boolean).join(" · "))}</span></summary>
+      <span class="sub">${esc([ui.category(o.cat),o.method].filter(Boolean).join(" · "))}</span></summary>
       <span class="sub record-meta">${payCardMeta(o)}</span>
+      ${o.photos?.length?'<button type="button" class="btn tint photo-link" data-act="viewPhotos">영수증 사진 '+o.photos.length+'장 보기</button>':""}
+      ${!manual&&(["업무","환불"].includes(o.biz)||o.photos?.length)?'<button type="button" class="btn photo-link" data-act="bankPhotos">영수증 사진 '+(o.photos?.length?'수정':'추가')+'</button>':""}
       <div class="acts">${!manual?'<button class="btn small danger" data-act="del">분류 취소</button>':'<button class="btn small tint" data-act="edit">지출 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">지출 삭제</button>'}</div></details>`}).join("")).join(""):"";
 }
 // 국경 이동일은 다음 현장을 사용한다. 서로 겹치는 다른 일정은 수정하기 전까지 보류한다.
@@ -597,6 +616,11 @@ function stats(daysByDate){
 function listClick(col,e){
   const b=e.target.closest("button[data-act]");if(!b)return;
   const it=b.closest(".item"),id=it.dataset.id,act=b.dataset.act;
+  if(col==="pays"&&(act==="viewPhotos"||act==="bankPhotos")){
+    const row=S.pays.find(o=>o.id===id);
+    if(row)act==="viewPhotos"?photos.open(row):photos.editBank(row);
+    return;
+  }
   if(act==="edit"){
     if(col==="stays")return editStay(id);
     const y=window.scrollY;
@@ -615,7 +639,7 @@ function listClick(col,e){
     const label=[expected?.date||expected?.start,expected?.site||expected?.merchant||expected?.kind,
       col==="pays"&&expected&&ui.money(expected.amount,expected.currency)].filter(Boolean).join(" · ");
     c.setAttribute("role","group");
-    c.innerHTML='<span>'+esc(label)+(bankChoice?" 분류를 취소할까요? 연말 정리를 다시 실행하면 원거래를 확인할 수 있어요.":" 기록을 삭제할까요?")+'</span><button class="btn small" data-no>취소</button> <button class="btn small danger" data-yes>'+(bankChoice?"분류 취소":"이 기록 삭제")+'</button>';it.append(c);
+    c.innerHTML='<span>'+esc(label)+(bankChoice?" 분류를 취소할까요? 연말 정리를 다시 실행하면 원거래를 확인할 수 있어요.":" 기록을 삭제할까요?")+(expected?.photos?.length?" 영수증 사진 "+expected.photos.length+"장도 함께 빠져요.":"")+'</span><button class="btn small" data-no>취소</button> <button class="btn small danger" data-yes>'+(bankChoice?"분류 취소":"이 기록 삭제")+'</button>';it.append(c);
     c.setAttribute("aria-label",c.firstElementChild.textContent);
     c.querySelector("[data-no]").focus({preventScroll:true});c.scrollIntoView({block:"nearest"});
     c.querySelector("[data-yes]").onclick=async event=>{
@@ -649,7 +673,7 @@ function showTab(name,restoring=false,back=false){
   if(page==="today"||page==="overview")checkSendReminder(true);
   if(page==="year")window.FieldCalAnnual?.entered?.();
 }
-window.FieldCal={get stays(){return S.stays},get pays(){return S.pays},get ui(){return ui},navigate:showTab,addPay:(o,opts)=>put("pays",o,opts),delPay:(id,opts)=>del("pays",id,opts),syncLocalRecords,saveReviewPays,calendarDays,openCalendarDate,openYearCalendar,openReviewPay,uid,dl:()=>S.dl,downloadFile,toast,saveRates,vibrateStep};
+window.FieldCal={get stays(){return S.stays},get pays(){return S.pays},get ui(){return ui},navigate:showTab,addPay:(o,opts)=>put("pays",o,opts),delPay:(id,opts)=>del("pays",id,opts),syncLocalRecords,saveReviewPays,calendarDays,openCalendarDate,openYearCalendar,openReviewPay,uid,dl:()=>S.dl,downloadFile,exportReceipts,toast,saveRates,vibrateStep};
 function restoreEditor(col,d){
   const stay=col==="stays";
   if(stay)resetStay();else{resetPay();$("paidNotice").hidden=true}
@@ -661,7 +685,7 @@ function restoreEditor(col,d){
   const form=stay?fS:fP;
   for(const [id,name,value,checked] of d.fields){
     const el=id?$(id):Array.from(form.elements).find(e=>e.name===name&&e.value===value);
-    if(!el||el.form!==form||el.tagName==="BUTTON")continue;
+    if(!el||el.form!==form||el.tagName==="BUTTON"||el.type==="file")continue;
     if(["radio","checkbox"].includes(el.type))el.checked=checked;else el.value=value;
   }
   if(stay){
@@ -680,8 +704,6 @@ function refreshDate(){
   render();window.FieldCalAnnual?.refreshYear?.()
 }
 function setupFlow(){
-  const kind=fP.querySelector('[name="biz"]').closest('[role=radiogroup]').parentElement;
-  kind.classList.add("full");fP.querySelector("[data-business]").before(kind);
   const stickySave=()=>fS.classList.toggle("editing",!$("tab-cal").hidden&&fS.getBoundingClientRect().top<180);
   addEventListener("scroll",stickySave,{passive:true});
   const recent=$("recentSites");
@@ -752,7 +774,7 @@ function backWithin(page){
 }
 /* ── 시작 ── */
 const ui=window.createFieldExperience({$,S,esc,CN,today,shiftDate,dnum,fmt,monthLabel,isManualPay,calendarDays,toast,
-  prepareDraftList(col){
+  viewPhotos:row=>photos.open(row),prepareDraftList(col){
     if(!dirty.has(col))return true;
     if(!parkDraft(col))return false;
     if(col==="stays")$("stayCancel").click();
@@ -789,4 +811,5 @@ window.addEventListener("storage",event=>{
 });
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSendReminder(true)});
 store.connect();
+setTimeout(()=>window.FieldPhotoStore.collect(),3000);
 }

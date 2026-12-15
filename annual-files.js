@@ -84,17 +84,34 @@ async function unzip(buf,want){const v=new DataView(buf),u=new Uint8Array(buf);l
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc32=b=>{let c=0xffffffff;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xffffffff)>>>0};
 function zip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
-  for(const[name,text]of files){const nm=enc.encode(name),d=enc.encode(text),c=crc32(d);
-    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,33,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
-    const g=new DataView(new ArrayBuffer(46));g.setUint32(0,0x02014b50,true);g.setUint16(4,20,true);g.setUint16(6,20,true);g.setUint16(8,0x0800,true);g.setUint16(14,33,true);g.setUint32(16,c,true);g.setUint32(20,d.length,true);g.setUint32(24,d.length,true);g.setUint16(28,nm.length,true);g.setUint32(42,off,true);
-    parts.push(h.buffer,nm,d);cd.push(g.buffer,nm);off+=30+nm.length+d.length}
+  const tooLarge=()=>{throw Error("사진이 많아 파일 하나에 담을 수 없어요. 해마다 영수증을 따로 받아 주세요.")};
+  if(files.length>=65535)tooLarge();
+  for(const[name,text,checksum]of files){
+    const nm=enc.encode(name),binary=text instanceof Blob,d=binary?text:enc.encode(text),c=binary?checksum:crc32(d);
+    if(!Number.isInteger(c))throw Error("파일 내용을 확인할 수 없어요.");
+    const size=binary?d.size:d.length;
+    if(off+30+nm.length+size>=0xffffffff||nm.length>=65535)tooLarge();
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,33,true);h.setUint32(14,c,true);h.setUint32(18,size,true);h.setUint32(22,size,true);h.setUint16(26,nm.length,true);
+    const g=new DataView(new ArrayBuffer(46));g.setUint32(0,0x02014b50,true);g.setUint16(4,20,true);g.setUint16(6,20,true);g.setUint16(8,0x0800,true);g.setUint16(14,33,true);g.setUint32(16,c,true);g.setUint32(20,size,true);g.setUint32(24,size,true);g.setUint16(28,nm.length,true);g.setUint32(42,off,true);
+    parts.push(h.buffer,nm,d);cd.push(g.buffer,nm);off+=30+nm.length+size}
+  if(off+cd.reduce((n,b)=>n+b.byteLength,0)+22>=0xffffffff)tooLarge();
   const cdSize=cd.reduce((a,x)=>a+(x.byteLength??x.length),0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdSize,true);e.setUint32(16,off,true);
   return new Blob([...parts,...cd,e.buffer])}
 function xlsx(sheets){const col=n=>{let s="";while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26)}return s};
   const x=v=>String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const cell=(ref,v,st)=>typeof v==="number"?`<c r="${ref}" s="${st||2}"><v>${v}</v></c>`:v==null||v===""?"":`<c r="${ref}" t="inlineStr" s="${st||0}"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
-  const f=[];sheets.forEach(([name,head,rows],i)=>{const w=head.map((h,k)=>Math.max(8,Math.min(60,Math.max(String(h).length*2,...rows.slice(0,300).map(r=>String(r[k]??"").length+2)))));
-    f.push([`xl/worksheets/sheet${i+1}.xml`,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+w.map((v,k)=>`<col min="${k+1}" max="${k+1}" width="${v}" customWidth="1"/>`).join("")+'</cols><sheetData><row r="1">'+head.map((h,k)=>cell(col(k+1)+1,h,1)).join("")+"</row>"+rows.map((r,j)=>`<row r="${j+2}">`+r.map((v,k)=>cell(col(k+1)+(j+2),v)).join("")+"</row>").join("")+"</sheetData>"+(rows.length?`<autoFilter ref="A1:${col(head.length)}${rows.length+1}"/>`:"")+"</worksheet>"])});
+  const f=[];sheets.forEach(([name,head,rows,photoLinks],i)=>{const w=head.map((h,k)=>Math.max(8,Math.min(60,Math.max(String(h).length*2,...rows.slice(0,300).map(r=>String(r[k]??"").length+2)))));
+    let links="";
+    if(photoLinks?.length){
+      const rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+      const names=photoLinks.map(([ref,file],k)=>{
+        if(!/^[A-Z]+[0-9]+$/.test(ref)||!/^영수증\/\d{4}-\d{2}\/[^\\/:]+\.jpg$/.test(file)||file.includes(".."))throw Error("사진 경로를 확인해 주세요.");
+        return `<Relationship Id="rId${k+1}" Type="${rel}/hyperlink" Target="${x(encodeURI(file))}" TargetMode="External"/>`;
+      });
+      f.push([`xl/worksheets/_rels/sheet${i+1}.xml.rels`,'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+names.join("")+'</Relationships>']);
+      links=`<hyperlinks xmlns:r="${rel}">`+photoLinks.map(([ref],k)=>`<hyperlink ref="${ref}" r:id="rId${k+1}"/>`).join("")+"</hyperlinks>";
+    }
+    f.push([`xl/worksheets/sheet${i+1}.xml`,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+w.map((v,k)=>`<col min="${k+1}" max="${k+1}" width="${v}" customWidth="1"/>`).join("")+'</cols><sheetData><row r="1">'+head.map((h,k)=>cell(col(k+1)+1,h,1)).join("")+"</row>"+rows.map((r,j)=>`<row r="${j+2}">`+r.map((v,k)=>cell(col(k+1)+(j+2),v)).join("")+"</row>").join("")+"</sheetData>"+(rows.length?`<autoFilter ref="A1:${col(head.length)}${rows.length+1}"/>`:"")+links+"</worksheet>"])});
   const n=sheets.length;
   f.push(["[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")+"</Types>"]);
   f.push(["_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>']);
@@ -315,6 +332,6 @@ function loadWise(texts,year,warn,manualRates,audit=[],names=[]){const files=[],
 
   return {
     cents, eur, plain, num, day, dn, ds, addMonths, parseCSV, readTable, pick,
-    unzip, xlsx, toCSV, tx, nativeMoney, loadN26, loadWise
+    unzip, zip, crc32, xlsx, toCSV, tx, nativeMoney, loadN26, loadWise
   };
 })();

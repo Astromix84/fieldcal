@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="6eddd7198059">
+<meta name="fieldcal-release" content="d39f4d22dafa">
 </head>
 <body>
 <header class="top">
@@ -66,8 +66,8 @@
         <span id="settingsSaved" hidden>저장됨</span>
       </div>
       <p class="hint">거래처 입금과 내 계좌 간 이체를 구분해요.</p>
-      <label for="pvClients">거래처 이름</label>
-      <input id="pvClients" placeholder="예: ABC GmbH, XYZ Ltd" aria-describedby="clientsHint" enterkeyhint="next">
+        <label for="pvClients">통장에 표시되는 거래처 이름</label>
+      <input id="pvClients" placeholder="예: ABC AG, XYZ Ltd" aria-describedby="clientsHint" enterkeyhint="next">
       <p id="clientsHint" class="sub-hint">여러 곳이면 쉼표로 구분해 주세요.</p>
       <label for="pvNames">통장에 적힌 본인 영문 이름</label>
       <input id="pvNames" placeholder="예: HONG GILDONG" enterkeyhint="done">
@@ -166,7 +166,7 @@
     <div class="grid">
       <div class="full seg" role="radiogroup" aria-label="종류">
         <label><input type="radio" name="kind" value="출장" checked><span>출장·현장</span></label>
-        <label><input type="radio" name="kind" value="재택"><span>재택(보고서)</span></label>
+        <label><input type="radio" name="kind" value="재택"><span>재택근무</span></label>
         <label><input type="radio" name="kind" value="휴무"><span>휴무·개인</span></label>
       </div>
       <div><label for="s1">첫날</label><input type="date" id="s1" name="start" required></div>
@@ -174,8 +174,8 @@
       <div class="full range-bar">
         <p id="rangeInfo"></p>
         <div class="chips" id="dateQuick" aria-label="빠른 기간 선택">
-          <button type="button" class="chip ghost" data-dur="today">시작·끝을 오늘로</button>
-          <button type="button" class="chip ghost" data-dur="0">시작일 하루만</button>
+          <button type="button" class="chip ghost" data-dur="today">오늘 하루</button>
+          <button type="button" class="chip ghost" data-dur="0">첫날만</button>
           <button type="button" class="chip ghost" data-dur="1">1박2일</button>
           <button type="button" class="chip ghost" data-dur="2">2박3일</button>
           <button type="button" class="chip ghost" data-dur="4">4박5일</button>
@@ -196,10 +196,10 @@
       </div>
       <p class="full hint" id="dayHelp" style="margin:-2px 0 4px" hidden>휴무일은 출장·재택 일당에서 빠져요.</p>
       <div class="full trip-only"><label for="cc">출장 나라</label><select id="cc" name="country"></select></div>
-      <button type="button" class="full" id="extraPlace" aria-controls="city client" aria-expanded="false" hidden>도시와 고객사 추가</button>
+      <button type="button" class="full" id="extraPlace" aria-controls="city client" aria-expanded="false" hidden>도시와 거래처 추가</button>
       <div class="trip-only"><label for="city">도시</label><input id="city" name="city" list="cities" autocomplete="off" placeholder="예: 베를린"></div>
       <div class="trip-only"><label for="site">현장 이름 (필수)</label><input id="site" name="site" list="sites" autocomplete="off" placeholder="예: 서부 공장"></div>
-      <div class="trip-only"><label for="client">고객사 이름 (선택)</label><input id="client" name="client" list="clients" autocomplete="off"></div>
+      <div class="trip-only"><label for="client">거래처 이름 (선택)</label><input id="client" name="client" list="clients" autocomplete="off" placeholder="예: ABC사"></div>
       <div class="trip-only"><label for="lodge">숙소는 어떻게 했나요?</label><select id="lodge" name="lodging"><option value="직접결제">내가 냄</option><option value="회사제공">회사가 제공</option><option value="숙박없음">매일 귀가</option></select></div>
       <div class="full trip-only"><label id="mealLabel">숙박비·출장비에 포함된 식사</label>
         <label class="daily-toggle" hidden><input type="checkbox" id="dailyMealsToggle" aria-controls="dailyMeals">날짜마다 달라요</label>
@@ -215,7 +215,7 @@
           <p>숙박비나 출장비에 포함된 식사가 없으면 비워 두세요. 거래처에서 무료로 준 식사는 빼 주세요. 고른 식사는 그날의 일당 계산에 반영돼요.</p>
         </details>
       </div>
-      <div class="full"><label for="m1">메모</label><input id="m1" name="memo" autocomplete="off" placeholder="특이사항 (선택)"></div>
+      <div class="full"><label for="m1">메모 (선택)</label><input id="m1" name="memo" autocomplete="off" placeholder="예: 포장 기계 점검"></div>
     </div>
     <p class="err" id="stayErr" role="alert"></p>
     <div id="tripReview" hidden></div>
@@ -234,6 +234,14 @@
   <form class="card" id="fPay" novalidate>
     <h2 id="payTitle">지출 추가</h2>
     <div class="grid">
+      <div class="full" id="payPurpose">
+        <label id="purposeQuestion">어떤 돈인가요?</label>
+        <div class="seg" role="radiogroup" aria-labelledby="purposeQuestion">
+          <label><input type="radio" name="biz" value="업무" checked><span>일하면서 쓴 돈</span></label>
+          <label><input type="radio" name="biz" value="개인"><span>개인적으로 쓴 돈</span></label>
+        </div>
+        <label id="refundRow" data-business><input type="checkbox" id="pRefund">썼던 돈을 돌려받았어요</label>
+      </div>
       <div class="pay-field">
         <label for="p1">쓴 날짜</label>
         <input type="date" id="p1" name="date" required>
@@ -246,56 +254,50 @@
         <button type="button" class="chip ghost" data-pday="0">오늘</button>
         <button type="button" class="chip ghost" data-pday="-1">어제</button>
       </div>
-      <div><label for="p3">화폐 단위</label><select id="p3" name="currency"><option>EUR</option><option>SAR</option><option>CHF</option><option>GBP</option><option>USD</option><option>PLN</option><option>KRW</option><option>AED</option><option>QAR</option><option>기타</option></select><p class="sub-hint" id="payCurrencyHint" hidden>출장지 기준 자동 선택</p></div>
-      <div><label for="p4">결제수단</label><select id="p4" name="paymethod"><option>현금</option><option>Wise</option><option>N26</option><option>한국카드</option><option>기타</option></select></div>
+      <div><label for="p3" id="currencyLabel">돈의 단위</label><select id="p3" name="currency"><option>EUR</option><option>SAR</option><option>CHF</option><option>GBP</option><option>USD</option><option>PLN</option><option>KRW</option><option>AED</option><option>QAR</option><option>기타</option></select><p class="sub-hint" id="payCurrencyHint" hidden>출장지에 맞춰 골랐어요</p></div>
+      <div><label for="p4" id="methodLabel">결제 수단</label><select id="p4" name="paymethod"><option>현금</option><option>Wise</option><option>N26</option><option>한국카드</option><option>기타</option></select></div>
       <p class="full sub-hint" id="payBankHint" hidden></p>
       <div class="full" id="payCurrencyField" hidden><label for="pCurrencyCode">통화 코드 (영문 3자)</label><input id="pCurrencyCode" maxlength="3" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="예: CZK"></div>
-      <div class="full"><label for="p5">어디에 썼나요? (필수)</label><input id="p5" list="merchants" name="merchant" autocomplete="off" placeholder="예: 공항 택시" required><datalist id="merchants"></datalist></div>
-      <div class="full" data-business><label for="p6">어떤 비용인가요?</label>
+      <div class="full"><label for="p5">어디에 썼나요? (필수)</label><input id="p5" list="merchants" name="merchant" autocomplete="off" placeholder="예: 공항 택시" required><datalist id="merchants"></datalist><datalist id="personalMerchants"></datalist><datalist id="refundMerchants"></datalist></div>
+      <div class="full" data-business><label for="p6" id="costQuestion">어떤 비용인가요?</label>
         <div class="pay-cats" role="group" aria-label="분류 선택">
           <button type="button" class="pay-cat" data-pay-cat="교통" aria-pressed="true">교통</button>
           <button type="button" class="pay-cat" data-pay-cat="숙박" aria-pressed="false">숙박</button>
           <button type="button" class="pay-cat" data-pay-cat="장비·소모품" aria-pressed="false">장비·소모품</button>
-          <button type="button" class="pay-cat" data-pay-cat="거래처 접대" aria-pressed="false">거래처 접대</button>
+          <button type="button" class="pay-cat" data-pay-cat="거래처 접대" aria-pressed="false">거래처 식사·접대</button>
           <button type="button" class="pay-cat" data-pay-cat="기타" aria-pressed="false">기타</button>
-          <button type="button" class="pay-cat" id="payOtherCat" aria-controls="p6" aria-expanded="false">분류 더 보기 ▾</button>
+          <button type="button" class="pay-cat" id="payOtherCat" aria-controls="p6" aria-expanded="false">다른 항목 ▾</button>
         </div>
-        <select hidden id="p6" name="cat"><option>교통</option><option>숙박</option><option>거래처 접대</option><option>본인 식사</option><option>장비·소모품</option><option>통신</option><option>소프트웨어</option><option>교육·자격</option><option>세무·회계</option><option>업무보험</option><option>기타</option></select>
+        <select hidden id="p6" name="cat"><option>교통</option><option>숙박</option><option value="거래처 접대">거래처 식사·접대</option><option value="본인 식사">내 식사비</option><option>장비·소모품</option><option>통신</option><option>소프트웨어</option><option>교육·자격</option><option>세무·회계</option><option value="업무보험">업무용 보험</option><option>기타</option></select>
         <p class="sub-hint" id="assetHint" hidden></p>
-        <p class="sub-hint" id="ownMealHint" hidden>본인 식사는 개별 비용으로 넣지 않고, 현장 달력의 출장 일당으로 자동 계산돼요.</p>
+        <p class="sub-hint" id="ownMealHint" hidden>내 식사비는 따로 더하지 않아요. 출장 일정에 따라 일당을 계산해요.</p>
       </div>
-      <div class="full" data-tax-detail>
-        <label>영수증을 보관하고 있나요?</label>
+      <div class="full" id="receiptSlot"></div>
+      <div class="full" id="receiptState" data-tax-detail>
+        <label>영수증을 가지고 있나요?</label>
         <div class="seg" role="radiogroup" aria-label="영수증 보관">
-          <label><input type="radio" name="receipt" value="" checked><span>미확인</span></label>
-          <label><input type="radio" name="receipt" value="있음"><span>있음</span></label>
-          <label><input type="radio" name="receipt" value="없음"><span>없음</span></label>
+          <label><input type="radio" name="receipt" value="" checked><span>아직 몰라요</span></label>
+          <label><input type="radio" name="receipt" value="있음"><span>있어요</span></label>
+          <label><input type="radio" name="receipt" value="없음"><span>없어요</span></label>
         </div>
       </div>
       <details id="payMoreDetails" class="full mini-help pay-more">
-        <summary><strong>영수증 자세히 · 메모</strong><span id="payMoreSummary" class="pay-more-badge"></span></summary>
+        <summary><strong id="payMoreTitle">메모와 추가 정보</strong><span id="payMoreSummary" class="pay-more-badge"></span></summary>
         <div class="grid pay-more-grid">
-          <div class="full">
-            <label>업무 · 환불 · 개인</label>
-            <div class="seg" role="radiogroup" aria-label="업무 · 환불 · 개인">
-              <label><input type="radio" name="biz" value="업무" checked><span>업무</span></label>
-              <label><input type="radio" name="biz" value="환불"><span>업무 환불</span></label>
-              <label><input type="radio" name="biz" value="개인"><span>개인</span></label>
-            </div>
-          </div>
+          <div class="full"><label for="p7">메모 (선택)</label><input id="p7" name="memo" autocomplete="off" placeholder="예: 공항에서 현장까지"></div>
+          <div class="full" id="personalReceiptSlot"></div>
           <div data-tax-detail><label for="pRegion">어디에서 샀나요?</label>
-            <select id="pRegion"><option value="auto">미확인</option></select>
+            <select id="pRegion"><option value="auto">잘 모르겠어요</option></select>
           </div>
           <div data-tax-detail><label for="pVat">영수증의 부가세율</label>
-            <select id="pVat"><option value="">미확인</option></select>
+            <select id="pVat"><option value="">잘 모르겠어요</option></select>
           </div>
           <details class="full plain-help" id="taxHelp" data-tax-detail>
             <summary>부가세율은 어디에 있나요?</summary>
-            <p>영수증에서 VAT나 MwSt. 옆의 %를 찾아보세요. 알 수 없으면 ‘미확인’으로 남겨도 돼요. 추천 지역이 다르면 직접 바꿔 주세요.</p>
+            <p>영수증에서 VAT나 MwSt. 옆의 %를 찾아보세요. 알 수 없으면 ‘잘 모르겠어요’를 고르세요. 추천 지역이 다르면 직접 바꿔 주세요.</p>
           </details>
           <div class="full" data-tax-detail><label for="pInvoiceDate">청구서 날짜 (선택)</label><input type="date" id="pInvoiceDate" aria-describedby="invoiceDateHint"><p class="sub-hint" id="invoiceDateHint">결제일과 다를 때만 적어요.</p></div>
-          <div class="full" id="separateField" hidden><label><input type="checkbox" id="pSeparate"> N26·Wise 통장 내역에는 없는 별도 결제예요</label></div>
-          <div class="full"><label for="p7">메모</label><input id="p7" name="memo" autocomplete="off" placeholder="예: 숙박 현장명, 접대 상대·목적 (선택)"></div>
+          <div class="full" id="separateField" hidden><label><input type="checkbox" id="pSeparate"> <span id="separateLabel">N26·Wise 통장에 없는 결제예요</span></label></div>
           <p class="full sub-hint" id="payTaxHint" hidden></p>
         </div>
       </details>
@@ -304,8 +306,8 @@
     <div class="row saveRow"><button class="btn main" type="submit">지출 저장</button><button class="btn" type="button" id="payCancel" hidden>취소</button></div>
   </form>
   <div id="payFilterBar" class="mode" role="group" aria-label="지출 기록 표시" hidden>
-    <button type="button" data-pay-filter="manual">직접 메모</button>
-    <button type="button" data-pay-filter="review">연말 분류</button>
+    <button type="button" data-pay-filter="manual">직접 입력</button>
+    <button type="button" data-pay-filter="review">통장 거래</button>
     <button type="button" data-pay-filter="all">전체</button>
   </div>
   <div id="payList"></div>
@@ -324,7 +326,13 @@
     <button class="btn main export-btn" type="button" id="dlAll" aria-describedby="sendHint">전체 백업 파일 받기</button>
     <p class="note" id="sendHint"></p>
     <details id="sendMoreDetails" class="mini-help">
-      <summary>일정 또는 지출만 내보내기</summary>
+      <summary>필요한 자료만 받기</summary>
+      <div id="exportPhotos" hidden>
+        <label for="photoYear">영수증을 받을 해</label><select id="photoYear"></select>
+        <label id="includePersonalRow" hidden><input type="checkbox" id="includePersonal"> 개인 지출 사진도 포함</label>
+        <button class="btn tint" type="button" id="dlPhotos">영수증 사진 받기</button>
+        <p class="sub-hint">월별 사진과 엑셀 목록을 담아요. 기기를 옮길 때는 위에서 전체 백업을 받으세요.</p>
+      </div>
       <p id="partialStatus"></p><div class="export-grid">
         <button class="btn" type="button" id="cpStay">일정 복사</button>
         <button class="btn" type="button" id="cpPay">지출 복사</button>
@@ -339,15 +347,15 @@
     <p class="hint">통장 파일은 ‘연말 정리’에서 불러와요.</p>
     <div class="dropzone" data-drop="restoreFile">
       <strong id="lblRestoreFile">백업 파일 선택</strong>
-      <small>CSV 여러 개 또는 전체 백업 JSON 지원</small>
-      <input type="file" id="restoreFile" class="sr-only" aria-labelledby="lblRestoreFile" accept=".csv,.json,text/csv,application/json" multiple>
+      <small>사진 포함 백업(ZIP) · 기존 백업(JSON) · 일정 및 지출(CSV)</small>
+      <input type="file" id="restoreFile" class="sr-only" aria-labelledby="lblRestoreFile" accept=".zip,.csv,.json,application/zip,text/csv,application/json" multiple>
       <div class="file-pick">
         <button type="button" class="btn file-btn" data-pick="restoreFile">파일 선택</button>
         <span class="file-name" aria-live="polite" id="restoreFileN">선택된 파일 없음</span>
       </div>
     </div>
     <div class="divider">또는 텍스트 직접 붙여넣기</div>
-    <textarea id="restore" placeholder="시작일,종료일,종류,… 로 시작하는 내용"></textarea>
+    <textarea id="restore" aria-label="복사한 일정 또는 지출" placeholder="이 앱에서 복사한 일정이나 지출을 붙여 넣으세요"></textarea>
     <div class="row"><button class="btn" type="button" id="doRestore">붙여넣은 내용 불러오기</button></div>
     <div class="restore-choice" id="restoreChoice" hidden>
       <strong id="restoreChoiceTitle">설정·환율 복원</strong>
@@ -436,7 +444,7 @@
     <div id="aSum"></div>
     <div id="aFx"></div>
     <h3 class="file-sub">보관 · 검토용 파일</h3>
-    <div class="row"><button class="btn main export-btn" type="button" id="aXlsx">엑셀 정리본 받기</button><button class="btn export-btn" type="button" id="aPd">출장 일당 내역 CSV (참고용)</button></div>
+    <div class="row"><button class="btn main export-btn" type="button" id="aXlsx">엑셀 정리본 받기</button><button class="btn export-btn" type="button" id="aPhotos" hidden>업무 영수증 받기</button><button class="btn export-btn" type="button" id="aPd">출장 일당 내역 CSV (참고용)</button><p id="annualPhotoStatus" class="full" role="status" hidden></p></div>
     <section id="aApprove" aria-labelledby="aApproveTitle" hidden>
       <h3 id="aApproveTitle"></h3>
       <p class="hint">확정한 거래만 장부용 파일에 들어가요. ‘거래별로 보기’에서 결정을 미루면 이 기기에 표시돼요.</p>
@@ -516,6 +524,9 @@
       ["entry.js", () => typeof window.createFieldEntry === "function"],
       ["record-values.js", () => window.FieldRecordValues?.validDate],
       ["record-store.js", () => typeof window.createFieldStore === "function"],
+      ["receipt-store.js", () => typeof window.FieldPhotoStore?.read === "function"],
+      ["receipts.js", () => typeof window.createFieldReceipts === "function"],
+      ["receipt-archive.js", () => typeof window.FieldPhotoArchive?.pack === "function"],
       ["device-settings.js", () => typeof window.createFieldSettings === "function"],
       ["backup.js", () => typeof window.createFieldBackup === "function"],
       ["drafts.js", () => typeof window.createFieldDrafts === "function"],

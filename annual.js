@@ -946,6 +946,11 @@ function costSources(rows,travel,home){
   return lines.length?`<p class="note" id="aCostSources">${lines.join("<br>")}</p>`:"";
 }
 function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploadable){
+  const receipts=FC.pays.filter(r=>r.date.startsWith(A.out.year+"-")&&["업무","환불"].includes(r.biz)&&r.photos?.length);
+  $("aPhotos").hidden=!receipts.length;
+  $("aPhotos").textContent="업무 영수증 "+window.FieldPhotoStore.count(receipts)+"장 받기";
+  $("annualPhotoStatus").hidden=true;
+  $("aPhotos").onclick=()=>{if(resultsCurrent())FC.exportReceipts(String(A.out.year))};
   const g=k=>sum.find(r=>r[0]===k)||["",0,""];
   const income=g("수입 합계")[1],profit=g("예상 이익(확인필요 제외)")[1];
   const travel=cents(g("출장 일당")[1]),home=cents(g("재택 일당")[1]);
@@ -992,7 +997,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
   $("aFx").innerHTML=(sources.length?`<details><summary>적용한 환율</summary><ul>${sources.map(info=>`<li>${esc(info)}</li>`).join("")}</ul></details>`:"")+
     (legacy?`<p>예전 메모에 통화 코드가 빠져 있어요. 지출 기록에서 화폐 단위를 고친 뒤 다시 정리해 주세요.${Number(A.fx["기타"])>0?` (기존 기타 환율: ${esc(A.fx["기타"])})`:""}</p>`:"")+
     (editable.size?'<p>Wise 실제 환전율을 먼저 쓰고, 없을 때만 아래 수동 환율을 적용해요. 칸을 비우면 저장된 환율이 지워져요.</p>':"")+
-    [...editable].sort().map(c=>`<label>${esc(c)} 수동 환율 (1 EUR 기준)<input data-fx="${esc(c)}" inputmode="decimal" value="${esc(A.fx[c]??"")}" placeholder="예: 4.10"></label>`).join("")+
+    [...editable].sort().map(c=>`<label>1유로는 몇 ${esc(c)}인가요?<input data-fx="${esc(c)}" inputmode="decimal" value="${esc(A.fx[c]??"")}" placeholder="${c==='KRW'?'원 단위로 입력':'1유로에 해당하는 금액'}"></label>`).join("")+
     (editable.size?'<div class="row"><button class="btn tint" type="button" id="aFxGo">환율 넣고 다시 정리</button></div>':"");
   const b=$("aFxGo");if(b)b.onclick=()=>{
     if(!resultsCurrent())return;
@@ -1019,11 +1024,11 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
       return `<span class="acts">${link}${manualReviewActions(t)}</span>`;
     }
     if(!t.txKey||!t.c)return "";
-    const choices=t.c>0?[["수입","매출","tint"],["기타수입","기타 사업수입",""],["환불","비용 환불",""],["이동","내 계좌끼리 이체",""],["개인","개인 입금",""]]:
-      [["업무","업무 비용","tint"],["개인","개인",""],["이동","내 계좌끼리 이체",""]];
-    const label=t.c>0?"비용 환불 시 분류":"업무 비용 분류";
+    const choices=t.c>0?[["수입","매출","tint"],["기타수입","기타 사업수입",""],["환불","돌려받은 돈",""],["이동","내 계좌끼리 이체",""],["개인","개인 입금",""]]:
+      [["업무","일하면서 쓴 돈","tint"],["개인","개인 지출",""],["이동","내 계좌끼리 이체",""]];
+    const label=t.c>0?"어떤 비용을 돌려받았나요?":"어떤 비용인가요?";
     const categories=reviewCategories(reviewType(t));
-    return `<span class="acts"><label ${t.c>0?"hidden":""}>${label} <select aria-label="${label}">${categories.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>${choices.map(([value,name,cls])=>`<button type="button" class="btn small${cls?" "+cls:""}" data-b="${value}">${name}</button>`).join("")}</span>`;
+    return `<span class="acts"><label ${t.c>0?"hidden":""}>${label} <select aria-label="${label}">${categories.map(c=>`<option value="${esc(c)}">${esc(FC.ui.category(c))}</option>`).join("")}</select></label>${choices.map(([value,name,cls])=>`<button type="button" class="btn small${cls?" "+cls:""}" data-b="${value}">${name}</button>`).join("")}</span>`;
   };
   function renderReviewItems(){
     const q=(A.chkQuery||"").trim().toLowerCase();
@@ -1047,7 +1052,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
       $("aChk").innerHTML=(D.hist.length?modeToggle():"")+'<button class="btn main" data-finish>분류 완료 · '+(A.out.pending.length?"추천 "+A.out.pending.length+"건 확인하기":"검토 결과 보기")+'</button>';
       return;
     }
-    $("aChk").innerHTML=`<div class="chk-bar"><h3 class="month"><span>확인할 거래 ${chk.length}건</span></h3>${modeToggle()}<input type="search" class="chk-search" id="aChkFilter" aria-label="가맹점·메모 검색" placeholder="가맹점·메모 검색" value="${esc(A.chkQuery||"")}"></div>
+    $("aChk").innerHTML=`<div class="chk-bar"><h3 class="month"><span>확인할 거래 ${chk.length}건</span></h3>${modeToggle()}<input type="search" class="chk-search" id="aChkFilter" aria-label="가게 이름이나 메모 검색" placeholder="가게 이름이나 메모 검색" value="${esc(A.chkQuery||"")}"></div>
       <div id="bulkBar" hidden><span id="bulkSum" role="status"></span><select id="batchCat" aria-label="선택 지출 분류"><option value="">분류를 선택하세요</option><option value="개인">개인 지출</option>${reviewCategories("out").map(cat=>`<option value="${esc(cat)}">업무비 · ${esc(cat)}</option>`).join("")}</select><button class="btn tint" type="button" data-bulk disabled></button></div><div id="aChkList"></div>`;
     $("batchCat").value=D.bulkCat;
     $("batchCat").onchange=()=>{D.bulkCat=$("batchCat").value;$("aChkList").onchange()};
@@ -1131,7 +1136,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
     }
     const prevY=typeof window.scrollY==="number"?window.scrollY:0;
     const updated=await changeReview(async()=>{
-      const biz=button.dataset.b,cat=["업무","환불"].includes(biz)?item.querySelector("select").value:biz==="이동"?"본인 이체":button.textContent;
+      const biz=button.dataset.b,cat=["업무","환불"].includes(biz)?item.querySelector("select").value:biz==="이동"?"본인 이체":biz==="개인"&&t.c<0?"개인":button.textContent;
       const previous=FC.pays.find(m=>m.txKey===t.txKey);
       await FC.addPay(reviewMemo(t,previous,biz,cat),{keepAnnual:true,expected:previous,expectNew:!previous});
     });
@@ -1198,7 +1203,7 @@ function show(sum,chk,fxMiss,{errors,warn,missingMonths},rows,inputAudit,uploada
 const modeToggle=()=>`<span class="mode" role="group" aria-label="보기 방식"><button type="button" data-mode="deck" aria-pressed="${A.reviewMode!=="list"}">카드</button><button type="button" data-mode="list" aria-pressed="${A.reviewMode==="list"}">목록</button></span>`;
 const GUESS={"물품 구매":"장비·소모품","주유":"교통","숙박(호스텔)":"숙박","숙박(호스텔·레지던스)":"숙박","보험":"업무보험"};
 const CHOICE={out:{right:["업무","업무"],left:["개인","개인"],extra:[["이동","본인 이체"]]},
-  in:{right:["수입","매출"],left:["개인","개인 입금"],extra:[["기타수입","기타 사업수입"],["환불","비용 환불"],["이동","본인 이체"]]},
+  in:{right:["수입","매출"],left:["개인","개인 입금"],extra:[["기타수입","기타 사업수입"],["환불","돌려받은 돈"],["이동","본인 이체"]]},
   tax:{right:["업무","부가세"],left:["개인","소득세·기타"],extra:[]}};
 function reviewType(t){
   if(t.c<0&&/세무서/.test(t.label))return "tax";
@@ -1369,13 +1374,13 @@ function cardHTML(c,top){
   const mixed=new Set(c.ts.map(x=>x.party||x.text)).size>1;
   const selectable=n>1||c.state.excluded.has(t.txKey);
   const rows=c.ts.map((x,i)=>`<li><span>${selectable?'<label><input type="checkbox" data-entry="'+i+'" checked> '+esc(x.party||x.text)+'</label> ':""}${esc(x.when.slice(5).replace("-","/"))} · ${esc(x.source)}</span><span class="amt${x.c>0?" pos":""}">${x.c>0?"+":""}${esc(eur(x.c))}€${x.cur!=="EUR"&&x.orig!=null?` <small>(${esc(Math.abs(x.orig))} ${esc(x.cur)})</small>`:""}</span></li>`).join("");
-  const chips=c.type==="tax"?"":`<div class="chips" role="radiogroup" aria-label="${c.type==="in"?"비용 환불일 때 분류":"업무일 때 분류"}">${cats.map(k=>`<button type="button" class="chip" data-cat="${esc(k)}" aria-pressed="${k===c.state.cat}">${esc(k)}</button>`).join("")}</div>`;
+  const chips=c.type==="tax"?"":`<div class="chips" role="radiogroup" aria-label="${c.type==="in"?"돌려받은 비용":"일하면서 쓴 비용"}">${cats.map(k=>`<button type="button" class="chip" data-cat="${esc(k)}" aria-pressed="${k===c.state.cat}">${esc(FC.ui.category(k))}</button>`).join("")}</div>`;
   return `<article class="sw${top?" top":""}" ${top?`tabindex="0" aria-label="${esc(t.party||t.text)} 카드. 오른쪽은 ${ch.right[1]}, 왼쪽은 ${ch.left[1]}"`:'aria-hidden="true"'}>
     <div class="stamp yes">${ch.right[1]}</div><div class="stamp no">${ch.left[1]}</div>
     <p class="who">${mixed?"여러 가맹점 · 이름 확인":esc(t.party||t.text||"(이름 없음)")}</p>
     <p class="big${sum>0?" pos":""}">${sum>0?"+":""}${esc(eur(sum))}€${n>1?` <small>${n}건</small>`:""}</p>
     <p class="why">${esc(reviewLabel(t))}${t.note?" · "+esc(t.note):""}</p>
-    ${selectable?`<details class="allEntries" ${mixed||c.state.excluded.size?"open":""}><summary>거래별로 선택 · ${n}건</summary><ul class="dates">${rows}</ul></details>`:`<ul class="dates">${rows}</ul>`}${c.type==="in"?`<details class="refundCats"><summary>비용 환불 분류</summary>${chips}</details>`:chips}</article>`;
+    ${selectable?`<details class="allEntries" ${mixed||c.state.excluded.size?"open":""}><summary>거래별로 선택 · ${n}건</summary><ul class="dates">${rows}</ul></details>`:`<ul class="dates">${rows}</ul>`}${c.type==="in"?`<details class="refundCats"><summary>어떤 비용을 돌려받았나요?</summary>${chips}</details>`:chips}</article>`;
 }
 function deckResult(){
   const bank=D.bank.length,other=D.skipped-bank;
@@ -1471,7 +1476,7 @@ async function decide(dir,value,label){
   const c=D.cards[0],ch=CHOICE[c.type],el=document.querySelector("#deck .sw.top");
   if(!el)return;
   if(value==="환불"&&!el.querySelector(".refundCats").open){
-    el.querySelector(".refundCats").open=true;FC.toast("환불 분류를 선택하고 비용 환불을 다시 눌러 주세요");return
+    el.querySelector(".refundCats").open=true;FC.toast("비용 항목을 고르고 ‘돌려받은 돈’을 다시 눌러 주세요");return
   }
   const subset=c.ts.filter(t=>!c.state.excluded.has(t.txKey));
   if(!subset.length&&dir!=="up"){el.style.transform="";return}

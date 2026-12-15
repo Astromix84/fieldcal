@@ -5,6 +5,37 @@ window.createFieldBackup=function({$,S,app,store,settings,esc,today,uid,toast,sh
 const {normalizeStayDays,savedDayHours,supplierRegions,germanRates,foreignVat,validDate,backupCurrency,currencyDigits,paymentAmount}=window.FieldRecordValues;
 const {syncLocalRecords,withLatestRecords,writeStored,saveLocal,put}=store;
 const {readDeviceSettings,loadPrivate,saveRates,savePrivate}=settings;
+const photos=window.FieldPhotoStore,archives=window.FieldPhotoArchive;
+let exporting=false;
+const progress=el=>(what,n,total)=>{el.textContent=what+" · "+n+" / "+total};
+function photoYears(){
+  const years=new Map();
+  for(const row of S.pays){
+    if(!row.photos?.length)continue;
+    const year=row.date.slice(0,4);
+    years.set(year,(years.get(year)||0)+row.photos.length);
+  }
+  const select=$("photoYear"),prior=select.value;
+  $("exportPhotos").hidden=!years.size;
+  select.replaceChildren(...[...years.keys()].sort().reverse().map(y=>new Option(y+"년",y)));
+  if(years.has(prior))select.value=prior;
+  photoSelection();
+}
+function photoSelection(){
+  const year=$("photoYear").value;
+  const rows=S.pays.filter(r=>r.photos?.length&&r.date.startsWith(year+"-"));
+  const others=rows.some(r=>r.biz==="개인");
+  $("includePersonalRow").hidden=!others;
+  const chosen=rows.filter(r=>r.biz!=="개인"||$("includePersonal").checked);
+  $("dlPhotos").textContent=chosen.length?"영수증 사진 "+photos.count(chosen)+"장 받기":"개인 지출 사진만 있어요";
+  $("dlPhotos").disabled=exporting||!chosen.length;
+  return chosen;
+}
+$("photoYear").onchange=()=>{$("includePersonal").checked=false;photoSelection()};
+$("includePersonal").onchange=photoSelection;
+$("sendMoreDetails").addEventListener("toggle",()=>{
+  if(!$("sendMoreDetails").open){$("includePersonal").checked=false;photoSelection()}
+});
 const STAY_H=["시작일","종료일","종류","나라코드","도시","현장","고객","숙소","아침제공","점심제공","저녁제공","메모","당일출장시간","기록ID","수정시각","날짜별설정"];
 const PAY_H=["날짜","금액","통화","가맹점","구분","분류","결제수단","메모","원거래키","원거래부호금액","기록ID","수정시각","영수증","수동환율","공급자지역","부가세율","청구서일","별도결제확인","통장연결메모"];
 /* ── 백업과 복원 ── */
@@ -27,7 +58,8 @@ function backupScope(history){
   const now=history.snapshotVersion===2?recordStamp():stamp(S.stays.concat(S.pays)),prior=history.snapshot||{};
   const changes=[...new Set([...Object.keys(now),...Object.keys(prior)])].filter(k=>now[k]!==prior[k]).length;
   const dates=[...S.stays.flatMap(o=>[o.start,o.end]),...S.pays.map(o=>o.date)].sort();
-  $("backupScope").textContent=(dates.length?dates[0]+" ~ "+dates.at(-1)+" · ":"")+"일정 "+S.stays.length+"건 · 지출 기록 "+S.pays.length+"건";
+  const count=photos.count(S.pays);
+  $("backupScope").textContent=(dates.length?dates[0]+" ~ "+dates.at(-1)+" · ":"")+"일정 "+S.stays.length+"건 · 지출 기록 "+S.pays.length+"건"+(count?" · 영수증 사진 "+count+"장":"");
   $("fullStatus").textContent=history.full?exportLabel(history,"full")+" · 이후 변경 "+changes+"건":"전체 백업 기록 없음";
   return changes;
 }
@@ -38,15 +70,18 @@ function renderLastSend(){
     available=!!(previous.undoToken||previous.pays);
   }catch{} // Invalid or inaccessible storage has no downloadable recovery file.
   $("previousBackup").hidden=$("undoHint").hidden=!available;
-  const share=shareableFile("전체백업.json",new Blob(["{}"],{type:"application/json;charset=utf-8"}));
-  $("dlAll").textContent=share?"전체 기록 공유하기":"전체 백업 파일 받기";
+  const attached=photos.count(S.pays)>0;
+  photoYears();
+  $("sendMoreDetails").querySelector("summary").textContent=attached?"영수증·일정·지출 따로 받기":"일정이나 지출만 받기";
+  const share=attached?shareableFile("전체백업.zip",new Blob(["PK"],{type:"application/zip"})):shareableFile("전체백업.json",new Blob(["{}"],{type:"application/json;charset=utf-8"}));
+  $("dlAll").textContent=attached?(share?"사진 포함 전체 백업 공유":"사진 포함 전체 백업 받기"):share?"전체 기록 공유하기":"전체 백업 파일 받기";
   $("dlAll").classList.toggle("export-btn",!share);
   const csvShare=shareableFile("지출.csv",new Blob(["CSV"],{type:"text/csv;charset=utf-8"}));
   for(const [id,label] of [["dlStay","일정"],["dlPay","지출"]]){
     $(id).textContent=label+(csvShare?" CSV 공유":" CSV 받기");
     $(id).classList.toggle("export-btn",!csvShare);
   }
-  $("sendHint").textContent="저장한 일정·지출·자동 분류 설정·환율을 담아요. 초안과 통장 원본 파일은 제외돼요."+(share?" 공유할 상대를 확인해 주세요.":"");
+  $("sendHint").textContent=(attached?"영수증 사진과 저장한 일정·지출·자동 분류 설정·환율을 ZIP 하나에 담아요.":"저장한 일정·지출·자동 분류 설정·환율을 담아요.")+" 초안과 통장 원본 파일은 제외돼요."+(share?" 공유할 상대를 확인해 주세요.":"");
   const status=$("lastSendStatus");
   try{
     const history=readDeviceSettings(sendHistoryKey),changes=backupScope(history);
@@ -170,6 +205,32 @@ async function save(name,text,scope,trackSend=true){
 }
 $("dlStay").onclick=beforeExport(()=>save(`현장달력_${today()}.csv`,stayCSV(),"일정",S.stays.length>0));
 $("dlPay").onclick=beforeExport(()=>save(`결제메모_${today()}.csv`,payCSV(),"결제",S.pays.length>0));
+async function exportArchive(data,full,filename,status=$("sendDone")){
+  if(exporting)return;
+  const snapshot=full?recordStamp():null,started=Date.now();
+  status.hidden=false;
+  exporting=true;$("dlPhotos").disabled=$("dlAll").disabled=$("aPhotos").disabled=true;
+  try{
+    const blob=await archives.pack(data,full,progress(status));
+    const {action,message}=await requestFile(filename,blob,"application/zip",{share:full});
+    if(full)recordSuccessfulSend(started,"full",action,snapshot);
+    status.textContent=message+(full?"":" 압축을 풀면 영수증목록.xlsx에서 사진을 열 수 있어요.");
+    if(status.getBoundingClientRect().top>innerHeight-120)status.scrollIntoView({block:"center"});
+  }catch(error){
+    status.textContent=error?.code==="declined"?"공유를 취소했어요.":error.message||"사진 파일을 만들지 못했어요.";
+    status.scrollIntoView({block:"center"});
+  }finally{exporting=false;$("dlAll").disabled=$("aPhotos").disabled=false;photoSelection()}
+}
+function exportReceipts(year){
+  const pays=S.pays.filter(r=>r.photos?.length&&r.date.startsWith(year+"-")&&["업무","환불"].includes(r.biz)).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!pays.length){toast("이 해에는 등록한 업무 영수증 사진이 없어요.");return}
+  return exportArchive({pays},false,`현장달력_업무영수증_${year}.zip`,$("annualPhotoStatus"));
+}
+$("dlPhotos").onclick=beforeExport(()=>{
+  const year=$("photoYear").value;
+  const pays=photoSelection().sort((a,b)=>a.date.localeCompare(b.date));
+  if(pays.length)return exportArchive({pays},false,`현장달력_영수증_${year}.zip`);
+});
 $("dlAll").onclick=beforeExport(()=>{
   let fx,priv;
   try{fx=readDeviceSettings("fieldcal.fx");priv=loadPrivate()}
@@ -182,8 +243,9 @@ $("dlAll").onclick=beforeExport(()=>{
     // A full browser store must not prevent the user from rescuing a readable backup.
     try{localStorage.setItem("fieldcal.origin",source)}catch{}
   }
-  const payload=JSON.stringify({version:1,source,exportedAt:new Date().toISOString(),stays:S.stays,pays:S.pays,fx,private:priv},null,2);
-  save(`현장달력_전체백업_${today()}.json`,payload,"full");
+  const payload={version:1,source,exportedAt:new Date().toISOString(),stays:S.stays,pays:S.pays,fx,private:priv};
+  if(photos.count(S.pays))return exportArchive(payload,true,`현장달력_전체백업_${today()}.zip`);
+  save(`현장달력_전체백업_${today()}.json`,JSON.stringify(payload,null,2),"full");
 });
 $("downloadOriginal").onclick=async()=>{
   const hint=$("storageHint");
@@ -233,6 +295,10 @@ function restoredPay(row){
     o.txKey=String(row.txKey);o.signedAmount=signed;
   }
   restorePayDetails(o,row);
+  if(row.photos!==undefined){
+    if(!photos.validRefs(row.photos))return null;
+    if(row.photos.length){o.photos=row.photos.slice();o.receipt="있음"}
+  }
   return o;
 }
 function fromBackup(col,row){
@@ -292,7 +358,7 @@ function mergeFile(parts){
     return results;
   });
 }
-async function mergeLatestRecords(col,items,target){
+async function mergeLatestRecords(col,items,target,photoBackup=false){
   const fields=col==="stays"?stayFields:payFields,legacyCount=col==="stays"?12:8;
   // Earlier exports have no IDs. Consume each matching row once to preserve two identical rides.
   const signature=o=>JSON.stringify(fields(o).slice(0,legacyCount).map(x=>String(x??"")));
@@ -317,7 +383,14 @@ async function mergeLatestRecords(col,items,target){
     if(byId&&byBank&&byId.id!==byBank.id){invalid++;continue}
     source.push(record);
     const existing=byId||byBank||(!id&&available.get(signature(record))?.pop());
-    if(existing&&(!id&&!byBank||!Number.isFinite(Date.parse(saved))||Date.parse(saved)<=(Date.parse(existing.saved)||0))){
+    // CSV/legacy backups carry no pictures. Updating fields from them should
+    // never remove a photo. Also allow a ZIP to repair an earlier CSV import.
+    if(existing?.photos?.length&&!photoBackup){
+      record.photos=existing.photos.slice();record.receipt="있음";
+    }
+    const sameVersionWithPhotos=photoBackup&&record.photos?.length&&!existing?.photos?.length&&
+      byId&&Date.parse(saved)===Date.parse(existing.saved)&&signature(record)===signature(existing);
+    if(existing&&!sameVersionWithPhotos&&(!id&&!byBank||!Number.isFinite(Date.parse(saved))||Date.parse(saved)<=(Date.parse(existing.saved)||0))){
       applied.push(existing);kept++;continue;
     }
     record.id=existing?.id||id||uid();
@@ -452,7 +525,7 @@ async function restoreCheckpoint(token){
 }
 
 // Compare full, identified exports outside the lock. Commit both collections in one write.
-async function compareBackup(data){
+async function compareBackup(data,archive){
   syncLocalRecords();
   const original=store.lastRecordText, before=original||JSON.stringify({stays:[],pays:[]});
   const next={stays:S.stays.slice(),pays:S.pays.slice()},results=[],missing=[];
@@ -466,7 +539,7 @@ async function compareBackup(data){
   const base={date:data.exportedAt};
   for(const col of ["stays","pays"]){
     const items=data[col].map(row=>({record:col==="stays"?restoredStay(row):restoredPay(row),id:row?.id,saved:row?.saved}));
-    results.push(await mergeLatestRecords(col,items,next));
+    results.push(await mergeLatestRecords(col,items,next,!!archive));
     base[col]=stamp(items.filter(i=>i.record&&i.id));
     if(newer)for(const row of S[col]){
       if(Object.hasOwn(old[col]||{},row.id)&&!Object.hasOwn(base[col],row.id)){
@@ -481,6 +554,7 @@ async function compareBackup(data){
     panel.className="backupCompare mergePreview";
     panel.setAttribute("aria-labelledby","mergeTitle");
     panel.innerHTML='<form method="dialog"><h2 id="mergeTitle">전체 백업 비교</h2>'+
+      (archive?"<p>백업에 영수증 사진 "+archive.total+"장이 들어 있어요.</p>":"")+
       results.map(r=>`<p><strong>${r.col==="stays"?"일정":"지출 기록"}</strong> · 추가 ${r.added}건 · 수정 ${r.updated}건 예정 · 유지 ${r.kept}건</p>`).join("")+
       (missing.length?"<strong>이전 파일에만 있던 기록</strong><p>선택한 기록만 이 기기에서 삭제해요. 선택하지 않아도 위의 추가와 수정은 적용돼요.</p>":"")+
       missing.map(({row,changed},i)=>'<label><input type="checkbox" value="'+i+'" '+(changed?"disabled":"")+'> '+esc([row.date||row.start,row.merchant||row.site||row.kind,row.biz,row.amount,row.currency,changed?"기기에서 수정됨 · 유지":""].filter(Boolean).join(" "))+'</label>').join("")+
@@ -505,6 +579,7 @@ async function compareBackup(data){
       result.deleted=(result.deleted||0)+1;
     }
   }
+  if(archive)await archive.install(progress($("restoreDone")));
   await withLatestRecords(()=>{
     if(store.lastRecordText!==original||localStorage.getItem(key)!==sourceBefore)throw Error("다른 창에서 변경했어요. 다시 비교해 주세요.");
     const after=JSON.stringify(next),sourceAfter=JSON.stringify(base);
@@ -543,20 +618,22 @@ $("previousBackup").onclick=async()=>{
     toast(await downloadFile("복원직전.json",JSON.stringify(copy),"application/json"));
   }catch{toast("파일을 받지 못했어요")}
 };
-async function restoreJSONText(text,file){
+async function restoreJSONText(text,file,archive=null){
   let data;
   try{data=JSON.parse(text.replace(/^\uFEFF/,""))}catch(e){return {error:"JSON 백업 파일 형식이 올바르지 않아요"}}
   if(data?.undoToken)return restoreCheckpoint(data.undoToken);
   if(!data||(!Array.isArray(data.stays)&&!Array.isArray(data.pays)))return {error:"현장 달력 전체 백업 JSON 파일이 아니에요"};
   const identified=Object.hasOwn(data,"source");
-  if(data.version!=null&&String(data.version)!=="1")return {error:"지원하지 않는 백업 버전이에요. 기록은 그대로예요."};
+  if(!archive&&(data.version===2||data.pays?.some?.(row=>row?.photos!==undefined)))return {error:"사진을 복원하려면 압축을 풀지 않은 전체 백업 ZIP을 선택해 주세요."};
+  if(archive&&(!identified||S.mode!=="local"))return {error:"사진 백업은 이 기기에 기록을 저장하는 현장달력에서 열어 주세요."};
+  if(data.version!=null&&String(data.version)!==(archive?"2":"1"))return {error:"지원하지 않는 백업 버전이에요. 기록은 그대로예요."};
   if(identified&&(!Array.isArray(data.stays)||!Array.isArray(data.pays)||typeof data.source!=="string"||
      !/^[\w-]+$/.test(data.source)||!Number.isFinite(Date.parse(data.exportedAt)))){
     return {error:"전체 백업의 기록이나 파일 정보가 빠져 있어요. 기존 기록은 그대로예요."};
   }
   if(["stays","pays"].some(col=>Object.hasOwn(data,col)&&!Array.isArray(data[col])))return {error:"기록 목록 형식이 올바르지 않아요. 원본 파일을 확인해 주세요."};
   let results;
-  if(identified&&S.mode==="local")results=await compareBackup(data);
+  if(identified&&S.mode==="local")results=await compareBackup(data,archive);
   else{
     const parts=[];
     for(const [col,parse] of [["stays",restoredStay],["pays",restoredPay]]){
@@ -567,6 +644,7 @@ async function restoreJSONText(text,file){
   if(!results)return {error:"복원을 취소했어요."};
   let settings;
   try{settings=await restoreSettings(data,file)}catch(error){settings="설정·환율 복원 실패. "+error.message}
+  if(archive)settings=[settings,"현재 기기에 연결된 영수증 사진 "+photos.count(S.pays)+"장"].filter(Boolean).join("\n");
   return {results,settings};
 }
 function formatRestoreSummary(r){
@@ -608,9 +686,10 @@ $("restoreFile").onchange=async e=>{
   try{
     for(const file of files){
       try{
-        const text=await file.text();
-        if(/\.json$/i.test(file.name)||text.trimStart().startsWith("{")){
-          const res=await restoreJSONText(text,file.name);
+        const archive=/\.zip$/i.test(file.name)||await file.slice(0,2).text()==="PK"?await archives.open(file):null;
+        const text=archive?archive.text:await file.text();
+        if(archive||/\.json$/i.test(file.name)||text.trimStart().startsWith("{")){
+          const res=await restoreJSONText(text,file.name,archive);
           const parts=res.error?[res.error]:[...res.results.map(formatRestoreSummary),res.settings].filter(Boolean);
           msgs.push(file.name+" · "+(parts.join("\n")||"복원할 기록과 설정이 없어요"));
         }else{
@@ -648,6 +727,6 @@ document.querySelectorAll("[data-drop]").forEach(box=>{
     $(target).scrollIntoView({block:"start",behavior:app.ui.motionOff()?"instant":"smooth"});
   };
 
-return {renderLastSend,checkSendReminder,downloadFile,sendHistoryKey,recoveryKey};
+return {renderLastSend,checkSendReminder,downloadFile,sendHistoryKey,recoveryKey,exportReceipts};
 };
 }

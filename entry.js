@@ -11,7 +11,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   // native fallback and exports. The sheet commits only on an explicit option tap.
   const sheet=$("choiceSheet"),grip=$("choiceGrip"),list=$("choiceList");
   const currencies={EUR:"유로",KRW:"원",GBP:"영국 파운드",USD:"미국 달러",SAR:"사우디 리얄",CHF:"스위스 프랑",PLN:"폴란드 즈워티",AED:"아랍에미리트 디르함",QAR:"카타르 리얄"};
-  const pickers={p3:"화폐 단위",p4:"결제수단",quickCurrency:"화폐 단위",quickMethod:"결제수단",quickUse:"용도",quickReceipt:"영수증 보관"};
+  const pickers={p3:"돈의 단위",p4:"결제 수단",quickCurrency:"돈의 단위",quickMethod:"결제 수단",quickUse:"어떤 돈인가요?",quickReceipt:"영수증 보관"};
   const receipts=[["","아직 확인하지 않았어요"],["있음","보관하고 있어요"],["없음","없어요"]];
   let choice=null,drag=null;
   const getValue=key=>key==="quickReceipt"?fP.receipt.value:$(key).value;
@@ -22,8 +22,8 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       const value=getValue(key);
       let label;
       if(key==="quickReceipt"){
-        button.closest("label").hidden=fP.biz.value==="개인";
-        label=value||"미확인";
+        button.closest("label").hidden=fP.biz.value==="개인"||fP.hasAttribute("data-attached");
+        label=value||"아직 몰라요";
       }else{
         const source=$(key);
         button.disabled=source.disabled;
@@ -32,7 +32,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       }
       const field=button.querySelector(".choice-value");
       if(field.textContent!==label)field.textContent=label;
-      button.setAttribute("aria-label",title+" · "+label);
+      button.setAttribute("aria-label",(key==="p4"?$("methodLabel").textContent:title)+" · "+label);
     }
   }
   function useChoices(keys){
@@ -67,7 +67,8 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     const values=receipt?receipts:[...$(key).options].filter(o=>!o.disabled).map(o=>[o.value,
       currency&&currencies[o.value]?currencies[o.value]+" ("+o.value+")":o.value==="기타"&&currency?"통화 코드 직접 입력":o.text]);
     choice={key,button,values};
-    $("choiceTitle").textContent=receipt?"영수증을 보관하고 있나요?":currency?"어떤 화폐로 냈나요?":key==="quickUse"?"어디에 쓴 돈인가요?":"어떻게 결제했나요?";
+    const refund=$("pRefund").checked&&fP.biz.value==="업무";
+    $("choiceTitle").textContent=receipt?"영수증을 가지고 있나요?":currency?(refund?"어떤 돈으로 돌려받았나요?":"어떤 돈으로 냈나요?"):key==="quickUse"?"어떤 돈인가요?":refund?"어떻게 돌려받았나요?":"어떻게 결제했나요?";
     list.replaceChildren();
     for(const [i,[value,label]] of values.entries()){
       const row=document.createElement("button");
@@ -177,7 +178,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     $("quickSave").textContent=(n&&!bad?money(n,cur)+" ":"")+(S.editPay?"수정하기":"저장하기");
     quick.querySelector('[data-digit="."]').disabled=!places||s.includes(".");
     $("bankNote").hidden=fP.biz.value==="개인"||!["Wise","N26"].includes(fP.paymethod.value);
-    $("quickInfo").textContent=[fP.date.value===today()?"오늘":fmt(fP.date.value),({EUR:"유로",KRW:"원",GBP:"파운드",USD:"달러"})[cur]||cur,fP.paymethod.value,fP.biz.value==="업무"?"업무용":fP.biz.value,fP.biz.value!=="개인"&&fP.receipt.value&&"영수증 "+fP.receipt.value].filter(Boolean).join(" · ");
+    $("quickInfo").textContent=[fP.date.value===today()?"오늘":fmt(fP.date.value),({EUR:"유로",KRW:"원",GBP:"파운드",USD:"달러"})[cur]||cur,fP.paymethod.value,ui.purpose({biz:fP.biz.value}),fP.hasAttribute("data-attached")?"영수증 사진":fP.biz.value!=="개인"&&fP.receipt.value&&"영수증 "+fP.receipt.value].filter(Boolean).join(" · ");
     syncChoices();
   }
   const opt=(key,title,values,current)=>`<label><span>${title}</span><select aria-label="${title}" id="${key}">${values.map(([v,t])=>`<option value="${esc(v)}" ${v===current?"selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
@@ -193,7 +194,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     const ride=({택시:"taxi",기차:"train",주차:"park"})[name];
     quick.innerHTML=`<div class="quick-head">
       <div class="q-top"><span class="ride ${ride}"><img src="${window.FcArt[ride]}" width="32" height="32" alt=""></span>
-      <button type="button" class="text-link" data-full>영수증·상세 입력 ${icon("ChevronRight",16)}</button></div>
+      <button type="button" class="text-link" data-full>사진·상세 입력 ${icon("ChevronRight",16)}</button></div>
       <h2 id="quickTitle">${expenses[name][0]}, 얼마였어요?</h2>
       <output id="quickAmount" aria-label="금액"></output></div>
       <button type="button" id="quickAdjust" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span><b id="changeLabel">결제 정보 변경</b></button>
@@ -201,9 +202,9 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
 
       <div class="quick-fields" id="quickFields">
         <label><span>쓴 날짜</span><input id="quickDate" aria-label="쓴 날짜" type="date" required value="${esc(fP.date.value)}"></label>
-        ${opt("quickCurrency","화폐 단위",units.map(u=>[u,({EUR:"유로",KRW:"원",USD:"미국 달러",GBP:"영국 파운드"})[u]||u]).concat([["other","다른 화폐"]]),currency)}
-        ${opt("quickMethod","결제수단",methods,fP.paymethod.value)}
-        ${opt("quickUse","용도",[["업무","업무 · 교통"],["개인","개인"]],fP.biz.value)}
+        ${opt("quickCurrency","돈의 단위",units.map(u=>[u,({EUR:"유로",KRW:"원",USD:"미국 달러",GBP:"영국 파운드"})[u]||u]).concat([["other","다른 화폐"]]),currency)}
+        ${opt("quickMethod","결제 수단",methods,fP.paymethod.value)}
+        ${opt("quickUse","용도",[["업무","일하면서 쓴 돈"],["개인","개인적으로 쓴 돈"]],fP.biz.value)}
         <label class="quick-receipt" hidden><span>영수증 보관</span><span id="quickReceipt"></span></label>
       </div>
       <p id="bankNote" class="sub-hint">연말에 통장과 연결한 뒤 업무비에 넣어요.</p>
@@ -233,7 +234,9 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   function toFull(){
     endQuick();$("payMoreDetails").open=true;
     ui.motion.enter(fP,1);
-    window.scrollTo({top:0,behavior:"instant"});fP.merchant.focus({preventScroll:true});
+    const camera=fP.querySelector("[data-camera]");
+    camera.focus({preventScroll:true});camera.scrollIntoView({block:"center",behavior:"instant"});
+    remember("pays");
   }
   quick.onchange=e=>{
     const {id,value}=e.target;
@@ -251,7 +254,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
       $("pCurrencyCode").value=custom?value:"";fP.currency.dispatchEvent(new Event("change",{bubbles:true}));
     }
     if(id==="quickMethod")fP.paymethod.value=value;
-    if(id==="quickUse")fP.biz.value=value;
+    if(id==="quickUse"){fP.biz.value=value;$("pRefund").checked=false}
     syncPayDetails();amountLabel();remember("pays");
   };
   quick.onclick=e=>{
@@ -306,12 +309,12 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
   extra.onclick=()=>{
     const open=extra.getAttribute("aria-expanded")!=="true";
     extra.setAttribute("aria-expanded",String(open));
-    extra.textContent=open?"도시와 고객사 접기":"도시와 고객사 추가";
+    extra.textContent=open?"도시와 거래처 접기":"도시와 거래처 추가";
     if(open)ui.motion.enter($("city").parentElement);
   };
   function finishTrip(){
     dockForm();
-    extra.hidden=true;extra.setAttribute("aria-expanded","false");extra.textContent="도시와 고객사 추가";
+    extra.hidden=true;extra.setAttribute("aria-expanded","false");extra.textContent="도시와 거래처 추가";
     delete fS.dataset.phase;
     stage=0;startedInCalendar=false;
     cal.classList.remove("guided-trip","simple-day");
@@ -355,7 +358,7 @@ window.createFieldEntry=function({$,ui,esc,fS,fP,S,CN,today,fmt,dnum,dateCaption
     stage=n;
     fS.dataset.phase=String(n);extra.hidden=n!==1;
     if(n===1&&(fS.city.value.trim()||fS.client.value.trim())){
-      extra.setAttribute("aria-expanded","true");extra.textContent="도시와 고객사 접기";
+      extra.setAttribute("aria-expanded","true");extra.textContent="도시와 거래처 접기";
     }
     cal.classList.add("guided-trip");progress.hidden=host.hidden=false;review.hidden=n!==4;
     ui.syncHeader();

@@ -22,6 +22,7 @@ window.createFieldDrafts=function({$,S,app,uid,toast,dirty,editingOriginal,syncL
       if(!Array.isArray(d?.fields)||!d.fields.length||
          !d.fields.every(f=>Array.isArray(f)&&typeof f[0]==="string"&&typeof f[1]==="string"&&typeof f[2]==="string"))return null;
       if(!d.fields.some(f=>f[0]===(col==="stays"?"s1":"p1")))return null;
+      if(col==="pays"&&d.photos!==undefined&&!window.FieldPhotoStore.validRefs(d.photos))return null;
       if(col==="stays"){
         const days=d.fields.find(f=>f[0]==="stayDays")?.[2];
         const byDay=days?JSON.parse(days):{};
@@ -32,7 +33,7 @@ window.createFieldDrafts=function({$,S,app,uid,toast,dirty,editingOriginal,syncL
   }
   function capture(col){
     const fields=Array.from(forms[col].elements)
-      .filter(el=>el.tagName!=="BUTTON"&&(el.name||el.id))
+      .filter(el=>el.tagName!=="BUTTON"&&el.type!=="file"&&(el.name||el.id))
       .map(el=>[el.id,el.name,el.value,el.checked]);
     return {fields,orig:editingOriginal[col],at:Date.now(),...extraFields(col)};
   }
@@ -147,7 +148,7 @@ window.createFieldDrafts=function({$,S,app,uid,toast,dirty,editingOriginal,syncL
     const val=id=>data.fields.find(f=>f[0]===id)?.[2]||"";
     const date=val(col==="stays"?"s1":"p1");
     if(window.FieldRecordValues.validDate(date))row.dataset.date=date;
-    row.dataset.subject=col==="stays"?val("site").trim()||"일정":app.ui.draftSubject(val);
+    row.dataset.subject=col==="stays"?val("site").trim()||"일정":app.ui.draftSubject(val)+(data.photos?.length?" · 사진 "+data.photos.length+"장":"");
     row.innerHTML='<button type="button" data-resume></button><button type="button" data-discard>초안 버리기</button>';
     const item={col,key,data,raw,row};
     row.onclick=e=>{

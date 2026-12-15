@@ -21,6 +21,7 @@ function validRecords(data){
   for(const row of data.pays){
     if(!validDate(row?.date)||!["number","string"].includes(typeof row.amount)||
        !Number.isFinite(Number(row.amount))||Number(row.amount)<=0)return false;
+    if(row.photos!==undefined&&!window.FieldPhotoStore.validRefs(row.photos))return false;
     if(row.txKey){
       if(keys.has(row.txKey))return false;
       keys.add(row.txKey);

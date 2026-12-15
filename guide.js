@@ -169,18 +169,18 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     const label=tax?"어떤 세금을 냈나요?":income?"어떤 돈을 받았나요?":"업무에 쓴 돈인가요?";
     const category=asking==='업무'||asking==='환불';
     const categories=category?reviewCategories(type):[];
-    const opts=categories.map(c=>`<option>${esc(c)}</option>`).join("");
+    const opts=categories.map(c=>`<option value="${esc(c)}">${esc(ui.category(c))}</option>`).join("");
     const settle=(biz,label,cls="")=>`<button class="btn ${cls}" data-answer="${biz}">${label}</button>`;
     const choices=tax?settle("부가세","부가세 납부","main")+settle("개인","소득세·기타"):
-      income?settle("수입","매출이에요","main")+settle("기타수입","기타 사업수입")+settle("환불","업무비 환불")+settle("개인","개인 입금"):
+      income?settle("수입","매출이에요","main")+settle("기타수입","기타 사업수입")+settle("환불","일할 때 쓴 돈을 돌려받았어요")+settle("개인","개인 입금"):
       settle("업무","업무에 썼어요","main")+settle("개인","개인 지출이에요");
     host.innerHTML=`<section class="panel">${meta}<div class="round-hero">
       <div class="date-line"><b>${esc(t.when)} · ${esc(t.source)}</b><span class="tagline">${income?"입금":"출금"}</span></div>
       <h2>${esc(t.party||t.text||"이름 없는 거래")}</h2>
       <strong class="figure">${esc(!t.c&&t.orig?FC.ui.flow(t.orig,t.cur):FC.ui.flow(t.c/100))}</strong>
       <p class="fineprint">${esc([t.cur!=="EUR"&&t.orig!=null&&t.c?FC.ui.flow(t.orig,t.cur):"",reviewLabel(t),context].filter(Boolean).join(" · "))}</p></div>
-      <h3>${category?"어떤 비용인가요?":label}</h3><div class="round-actions">
-      ${category?'<select id="roundCat" aria-label="비용 분류"><option value="">분류를 선택하세요</option>'+opts+'</select><button class="btn main" data-answer="confirm" disabled>분류 저장</button>'+action("back","다시 고르기"):choices+(tax?"":settle("이동","내 계좌끼리 이체"))}
+      <h3>${asking==="환불"?"어떤 비용을 돌려받았나요?":category?"어떤 비용인가요?":label}</h3><div class="round-actions">
+      ${category?'<select id="roundCat" aria-label="비용 분류"><option value="">비용 항목을 골라 주세요</option>'+opts+'</select><button class="btn main" data-answer="confirm" disabled>분류 저장</button>'+action("back","다시 고르기"):choices+(tax?"":settle("이동","내 계좌끼리 이체"))}
       ${action("skip","이 거래 미루기","tint")}</div>
       <p id="roundIssue" class="err" role="alert"></p>
       <div class="line-title">${last?'<button class="text-link" data-guide="undo">이전 작업 취소</button>':""}<button class="text-link" data-guide="list">전체 목록 보기</button></div>
@@ -198,7 +198,7 @@ window.createFieldGuide=function({$,esc,FC,A,D,eur,reviewMemo,reviewType,reviewC
     }
     if(category)$("roundCat").onchange=e=>{
       const b=host.querySelector("[data-answer=confirm]");b.disabled=!e.target.value;
-      b.textContent=e.target.value?e.target.value+(asking==="환불"?" 환불":"")+"로 저장":"분류 저장";
+      b.textContent=e.target.value?ui.category(e.target.value)+(asking==="환불"?" 환불 저장":" 저장"):"분류 저장";
     };
   }
 
