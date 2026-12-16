@@ -1477,7 +1477,13 @@ if (!document.currentScript?.dataset.expired) {
       }).join("");
       const legend =
         (anyStay ? '<span class="line">일정</span>' : "") + (anyPay ? '<span class="dot">지출</span>' : "");
-      return `<section class="sheet week-box"><button class="rowtitle" data-go="cal">날짜별 기록 ${icon("ChevronRight", 21)}</button><div class="strip">${cells}</div>${legend ? '<div class="week-key">' + legend + "</div>" : ""}</section>`;
+      return `<section class="sheet week-box">
+        <button type="button" class="rowtitle" data-go="cal">
+          <span class="week-heading"><span>날짜별 기록</span>${legend ? '<span class="week-key" aria-hidden="true">' + legend + "</span>" : ""}</span>
+          ${icon("ChevronRight", 21)}
+        </button>
+        <div class="strip">${cells}</div>
+      </section>`;
     }
     function home() {
       const now = today(),
