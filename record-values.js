@@ -10,6 +10,7 @@ if (!document.currentScript?.dataset.expired) {
     preferences: "fieldcal.device.v2",
     usage: "fieldcal.usage.v1",
     family: "fieldcal.family.v1",
+    install: "fieldcal.install.v1",
     lastMethod: "fieldcal.lastPayMethod",
     draftPrefix: "fieldcal.draft.",
     tab: "fieldcal.window",
@@ -35,7 +36,8 @@ if (!document.currentScript?.dataset.expired) {
   document.currentScript.dataset.started = "true";
   function purpose(p) {
     if (p.biz === "개인") return Number(p.signedAmount) > 0 ? "개인 입금" : "개인 지출";
-    if (p.biz === "업무") return p.cat === "본인 식사" ? "내 식사비" : "업무 지출";
+    if (p.cat === "본인 식사") return (p.biz==="환불"?"내 식사비 환불":"내 식사비")+" · 기록용";
+    if (p.biz === "업무") return "업무 지출";
     if (p.biz === "환불") return "돌려받은 돈";
     return p.biz === "이동" ? "내 계좌 이체" : p.biz;
   }
@@ -89,6 +91,7 @@ if (!document.currentScript?.dataset.expired) {
     fx: "수동 환율",
     usage: "앱 사용 분석",
     family: "가족 자동 공유",
+    install: "홈 화면에 추가",
   };
   const prefLabels = {
     method: "기본 결제 수단",

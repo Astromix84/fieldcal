@@ -320,11 +320,8 @@ if (!document.currentScript?.dataset.expired) {
     });
     function sync() {
       const attached = current.ids.length > 0;
-      const personal = form.biz.value === "개인";
       form.toggleAttribute("data-attached", attached);
       if (attached) form.receipt.value = "있음";
-      const target = personal && !attached ? $("personalReceiptSlot") : $("receiptSlot");
-      if (current.wrap.parentElement !== target) target.append(current.wrap);
       if (attached) $("receiptState").hidden = true;
     }
     function editBank(row) {

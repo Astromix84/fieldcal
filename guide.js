@@ -247,9 +247,14 @@ if (!document.currentScript?.dataset.expired) {
         })
         .join("");
       box.innerHTML = `<div class="page-title"><h2>연말 정리</h2>${yearPicker()}</div>
+      <div class="course-meter">
+        <span>${target+1} / ${steps.length}단계</span><b>${steps[target][1]}</b>
+        <progress value="${target+1}" max="${steps.length}" aria-label="현재 정리 단계"></progress>
+      </div>
       <div class="panel guide-head">${head}${saveFailed ? '<p class="err">기기 저장 공간이 부족해 이번 묶음 순서를 보관하지 못했어요.</p>' : ""}</div>
       <details class="panel outline" ${stepsOpen ? "open" : ""}><summary>전체 정리 순서 ${icon("ChevronRight", 19)}</summary><div class="course">${course}</div></details>
-      <button class="text-link" data-go="year">연말 정리 도구 전체 보기 ${icon("ArrowRight", 17)}</button>`;
+      <div class="course-links"><button class="text-link" data-go="year">연말 정리 도구 전체 보기 ${icon("ArrowRight", 17)}</button>
+        <button class="text-link" data-guide="leave" type="button">${hasResults&&!pending&&!issues?"정리 마치기":"나중에 이어서 하기"}</button></div>`;
     }
     function begin(which) {
       if (!A.out || !resultsCurrent()) return;
@@ -452,6 +457,7 @@ if (!document.currentScript?.dataset.expired) {
       const value = b.dataset.guide;
       if (b.dataset.answer) return decide(b.dataset.answer);
       if (!value) return;
+      if (value === "leave") return FC.ui.finishCourse();
       if (value === "back") {
         asking = "";
         round();

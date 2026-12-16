@@ -120,13 +120,20 @@ if (!document.currentScript?.dataset.expired) {
       fP.merchant.placeholder = sample.merchant;
       fP.memo.placeholder = sample.memo;
       $("costQuestion").textContent = labels.cost;
-      $("payMoreTitle").textContent = personal
-        ? app.photos.ids.length
-          ? "메모"
-          : "메모·사진 추가"
-        : taxDetails
-          ? "메모와 추가 정보"
-          : "메모";
+      $("payMoreTitle").textContent = "추가 정보";
+      const meal = !personal && fP.cat.value === "본인 식사";
+      const selected = category(fP.cat.value);
+      $("payPurposeValue").textContent = refund ? "돌려받은 돈" : personal ? "개인 지출" : meal ? "기록용" : "일하면서 쓴 돈";
+      fP.querySelector('[name="biz"][value="업무"] + span').textContent = meal ? "내 식사비 · 기록용" : purposeLabels.업무;
+      $("payCategoryTitle").textContent = refund ? "환불 항목" : "비용 항목";
+      $("payCategoryValue").textContent = selected ? [selected,fP.cat.value==="교통" && $("pTransport").value].filter(Boolean).join(" · ") : "선택해 주세요";
+      $("payCategoryValue").classList.toggle("not-picked",!selected);
+      const date=fP.date.value;
+      const cur=payCurrency() || "통화 선택";
+      $("payUnit").textContent=cur;
+      $("payTerms").querySelector("summary strong").textContent=refund?"환불 정보":"결제 정보";
+      $("payTermsValue").textContent=[!validDate(date)?"날짜 확인":date===today()?"오늘":
+        date.slice(0,4)===today().slice(0,4)?fmt(date):date,cur,fP.paymethod.value].filter(Boolean).join(" · ");
       fP.querySelector("label[for=pRegion]").textContent = refund ? "처음 결제한 곳" : "어디에서 샀나요?";
       $("invoiceDateHint").textContent = refund
         ? "환불받은 날과 다를 때만 적어요."
@@ -315,7 +322,8 @@ if (!document.currentScript?.dataset.expired) {
           : vat.value.replace("VAT", "부가세")
         : "";
       const summary = taxDetails
-        ? [regionText, vatText, $("pInvoiceDate").value && "청구서 " + fmt($("pInvoiceDate").value)]
+        ? [region.value!=="auto" && regionText, vatText, $("pInvoiceDate").value && "청구서 " + fmt($("pInvoiceDate").value),
+           !app.photos.ids.length && fP.receipt.value && "영수증 " + fP.receipt.value, $("pSeparate").checked && "별도 결제"]
         : [];
       if ($("p7").value.trim()) summary.push("메모 있음");
       badge.textContent = summary.filter(Boolean).join(" · ");
@@ -369,8 +377,10 @@ if (!document.currentScript?.dataset.expired) {
         return;
       }
       const error = $("payErr");
-      if (field === $("pInvoiceDate")) $("payMoreDetails").open = true;
-      if (field.closest(".pay-cats")) field.closest(".pay-cats").before(error);
+      const part=field.closest("details.pay-part");
+      if (part) part.open=true;
+      if (field === fP.amount) field.closest(".money-line").after(error);
+      else if (field.closest(".pay-cats")) field.closest(".pay-cats").before(error);
       else field.after(error);
       field.setAttribute("aria-invalid", "true");
       field.setAttribute("aria-errormessage", "payErr");
@@ -429,7 +439,7 @@ if (!document.currentScript?.dataset.expired) {
       $("payCancel").hidden = true;
       clearPayError();
       fP.date.value = date;
-      $("payMoreDetails").open = false;
+      for (const section of fP.querySelectorAll("details.pay-part")) section.open = false;
       syncPayDetails("auto", "");
     }
     function openPayForDate(date) {
@@ -613,7 +623,8 @@ if (!document.currentScript?.dataset.expired) {
         pendingPay = { o, previous };
         const notice = $("paidNotice");
         notice.hidden = false;
-        const action = o.biz === "환불" ? "환불받음" : o.biz === "개인" ? "개인 지출 저장" : "지출 저장";
+        const action = o.cat==="본인 식사" ? (o.biz==="환불"?"내 식사비 환불":"내 식사비")+" · 기록용"
+          : o.biz === "환불" ? "환불받음" : o.biz === "개인" ? "개인 지출 저장" : "지출 저장";
         const savedMessage =
           fmt(o.date) +
           " · " +
@@ -834,7 +845,7 @@ if (!document.currentScript?.dataset.expired) {
       priorHint = o.regionHint ? { region: o.regionHint, source: "기존" } : null;
       $("pInvoiceDate").value = o.invoiceDate || "";
       otherCatExpanded = false;
-      $("payMoreDetails").open = Boolean(o.region || o.vat || o.invoiceDate || o.memo || o.separatePayment);
+      for (const section of fP.querySelectorAll("details.pay-part")) section.open = false;
       $("pSeparate").checked = !!o.separatePayment;
       fP.receipt.value = o.receipt || "";
       syncPayDetails(o.region || (priorHint ? "auto" : ""), o.vat || "");
@@ -865,7 +876,9 @@ if (!document.currentScript?.dataset.expired) {
     }
     function amountPreview() {
       const v = readAmount();
-      $("amountHint").textContent = !fP.amount.value
+      const raw=fP.amount.value.trim();
+      const exact=/^\d+(?:[.,]\d{1,2})?$/.test(raw) && Number(raw.replace(",","."))===v;
+      $("amountHint").textContent = !raw || exact
         ? ""
         : v === null
           ? "통화와 구분자를 확인해 주세요"
@@ -874,12 +887,19 @@ if (!document.currentScript?.dataset.expired) {
             payCurrency();
     }
     fP.addEventListener("input", amountPreview);
+    for (const part of fP.querySelectorAll("details.pay-part")) {
+      part.addEventListener("toggle",()=>{
+        if (part.open && app.ui?.active==="pay") app.ui.motion.enter(part.querySelector(".pay-part-body"));
+      });
+    }
     function restoreFields(d, val) {
       if (fP.cat.value === "교통" && !val("pTransport") && transportTypes.includes(d.quick))
         $("pTransport").value = d.quick;
       returnDate = d.returnDate || "";
       currencyTouched = true;
       $("payMoreDetails").open = !!d.detailsOpen;
+      $("payTerms").open = !!d.termsOpen;
+      $("payCategory").open = !!d.categoryOpen;
       // Previous versions put refunds in a third purpose radio.
       if (!d.fields.some(([id]) => id === "pRefund")) {
         const refund = d.fields.some(

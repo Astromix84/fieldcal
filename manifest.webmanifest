@@ -10,17 +10,17 @@
   "description": "출장 일정과 지출을 기록하고 연말에 세금 자료로 정리해요",
   "icons": [
     {
-      "src": "teal-192.png",
+      "src": "calendar-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "teal-512.png",
+      "src": "calendar-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "teal-maskable-512.png",
+      "src": "calendar-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

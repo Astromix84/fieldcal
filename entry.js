@@ -329,7 +329,8 @@ if (!document.currentScript?.dataset.expired) {
         ${transportTypes.map((mode) => `<button type="button" data-fast="${mode}" aria-pressed="${mode === name}">${mode}</button>`).join("")}</div>` : "";
       quick.innerHTML = `<div class="quick-head">
     <div class="q-top"><span class="ride ${ride}"><img src="${window.FcArt[ride]}" width="32" height="32" alt=""></span>
-    <button type="button" class="text-link" data-full>사진·상세 입력 ${icon("ChevronRight", 16)}</button></div>
+    <div class="quick-actions"><button type="button" class="btn small tint" data-quick-photo>${icon("Camera",18)} 영수증 촬영</button>
+    <button type="button" class="text-link" data-full>상세 입력 ${icon("ChevronRight", 16)}</button></div></div>
     <h2 id="quickTitle">${expenses[name][0]}, 얼마였어요?</h2>
     ${types}
     <output id="quickAmount" aria-label="금액"></output></div>
@@ -375,13 +376,19 @@ if (!document.currentScript?.dataset.expired) {
       amountLabel(value !== "delete");
       remember("pays");
     }
-    function toFull() {
+    function toFull(action="details") {
       endQuick();
-      $("payMoreDetails").open = true;
+      $("payTerms").open=action==="currency";
       ui.motion.enter(fP, 1);
       const camera = fP.querySelector("[data-camera]");
-      camera.focus({ preventScroll: true });
-      camera.scrollIntoView({ block: "center", behavior: "instant" });
+      window.scrollTo({top:0,behavior:"instant"});
+      if(action==="camera") {
+        camera.focus({preventScroll:true});
+        camera.click();
+      } else if(action==="details") {
+        $("payTitle").tabIndex=-1;
+        $("payTitle").focus({preventScroll:true});
+      }
       remember("pays");
     }
     quick.onchange = (e) => {
@@ -400,7 +407,7 @@ if (!document.currentScript?.dataset.expired) {
       }
       if (id === "quickCurrency") {
         if (value === "other") {
-          toFull();
+          toFull("currency");
           ($("choose-p3") || fP.currency).focus();
           return;
         }
@@ -459,6 +466,7 @@ if (!document.currentScript?.dataset.expired) {
         }
         return;
       }
+      if (b.hasAttribute("data-quick-photo")) return toFull("camera");
       if (b.hasAttribute("data-full")) return toFull();
       if (b.hasAttribute("data-quit-quick")) {
         if (leaveDraft("pays")) {
@@ -502,8 +510,8 @@ if (!document.currentScript?.dataset.expired) {
       ui.syncHeader();
       $("paidNotice").innerHTML = `<div class="success-icon">${icon("Check", 32)}</div>
     <h2>${esc(row.merchant)} ${esc(money(row.amount, row.currency))}<br>기록했어요</h2>
-    <p>${esc(fmt(row.date) + " · " + row.method + " · " + row.biz + (row.cat ? " · " + row.cat : ""))}</p>
-    ${["N26", "Wise"].includes(row.method) ? '<p class="hint">연말 정리에서 통장 거래와 연결해 주세요.</p>' : ""}
+    <p>${esc(fmt(row.date) + " · " + row.method + " · " + ui.purpose(row) + (row.cat && row.cat!=="본인 식사" ? " · " + ui.category(row.cat) : ""))}</p>
+    ${row.cat!=="본인 식사" && row.biz!=="개인" && ["N26", "Wise"].includes(row.method) ? '<p class="hint">연말 정리에서 통장 거래와 연결해 주세요.</p>' : ""}
     <button class="btn main" data-today>오늘 기록 보기</button>
     <div class="row"><button class="btn" data-fix>금액·날짜 수정</button><button class="btn" data-revert>${editing ? "수정 전으로" : "방금 추가 취소"}</button></div>`;
     }

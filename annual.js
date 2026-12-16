@@ -1584,7 +1584,6 @@ if (!document.currentScript?.dataset.expired) {
       next: 0,
       hist: [],
       later: 0,
-      n: { yes: 0, no: 0 },
       busy: false,
       checked: new Set(),
       bulkCat: "",
@@ -1827,6 +1826,7 @@ if (!document.currentScript?.dataset.expired) {
       D.skipped = 0;
       D.later = 0;
       D.remaining = chk.length;
+      D.total = Math.max(D.total || 0, D.remaining);
       D.bank = chk.filter((t) => t.bankCandidates);
       for (const t of chk) {
         if (!t.txKey || !t.c || t.memoConflict || t.linkPending) {
@@ -1876,7 +1876,7 @@ if (!document.currentScript?.dataset.expired) {
     <p class="who">${mixed ? "여러 가맹점 · 이름 확인" : esc(t.party || t.text || "(이름 없음)")}</p>
     <p class="big${sum > 0 ? " pos" : ""}">${sum > 0 ? "+" : ""}${esc(eur(sum))}€${n > 1 ? ` <small>${n}건</small>` : ""}</p>
     <p class="why">${esc(reviewLabel(t))}${t.note ? " · " + esc(t.note) : ""}</p>
-    ${selectable ? `<details class="allEntries" ${mixed || c.state.excluded.size ? "open" : ""}><summary>거래별로 선택 · ${n}건</summary><ul class="dates">${rows}</ul></details>` : `<ul class="dates">${rows}</ul>`}${c.type === "in" ? `<details class="refundCats"><summary>어떤 비용을 돌려받았나요?</summary>${chips}</details>` : chips}</article>`;
+    ${selectable ? `<details class="allEntries" ${mixed || c.state.excluded.size ? "open" : ""}><summary>거래별로 선택 · ${n}건</summary><ul class="dates">${rows}</ul></details>` : `<p class="single-date">${esc(t.when.slice(5).replace("-","/"))} · ${esc(t.source)}${t.cur!=="EUR" && t.orig!=null?" · "+esc(Math.abs(t.orig)+" "+t.cur):""}</p>`}${c.type === "in" ? `<details class="refundCats"><summary>어떤 비용을 돌려받았나요?</summary>${chips}</details>` : chips}</article>`;
     }
     function deckResult() {
       const bank = D.bank.length,
@@ -1899,6 +1899,11 @@ if (!document.currentScript?.dataset.expired) {
     ${bank === 1 ? `<div class="row">${manualReviewActions(D.bank[0])}</div>` : ""}
     <button class="btn main" type="button" data-x="recalc"></button></div>`;
     }
+    function reviewProgress() {
+      if (!D.total) return "";
+      const done=D.total-D.remaining;
+      return `<div class="review-progress"><progress aria-label="이번 분류에서 처리한 거래" value="${done}" max="${D.total}"></progress><small>${done} / ${D.total}건 처리</small></div>`;
+    }
     function drawDeck() {
       const box = $("aChk"),
         c = D.cards[0],
@@ -1909,11 +1914,9 @@ if (!document.currentScript?.dataset.expired) {
         box.innerHTML = "";
         return;
       }
-      const saved = D.n.yes + D.n.no;
       box.innerHTML = `<div class="deckcard"><div class="chk-bar"><h3 class="month"><span>확인할 거래</span></h3>${modeToggle()}</div>
-    ${c ? `<p class="hint">← ${esc(ch.left[1])}　↑ 나중에　${esc(ch.right[1])} →</p>` : ""}
-    ${saved ? `<div class="prog"><span style="width:${Math.round((100 * saved) / (saved + D.remaining))}%"></span></div>` : ""}
-    <p class="count">${left ? `남은 카드 ${left}장 · ` : ""}${saved ? `저장 ${saved}건 · ` : ""}남은 거래 ${D.remaining}건${left && D.later ? ` · 미룸 ${D.later}건` : ""}${left && D.skipped ? ` · 목록 확인 ${D.skipped}건` : ""}</p>
+    ${reviewProgress()}
+    <p class="count">남은 거래 ${D.remaining}건${left && left!==D.remaining ? " · 카드 "+left+"장" : ""}${left && D.later ? " · 미룸 "+D.later+"건" : ""}${left && D.skipped ? " · 목록 확인 "+D.skipped+"건" : ""}</p>
     <div class="deck" id="deck">${c ? (nx ? cardHTML(nx, false) : "") + cardHTML(c, true) : deckResult()}</div>
     ${c ? `<p class="chosen" role="status"></p>` : ""}
     ${
@@ -1952,7 +1955,8 @@ if (!document.currentScript?.dataset.expired) {
           for (const dir of ["left", "right"]) {
             const b = box.querySelector('[data-d="' + dir + '"]');
             const action = c.type === "out" ? (dir === "left" ? "개인 지출로" : "업무비로") : ch[dir][1];
-            b.textContent = multiple ? target + action : dir === "left" ? "← " + action : action + " →";
+            const choice=dir==="right" && c.type==="out" && c.state.cat ? FC.ui.category(c.state.cat)+" 확정" : action;
+            b.textContent = multiple ? target + action : dir === "left" ? "← " + action : choice + " →";
             b.disabled = !count;
           }
           for (const b of box.querySelectorAll("[data-x=pick]")) b.disabled = !count;
@@ -2088,8 +2092,6 @@ if (!document.currentScript?.dataset.expired) {
             if (current !== session.revision) return;
             if (!done.length) D.hist.push({ key: c.key, before, done, move });
             done.push({ memo, previous });
-            if (move === "left") D.n.no++;
-            else D.n.yes++;
           }
           c.state.excluded = new Set();
           c.state.later = false;
@@ -2114,8 +2116,6 @@ if (!document.currentScript?.dataset.expired) {
           else await FC.delPay(memo.id, { keepAnnual: true, quiet: true, expected: memo });
           if (current !== session.revision) return;
           h.done.pop();
-          if (h.move === "left") D.n.no--;
-          if (h.move === "right") D.n.yes--;
         }
         if (h.key) D.states.set(h.key, h.before);
         D.hist.pop();
@@ -2155,6 +2155,7 @@ if (!document.currentScript?.dataset.expired) {
       undo,
       modeToggle,
       syncDeck,
+      reviewProgress,
       drawDeck,
       reviewMemo,
       showApprovals,
@@ -2198,6 +2199,7 @@ if (!document.currentScript?.dataset.expired) {
       D,
       modeToggle,
       syncDeck,
+      reviewProgress,
       drawDeck,
       reviewMemo,
       changeReview,
@@ -2464,6 +2466,18 @@ if (!document.currentScript?.dataset.expired) {
         const name = memo.biz === "업무" ? FC.ui.category(memo.cat) : memo.biz;
         return `<div class="list-result" role="status"><span>${esc(memo.merchant)} · ${esc(name)} 저장</span><button type="button" class="btn small tint" data-list-undo>되돌리기</button></div>`;
       }
+      function expandItem(button,open) {
+        const row=button.closest("[data-i]");
+        const body=row.querySelector(".review-extra");
+        if(open && !body.childElementCount){
+          const t=chk[Number(row.dataset.i)];
+          const sub=[t.source==="결제 메모"?"지출 기록":t.source,t.party&&t.text!==t.party?t.text:"",reviewLabel(t),t.note].filter(Boolean);
+          body.innerHTML=`<p class="sub">${esc(sub.join(" · "))}</p>${reviewActions(t)}`;
+        }
+        button.setAttribute("aria-expanded",String(open));
+        body.hidden=!open;
+        if(open) FC.ui.motion.enter(body);
+      }
       function renderReviewItems() {
         const q = (A.chkQuery || "").trim().toLowerCase();
         const indexed = chk
@@ -2474,18 +2488,20 @@ if (!document.currentScript?.dataset.expired) {
         const limit = A.reviewLimit || 80;
         const visible = indexed.slice(0, limit);
         const items = visible.map(([t, i]) => {
-          const details = [
-            t.source === "결제 메모" ? "지출 기록" : t.source,
-            t.party && t.text !== t.party ? t.text : "",
-            reviewLabel(t),
-            t.note,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          const pill = t.c > 0 ? '<span class="pill blue">입금</span>' : '<span class="pill warn">확인</span>';
+          const hint=t.stage==="충돌"?"분류 확인":t.bankCandidates?"통장 대조":t.linkPending?"연결 대기":
+            t.c>0?"입금":categoryHint(t)?FC.ui.category(categoryHint(t))+" 추천":"미분류";
+          const detailHit=q&&![t.party||t.text,t.when].some(value=>String(value).toLowerCase().includes(q)) &&
+            [t.text,t.note,t.label].find(text=>text && text.toLowerCase().includes(q));
           const canBatch = !t.memoConflict && !t.single && t.stage !== "충돌" && t.txKey &&
             t.c < 0 && reviewType(t) === "out" && !FC.pays.some((m) => m.txKey === t.txKey);
-          return `<div class="item" data-i="${i}"><div class="item-head">${canBatch ? `<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey) ? "checked" : ""} aria-label="${esc(t.when + " " + t.party + " 선택")}">` : ""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-", "/"))}</span></div><span class="amt${t.c > 0 ? " pos" : ""}">${esc(FC.ui.flow(t.c / 100))}</span></div><span class="what"><b tabindex="-1">${esc(t.party || t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
+          return `<div class="item review-line" data-i="${i}">
+            ${canBatch?`<label class="multi-check"><input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey)?"checked":""} aria-label="${esc(t.when+" "+(t.party||t.text)+" 선택")}"></label>`:""}
+            <button type="button" class="review-open" aria-expanded="false" aria-controls="review-${i}">
+              <span class="review-name"><b>${esc(t.party||t.text||"이름 없음")}</b><small>${esc(t.when.slice(5).replace("-","/"))} · ${esc(hint)}</small>${detailHit?`<small class="found-text">${esc(detailHit)}</small>`:""}</span>
+              <span class="review-price${t.c>0?" pos":""}">${esc(t.c||!t.orig?FC.ui.flow(t.c/100):FC.ui.flow(t.orig,t.cur))}</span>${FC.ui.icon("ChevronDown",17)}
+            </button>
+            <div hidden class="review-extra" id="review-${i}"></div>
+          </div>`;
         });
         const remaining = indexed.length - visible.length;
         const more = remaining
@@ -2514,6 +2530,7 @@ if (!document.currentScript?.dataset.expired) {
           return;
         }
         if (!chk.length) {
+          A.chkQuery="";
           $("aChk").innerHTML =
             listResult() + (D.hist.length ? modeToggle() : "") +
             '<button class="btn main" data-finish>분류 완료 · ' +
@@ -2523,6 +2540,7 @@ if (!document.currentScript?.dataset.expired) {
         }
         $("aChk").innerHTML =
           `<div class="chk-bar"><h3 class="month"><span>확인할 거래 ${chk.length}건</span></h3>${modeToggle()}<input type="search" class="chk-search" id="aChkFilter" aria-label="가게 이름이나 메모 검색" placeholder="${esc(window.FieldExamples.review)}" value="${esc(A.chkQuery || "")}"></div>
+      ${reviewProgress()}
       <div id="bulkBar" hidden><span id="bulkSum" role="status"></span><select id="batchCat" aria-label="선택 지출 분류"><option value="">분류를 선택하세요</option><option value="개인">개인 지출</option>${reviewCategories(
         "out",
       )
@@ -2602,18 +2620,28 @@ if (!document.currentScript?.dataset.expired) {
         if (mode) {
           A.reviewMode = mode.dataset.mode;
           try {
-            localStorage.setItem(window.FieldKeys.reviewModePrefix + FC.ui.prefs.mode, A.reviewMode);
+            if (e.isTrusted) localStorage.setItem(window.FieldKeys.reviewModePrefix + FC.ui.prefs.mode, A.reviewMode);
           } catch (err) {}
           if (A.reviewMode === "list") renderReview();
           else drawDeck();
           return;
         }
         if (A.reviewMode !== "list") return;
+        const rowButton=e.target.closest(".review-open");
+        if(rowButton){
+          const old=$("aChkList").querySelector('.review-open[aria-expanded="true"]');
+          if(old) expandItem(old,false);
+          if(old!==rowButton){
+            expandItem(rowButton,true);
+            if(e.isTrusted)rowButton.closest(".review-line").scrollIntoView({block:"nearest",behavior:"instant"});
+          }
+          return;
+        }
         if (e.target.closest("button[data-list-undo]")) {
           const last = D.hist.at(-1);
           if (last?.list && await undo()) {
             const item = $("aChk").querySelectorAll(".item[data-i]")[last.position];
-            item?.querySelector(".what b")?.focus({ preventScroll: true });
+            item?.querySelector(".review-open")?.focus({ preventScroll: true });
           }
           return;
         }
@@ -2699,7 +2727,7 @@ if (!document.currentScript?.dataset.expired) {
         if (updated) {
           const result = $("aChk").querySelector(".list-result");
           result?.scrollIntoView({ block: "nearest", behavior: "instant" });
-          const next = result?.nextElementSibling?.querySelector(".what b") || result?.querySelector("button");
+          const next = result?.nextElementSibling?.querySelector(".review-open") || result?.querySelector("button");
           next?.focus({ preventScroll: true });
           window.FieldUsage?.note("list_saved");
         }
@@ -2906,7 +2934,7 @@ if (!document.currentScript?.dataset.expired) {
     reviewMode: "deck",
   };
   function modeChanged() {
-    let preferred = FC.ui.prefs.mode === "manage" ? "list" : "deck";
+    let preferred = FC.ui.prefs.mode === "manage" && matchMedia("(min-width: 1000px)").matches ? "list" : "deck";
     try {
       const value =
         localStorage.getItem(window.FieldKeys.reviewModePrefix + FC.ui.prefs.mode) ||
@@ -3117,7 +3145,7 @@ if (!document.currentScript?.dataset.expired) {
     D.repeat.clear();
     D.next = 0;
     D.later = 0;
-    D.n = { yes: 0, no: 0 };
+    D.total = 0;
     D.checked.clear();
     D.bulkCat = "";
     if (resetCache) {
@@ -3501,10 +3529,17 @@ if (!document.currentScript?.dataset.expired) {
     return bankSession.fileCount();
   }
   let guidedEntry = false;
+  $("finishCourse").onclick = () => FC.ui.finishCourse();
   function renderTools() {
-    guidedEntry = false;
+    const guided=FC.ui.active==="year" && document.documentElement.hasAttribute("data-course");
+    guidedEntry=false; // 단계별 자료 선택일 때만 openAnnual에서 자동 복귀를 켜요.
+    $("finishCourse").hidden=!guided;
+    for(const [i,b] of [...$("yearSteps").children].entries()){
+      const title=["자료","분류","검토","파일"][i];
+      b.textContent=guided?title:(i+1)+" "+title;
+    }
     $("yearTools").innerHTML =
-      `<button type="button" class="text-link" data-go="guide">${FC.ui.icon("ListChecks", 19)}단계별로 정리하기</button>
+      `<button type="button" class="text-link" data-go="guide">${FC.ui.icon("ListChecks", 19)}${guided?"정리 순서로 돌아가기":"단계별로 정리하기"}</button>
     <button type="button" class="text-link" data-go="send">${FC.ui.icon("CloudUpload", 19)}백업·복원</button>`;
   }
   function openRow(row) {
@@ -3519,13 +3554,14 @@ if (!document.currentScript?.dataset.expired) {
       }
       A.chkQuery = "";
       A.reviewLimit = Math.max(A.reviewLimit || 80, ix + 1);
-      openAnnual("aChk");
+      openAnnual("aChk",false,true);
       const search = $("aChkFilter");
       if (search) {
         search.value = "";
         search.dispatchEvent(new Event("input"));
       }
       item = $("aChkList")?.querySelector('[data-i="' + ix + '"]');
+      item?.querySelector('.review-open[aria-expanded="false"]')?.click();
     } else if (pi >= 0) {
       openAnnual("aApprove");
       item = $("aApproveGroups").querySelector('[data-pending-index="' + pi + '"]');
@@ -3537,7 +3573,7 @@ if (!document.currentScript?.dataset.expired) {
       item.scrollIntoView({ block: "center", behavior: "instant" });
     }
   }
-  function openAnnual(id, fromGuide = false) {
+  function openAnnual(id, fromGuide = false, compare = false) {
     FC.navigate("year");
     guidedEntry = fromGuide;
     if (id === "fileError") {
@@ -3552,7 +3588,7 @@ if (!document.currentScript?.dataset.expired) {
     }
     if (id === "aChk") {
       if (!A.out.chk.length) id = "aSum";
-      else $("aChk").querySelector('[data-mode="list"]')?.click();
+      else if (fromGuide || compare || !D.cards.length) $("aChk").querySelector('[data-mode="list"]')?.click();
     }
     if (id === "aSorted") return focusFile(id);
     if (id === "aCats" && A.out.summary.dupes) $("aCats").querySelector("details").open = true;

@@ -117,19 +117,7 @@ if (!document.currentScript?.dataset.expired) {
       $("pvDone").textContent = error.message;
     }
     const isSetupHash = (h) => h.startsWith("#s=") || h.startsWith("#setup=");
-    const inAppBrowser = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent || "");
-    function checkInAppBanner() {
-      const el = $("inappWarn");
-      if (!el) return;
-      if (!inAppBrowser) {
-        el.hidden = true;
-        return;
-      }
-      el.hidden = false;
-      el.textContent = isSetupHash(location.hash)
-        ? "카카오톡 안에서 열면 설정과 기록이 홈 화면 앱으로 이어지지 않을 수 있어요. 오른쪽 아래(⋮) 또는 공유 버튼에서 'Safari / Chrome으로 열기'를 누른 뒤 홈 화면에 추가해 주세요."
-        : "카카오톡 안에서는 기록이 사라질 수 있어요. 오른쪽 아래(⋮)에서 'Safari / Chrome으로 열기'로 열어 홈 화면에 추가해 주세요.";
-    }
+    const inAppBrowser = window.FieldInstall.inApp;
     // 설정 링크: 짧은 #s=(거래처·이름을 압축) 또는 예전의 긴 #setup=(JSON) 둘 다 받아요.
     const b64bytes = (t) => {
       const b = t.replace(/-/g, "+").replace(/_/g, "/");
@@ -145,7 +133,6 @@ if (!document.currentScript?.dataset.expired) {
       return { clients: clients.split(",").join(", "), names: names.split(",").join(", ") };
     }
     async function applySetupHash() {
-      checkInAppBanner();
       const h = location.hash;
       if (!isSetupHash(h)) return;
       try {

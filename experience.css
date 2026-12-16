@@ -1408,6 +1408,37 @@ body:has(#daySheet[open]) {
   overflow: hidden;
 }
 
+/* styles/screens/install.css */
+.entry-note {
+  display:flex;
+  align-items:center;
+  margin:0 0 var(--space-3);
+  border-radius:var(--radius-button);
+  background:var(--blue-bg);
+  color:var(--blue-ink);
+}
+.entry-note:not([data-kind="home"]) { background:var(--warn-bg);color:var(--warn-ink); }
+.entry-note button {
+  display:flex;align-items:center;justify-content:center;gap:var(--space-2);
+  min-height:var(--target);padding:var(--space-2);
+  border:0;border-radius:var(--radius-button);cursor:pointer;
+  background:transparent;color:inherit;font-weight:660;font-size:.91rem;
+}
+.entry-note #entryOpen {flex:1;text-align:left;justify-content:flex-start;padding-left:var(--space-4);}
+.entry-note .glyph { flex:none; }
+.entry-note #entryHide {width:var(--target);flex:none;}
+.install-help .install-heading {display:flex;align-items:center;gap:var(--space-3);}
+.install-heading h3 {margin:0;line-height:1.4;}
+.install-heading img {border-radius:var(--radius-field);flex:none;}
+.install-count {font-weight:640;margin:var(--space-4) 0 var(--space-1);}
+.install-help .hint {margin:var(--space-1) 0 var(--space-4);}
+.install-steps {background:var(--soft);border-radius:var(--radius-button);padding:var(--space-4);margin-top:var(--space-4);}
+.install-steps ol {padding:0;margin:0;list-style:none;counter-reset:guide;}
+.install-steps li {counter-increment:guide;display:flex;align-items:baseline;gap:var(--space-2);margin-top:var(--space-3);font-size:.95rem;}
+.install-steps li::before {content:counter(guide);flex:none;display:grid;place-items:center;background:var(--blue-bg);color:var(--blue-ink);border-radius:50%;font-size:.85rem;font-weight:720;inline-size:1.65rem;block-size:1.65rem;}
+.empty-approval {display:flex;gap:var(--space-2);align-items:center;min-height:var(--target);margin-top:var(--space-2);}
+.empty-approval input{width:22px;height:22px;accent-color:var(--blue);flex:none;}
+
 /* styles/screens/backup.css */
 /* 백업·복원과 파일 비교 */
 .restore-choice {
@@ -1769,20 +1800,20 @@ body:has(#daySheet[open]) {
   background: var(--subtle);
   flex: none;
 }
-.ride.taxi {
-  background: light-dark(#fff3d8, #483716);
+.rides .ride {
+  border-radius: 38%;
+  background: var(--subtle);
 }
-.ride.train,
-.ride.meal,
-.ride.plane {
-  background: var(--blue-bg);
-}
-.ride.park,
-.ride.bed {
-  background: light-dark(#dcf7ef, #163e38);
-}
-.ride.add {
-  background: light-dark(#eff1f4, #313743);
+.rides .ride img {width:69%;height:69%;object-fit:contain;}
+.rides .ride.add img {width:62%;height:62%;}
+.rides button:focus-visible .ride {background:var(--blue-bg);}
+.rides .record-only {
+  display:block;
+  margin:3px auto 0;
+  font-size:.74rem;
+  font-weight:590;
+  line-height:1.35;
+  color:var(--mute);
 }
 .rides button > span:last-child {
   max-width: 100%;
@@ -3888,11 +3919,11 @@ nav.tabs button {
   container-type: inline-size;
 }
 #fPay > .grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.25rem, 45%)), 1fr));
-  gap: 0.45rem 0.75rem;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--space-3);
 }
 #fPay > .grid label {
-  margin-bottom: 0.2rem;
+  margin-bottom: var(--space-1);
 }
 #fPay .seg label {
   margin: 0;
@@ -3931,49 +3962,78 @@ nav.tabs button {
   color: #fff;
   box-shadow: none;
 }
-#fPay #payMoreDetails summary {
-  min-height: 2.875rem;
-  padding-block: 0.25rem;
-  gap: 0.25rem 0.375rem;
-  flex-wrap: wrap;
+#fPay .pay-amount { position: relative; }
+#fPay .pay-amount input::placeholder {font-size:1.4rem;}
+#fPay .pay-overview {scroll-padding-block-end:calc(var(--save-height) + var(--nav-height));}
+#fPay summary, #fPay :is(input,select,button) {scroll-margin-block:var(--under-tabs) calc(var(--save-height) + var(--nav-height) + 16px);}
+#fPay .money-line {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:var(--space-2);
+  border-bottom:2px solid var(--line);
 }
-#payMoreDetails summary strong {
-  flex: none;
-  white-space: nowrap;
+#fPay .money-line:focus-within { border-color:var(--blue); }
+#fPay .money-line input#p2 {
+  min-width:0;
+  padding:0;
+  min-height:var(--button-height);
+  font-size:1.72rem;
+  font-weight:740;
+  font-variant-numeric:tabular-nums;
+  border-radius:0;
+  border:0;
+  box-shadow:none;
+  background:transparent;
 }
-.pay-more-badge {
-  display: block;
-  max-width: 100%;
-  margin-left: auto;
-  padding: 0.1875rem 0.5625rem;
-  border: 1px solid var(--line);
-  border-radius: 99rem;
-  background: var(--card);
-  color: var(--mute);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
+#fPay .money-line:has([aria-invalid="true"]){ border-color:var(--bad); }
+#fPay .pay-amount:has([aria-invalid="true"]) #amountHint {display:none;}
+#payUnit { font-size:1.05rem;color:var(--ink2);font-weight:650; }
+#fPay .pay-parts {border-block:1px solid var(--line);}
+#fPay .pay-part:not([hidden]) ~ .pay-part {border-top:1px solid var(--line);}
+#fPay .pay-part > summary {
+  display:flex;
+  gap:var(--space-2);
+  align-items:center;
+  justify-content:space-between;
+  cursor:pointer;
+  min-height:var(--button-height);
+  padding:var(--space-2) 2px;
+  font-size:.93rem;
+  line-height:1.45;
+  color:var(--ink);
+  list-style:none;
 }
-.pay-more-badge[data-tone="confirmed"] {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
-  border-color: transparent;
+#fPay .pay-part > summary::-webkit-details-marker {display:none;}
+#fPay .pay-part > summary::after {
+  content:"";flex:none;width:7px;height:7px;
+  border:solid var(--mute);border-width:0 1.7px 1.7px 0;
+  transform:rotate(45deg);margin:-4px 4px 0;
 }
-.pay-more-badge[data-tone="refund"] {
-  background: var(--warn-bg);
-  color: var(--warn-ink);
+#fPay .pay-part[open] > summary::after {transform:rotate(225deg);margin-top:4px;}
+#fPay .pay-part > summary strong{flex:none;font-weight:640;}
+#fPay .pay-part > summary span {
+  text-align:right;
+  margin-inline-start:auto;
+  color:var(--ink2);
+  font-weight:540;
+  font-size:.88rem;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
 }
-.pay-more-badge[data-tone="private"] {
-  background: var(--btn-sec);
-  color: var(--ink2);
-}
-#fPay .pay-more-grid {
-  gap: 0.75rem;
-  padding: 0.25rem 0 0.875rem;
-}
-#fPay #payMoreDetails[open] {
-  padding-bottom: 0;
+#fPay .pay-part > summary .not-picked, #fPay .pay-part[open] > summary strong {color:var(--blue-ink);}
+#fPay .pay-part-body {padding:var(--space-1) 0 var(--space-4);}
+#fPay .pay-part-body > div {min-width:0;}
+#fPay #transportField {margin-top:var(--space-3);}
+#payMoreSummary {color:var(--mute);font-size:.84rem;line-height:1.4;text-wrap:pretty;}
+#fPay #ownMealHint {margin:0;color:var(--blue-ink);font-size:.88rem;}
+#fPay :is(#payBankHint,#assetHint) {margin-block:0;}
+@container (max-width: 17rem) {
+  #fPay .grid.pay-part-body {grid-template-columns:minmax(0,1fr);}
+  #fPay .pay-part > summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px;}
+  #fPay .pay-part > summary::after {grid-column:2;grid-row:1/3;}
+  #fPay .pay-part > summary span {margin:0;text-align:left;grid-column:1;}
+  #fPay .pay-part > summary strong {font-size:.85rem;color:var(--mute);}
 }
 #payFilterBar {
   display: flex;
@@ -4000,9 +4060,7 @@ nav.tabs button {
   color: var(--bad-ink);
   line-height: 1.45;
 }
-#fPay #p2[aria-invalid="true"] ~ #amountHint {
-  display: none;
-}
+
 #paidNotice strong,
 #todayBox {
   overflow-wrap: anywhere;
@@ -4388,6 +4446,13 @@ nav.tabs button {
     clip-path: inset(50%);
   }
 }
+.quick-actions {display:flex;gap:var(--space-2);justify-content:flex-end;align-items:center;flex-wrap:wrap;}
+#quickEntry .quick-actions button {display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:var(--target);font-size:.87rem;padding-inline:var(--space-2);}
+#quickEntry .quick-actions .glyph {flex:none;}
+@media(max-width:355px) {
+  #quickEntry .quick-actions {gap:4px;}
+  #quickEntry .quick-actions button {padding-inline:6px;}
+}
 .q-top .text-link {
   font-size: 0.94rem;
   font-weight: 590;
@@ -4759,20 +4824,7 @@ nav.tabs button {
 #quickEntry .quick-fields {
   margin-bottom: 6px;
 }
-#fPay #payMoreDetails > summary {
-  gap: var(--space-2);
-  padding-block: var(--space-2);
-}
-#fPay #payMoreDetails .pay-more-badge {
-  white-space: normal;
-  line-height: 1.5;
-  text-align: center;
-  border-radius: var(--radius-field);
-  font-size: 0.84rem;
-  font-weight: 590;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
+
 #payMoreDetails .plain-help {
   padding: 0;
   border: 0;
@@ -5228,28 +5280,7 @@ nav.tabs button {
 #aFx details[open] summary::before {
   transform: rotate(90deg);
 }
-#fPay .mini-help {
-  margin: 0;
-  padding: 0 13px;
-  background: var(--soft);
-}
-#fPay .mini-help summary {
-  min-height: var(--target);
-  color: var(--ink2);
-}
-#fPay .mini-help summary::-webkit-details-marker {
-  display: none;
-}
-#fPay .mini-help[open] {
-  padding-bottom: 12px;
-}
-#fPay .mini-help label {
-  display: block;
-  margin: 2px 0 6px;
-}
-#fPay .mini-help input {
-  background-color: var(--card);
-}
+
 .mini-help p {
   margin: 8px 0 0;
   font-size: 0.8125rem;
@@ -5352,19 +5383,27 @@ nav.tabs button {
   box-shadow: var(--shadow);
   margin-bottom: var(--space-4);
 }
-.prog {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--soft2);
-  margin: 10px 0 6px;
-  overflow: hidden;
+.review-progress, .course-meter {
+  display:flex;align-items:center;gap:var(--space-3);margin:var(--space-3) 0;
 }
-.prog span {
-  display: block;
-  height: 100%;
-  background: var(--blue);
-  transition: width 0.2s ease;
+.review-progress progress,.course-meter progress {
+  flex:1;display:block;margin:0;min-width:3rem;height:6px;border:0;
+  background:var(--soft2);color:var(--blue);accent-color:var(--blue);
+  appearance:none;border-radius:12px;overflow:hidden;
 }
+:is(.review-progress,.course-meter) progress::-webkit-progress-bar {background:var(--soft2);}
+:is(.review-progress,.course-meter) progress::-webkit-progress-value {background:var(--blue);border-radius:10px;}
+:is(.review-progress,.course-meter) progress::-moz-progress-bar {background:var(--blue);}
+.review-progress small {font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums;}
+.course-meter {flex-wrap:wrap;margin:var(--space-3) var(--space-1) var(--space-5);gap:var(--space-2);}
+.course-meter span {color:var(--blue-ink);font-weight:710;font-size:.9rem;}
+.course-meter b {color:var(--ink2);font-weight:610;font-size:.91rem;}
+.course-meter progress {flex-basis:100%;}
+.course-links {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;}
+.course-links .text-link{font-size:.92rem;}
+#finishCourse {margin-top:var(--space-4);}
+:root[data-course] {--nav-space:env(safe-area-inset-bottom,0px);}
+:root[data-course] .toast {bottom:calc(18px + env(safe-area-inset-bottom));}
 .count {
   font-size: 0.8125rem;
   color: var(--mute);
@@ -5464,16 +5503,7 @@ nav.tabs button {
   margin-top: auto;
   padding-top: 4px;
 }
-.inapp-warn {
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-  border-radius: var(--radius-button);
-  padding: 14px 16px;
-  margin-bottom: 14px;
-  font-size: 0.84375rem;
-  font-weight: 700;
-  line-height: 1.5;
-}
+
 .sw .chip {
   min-height: 32px;
   font-size: 0.78125rem;
@@ -5725,19 +5755,7 @@ nav.tabs button {
     grid-column: 1;
     min-width: 0;
   }
-  #aChkList .item {
-    display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(180px, 1.4fr);
-    gap: 6px 14px;
-  }
-  #aChkList .item > * {
-    grid-column: 1;
-  }
-  #aChkList .item > .acts {
-    grid-column: 2;
-    grid-row: 1/4;
-    align-self: center;
-  }
+
 }
 
 #aChk .chosen {
@@ -5821,6 +5839,47 @@ nav.tabs button {
 }
 #bulkBar select {
   flex: 1;
+}
+#aChkList {
+  background:var(--card);border-radius:var(--radius-panel);
+  padding-inline:clamp(10px,3vw,18px);
+}
+#aChkList .item.review-line {
+  display:grid;grid-template-columns:auto minmax(0,1fr);
+  gap:0;align-items:center;background:none;
+  padding:0;margin:0;border:0;border-radius:0;box-shadow:none;
+}
+#aChkList .review-line + .review-line {border-top:1px solid var(--line);}
+#aChkList .review-open {
+  display:grid;grid-template-columns:minmax(0,1fr) auto 18px;
+  gap:var(--space-2);background:none;color:var(--ink);align-items:center;
+  border:none;text-align:left;padding:14px 0;min-width:0;min-height:var(--control);
+  font-size:.97rem;line-height:1.38;cursor:pointer;letter-spacing:-.02em;
+}
+#aChkList .review-open:not(:first-child){grid-column:2;}
+#aChkList .review-open:first-child {grid-column:1/-1;padding-inline-start:var(--space-1);}
+.review-name {display:grid;min-width:0;gap:3px;}
+.review-name b {font-weight:630;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.review-name small {color:var(--mute);font-size:.82rem;}
+.review-name .found-text {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--blue-ink);overflow-wrap:anywhere;}
+.sw .single-date {font-size:.91rem;margin:var(--space-2) 0;color:var(--ink2);}
+#aChk .review-progress > progress,#tab-guide .course-meter > progress{margin:0;}
+.review-price {font-weight:690;max-width:9rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;text-align:right;}
+.review-open .glyph {color:var(--mute);}
+.review-open[aria-expanded="true"] .glyph {transform:rotate(180deg);}
+.review-open[aria-expanded="true"] .review-name b {white-space:normal;overflow-wrap:anywhere;color:var(--blue-ink);}
+#aChkList .review-extra {grid-column:1/-1;padding:0 4px var(--space-4);}
+#aChkList .review-extra .sub {display:block;line-height:1.55;margin:0 0 var(--space-2);}
+#aChkList .review-extra .acts {display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:flex-end;}
+#aChkList .review-extra label {display:block;flex:1 1 100%;margin:0;min-width:0;color:var(--ink2);font-size:.86rem;}
+#aChkList .review-extra select {margin-top:var(--space-1);width:100%;}
+#aChkList .review-extra .btn {flex:1 1 auto;max-width:100%;}
+#aChkList .multi-check {display:grid;place-items:center;width:var(--target);margin:0 0 0 -6px;min-height:var(--target);cursor:pointer;}
+#aChkList .multi-check input {margin:0;}
+@media(max-width:370px){
+  #aChkList .review-open {grid-template-columns:minmax(0,1fr) 16px;gap:2px 7px;}
+  #aChkList .review-price {grid-row:2;text-align:left;max-width:none;}
+  #aChkList .review-open .glyph {grid-column:2;grid-row:1/3;}
 }
 #aChkList input[type="checkbox"] {
   width: 22px;
@@ -6540,7 +6599,6 @@ nav.tabs button {
   height: 100%;
 }
 #receiptSlot:empty,
-#personalReceiptSlot:empty,
 .photo-error:empty,
 .photo-stage p:empty,
 #bankPhotoError:empty {

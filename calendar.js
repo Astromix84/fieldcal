@@ -1414,6 +1414,8 @@ if (!document.currentScript?.dataset.expired) {
         : {
             returnDate: expenses.returnDate,
             detailsOpen: $("payMoreDetails").open,
+            termsOpen: $("payTerms").open,
+            categoryOpen: $("payCategory").open,
             quick: entry.fast,
             ...photos.draft(),
           },
@@ -1576,6 +1578,7 @@ if (!document.currentScript?.dataset.expired) {
       S.previousPay = null;
     }
     const page = ui.show(name, restoring, back);
+    window.FieldInstall.refresh(page);
     if (page === "pay") syncPayDetails();
     if (page === "send") renderLastSend();
     if (page === "today" || page === "overview") checkSendReminder(true);

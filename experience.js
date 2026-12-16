@@ -17,13 +17,13 @@ window.FcArt={
   "book": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSI+PGcgZmlsbD0ibm9uZSI+PHBhdGggZmlsbD0idXJsKCNTVkdpOTFoQWNrcSkiIGQ9Ik0xOC41IDE1aDEuNzVhLjc1Ljc1IDAgMCAxIC43NDMuNjQ4bC4wMDcuMTAydjEuNDk4YS43NS43NSAwIDAgMS0uNjQ4Ljc0M2wtLjEwMi4wMDdIMTguNXpoMS43NXptMC00aDEuNzVhLjc1Ljc1IDAgMCAxIC43NDMuNjQ4bC4wMDcuMTAydjEuNDk4YS43NS43NSAwIDAgMS0uNjQ4Ljc0M2wtLjEwMi4wMDdIMTguNXpoMS43NXptMC00aDEuNzVhLjc1Ljc1IDAgMCAxIC43NDMuNjQ4TDIxIDcuNzV2MS40OThhLjc1Ljc1IDAgMCAxLS42NDguNzQzbC0uMTAyLjAwN0gxOC41emgxLjc1eiIvPjxwYXRoIGZpbGw9InVybCgjU1ZHbWdoOTZiZkkpIiBkPSJNMTYuNzQ5IDJhMi4yNSAyLjI1IDAgMCAxIDIuMjUgMi4yNXYxNS41YTIuMjUgMi4yNSAwIDAgMS0yLjI1IDIuMjVINi4yNUEyLjI1IDIuMjUgMCAwIDEgNCAxOS43NVY0LjI1QTIuMjUgMi4yNSAwIDAgMSA2LjI1IDJ6Ii8+PHBhdGggZmlsbD0idXJsKCNTVkd1bnR5dmQxRikiIGZpbGwtb3BhY2l0eT0iLjUiIGQ9Ik0xNi43NDkgMmEyLjI1IDIuMjUgMCAwIDEgMi4yNSAyLjI1djE1LjVhMi4yNSAyLjI1IDAgMCAxLTIuMjUgMi4yNUg2LjI1QTIuMjUgMi4yNSAwIDAgMSA0IDE5Ljc1VjQuMjVBMi4yNSAyLjI1IDAgMCAxIDYuMjUgMnoiLz48cGF0aCBmaWxsPSJ1cmwoI1NWRzF3SVg1Ym12KSIgZD0iTTE1LjI0OSA1YS43NS43NSAwIDAgMSAuNzUuNzV2Mi40OTlhLjc1Ljc1IDAgMCAxLS43NS43NUg3Ljc1YS43NS43NSAwIDAgMS0uNzUtLjc1VjUuNzVBLjc1Ljc1IDAgMCAxIDcuNzUgNXoiLz48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9IlNWR2k5MWhBY2txIiB4MT0iMTguNSIgeDI9IjI3LjA1MiIgeTE9Ii41MDEiIHkyPSIyMC43ODkiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBzdG9wLWNvbG9yPSIjZDM3M2ZjIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMjA1MmNiIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9IlNWR21naDk2YmZJIiB4MT0iMi4xMjUiIHgyPSIxLjAwNiIgeTE9IjIiIHkyPSIyNC4zODEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBzdG9wLWNvbG9yPSIjZTU4N2YyIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjODE2Y2RlIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9IlNWRzF3SVg1Ym12IiB4MT0iOC42ODciIHgyPSIxNy4xMzQiIHkxPSI1IiB5Mj0iMTAuMTI4IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZkZDNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YzZDhmZiIvPjwvbGluZWFyR3JhZGllbnQ+PHJhZGlhbEdyYWRpZW50IGlkPSJTVkd1bnR5dmQxRiIgY3g9IjAiIGN5PSIwIiByPSIxIiBncmFkaWVudFRyYW5zZm9ybT0icm90YXRlKDc1LjM3OSA0Ljk1MiA3LjQxMylzY2FsZSgyMi45MDA3IDEwMS4zMjYpIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iI2RkM2NlMiIgc3RvcC1vcGFjaXR5PSIwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZGQzY2UyIi8+PC9yYWRpYWxHcmFkaWVudD48L2RlZnM+PC9nPjwvc3ZnPg==",
   "home": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSI+PGcgZmlsbD0ibm9uZSI+PHBhdGggZmlsbD0idXJsKCNTVkdPektuVGN6aikiIGQ9Ik05IDEzaDZ2OEg5eiIvPjxwYXRoIGZpbGw9InVybCgjU1ZHemJGOENiR1ApIiBkPSJNMTMuNDUgNC41MzNhMi4yNSAyLjI1IDAgMCAwLTIuOSAwTDMuOCAxMC4yMjhhMi4yNSAyLjI1IDAgMCAwLS44IDEuNzJ2Ny4zMDVjMCAuOTY2Ljc4NCAxLjc1IDEuNzUgMS43NUg5LjVWMTUuMjVjMC0uNjguNTQyLTEuMjMyIDEuMjE3LTEuMjVoMi41NjZhMS4yNSAxLjI1IDAgMCAxIDEuMjE3IDEuMjV2NS43NTNoNC43NWExLjc1IDEuNzUgMCAwIDAgMS43NS0xLjc1di03LjMwNWEyLjI1IDIuMjUgMCAwIDAtLjgtMS43MnoiLz48cGF0aCBmaWxsPSJ1cmwoI1NWRzdxaUNjMURuKSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIuODA0IDIuMjk5YTEuMjMgMS4yMyAwIDAgMC0xLjYwOCAwbC04Ljc4OSA3LjYzYTEuMTY3IDEuMTY3IDAgMCAwLS4xMDIgMS42NzJhMS4yMyAxLjIzIDAgMCAwIDEuNzExLjFMMTIgNC43NzFsNy45ODQgNi45M2MuNS40MzUgMS4yNjYuMzkgMS43MS0uMWExLjE2NyAxLjE2NyAwIDAgMC0uMTAxLTEuNjczeiIgY2xpcC1ydWxlPSJldmVub2RkIi8+PHBhdGggZmlsbD0idXJsKCNTVkc3cWlDYzFEbikiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTExLjE5NiAyLjI5OWExLjIzIDEuMjMgMCAwIDEgMS42MDggMGw4Ljc4OSA3LjYzYy41LjQzNC41NDYgMS4xODMuMTAyIDEuNjcyYTEuMjMgMS4yMyAwIDAgMS0xLjcxMS4xTDEyIDQuNzcxTDQuMDE2IDExLjdhMS4yMyAxLjIzIDAgMCAxLTEuNzEtLjFhMS4xNjcgMS4xNjcgMCAwIDEgLjEwMS0xLjY3M3oiIGNsaXAtcnVsZT0iZXZlbm9kZCIvPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHT3pLblRjemoiIHgxPSIxMiIgeDI9IjYuNzA3IiB5MT0iMTMiIHkyPSIyMS44MjUiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBzdG9wLWNvbG9yPSIjOTQ0NjAwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjY2Q4ZTAyIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9IlNWR3piRjhDYkdQIiB4MT0iNC43MTgiIHgyPSIyMS41NjgiIHkxPSIzLjE3MiIgeTI9IjE3LjY3MyIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIHN0b3AtY29sb3I9IiNmZmQzOTQiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmIzNTciLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHN3FpQ2MxRG4iIHgxPSI4Ljc2OCIgeDI9IjEzLjE2MiIgeTE9Ii0uMzc1IiB5Mj0iMTEuNTA1IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmOTIxZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ViNDgyNCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjwvZz48L3N2Zz4=",
   "clock": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSI+PGcgZmlsbD0ibm9uZSI+PHBhdGggZmlsbD0idXJsKCNTVkd0NXpJa2RxQikiIGQ9Ik0yMSA3LjV2MTAuMjVBMy4yNSAzLjI1IDAgMCAxIDE3Ljc1IDIxSDYuMjVBMy4yNSAzLjI1IDAgMCAxIDMgMTcuNzVWNy41bDktMXoiLz48cGF0aCBmaWxsPSJ1cmwoI1NWR0M0c0JnZThLKSIgZD0iTTIxIDcuNXYxMC4yNUEzLjI1IDMuMjUgMCAwIDEgMTcuNzUgMjFINi4yNUEzLjI1IDMuMjUgMCAwIDEgMyAxNy43NVY3LjVsOS0xeiIvPjxwYXRoIGZpbGw9InVybCgjU1ZHZjFiSDRjc3YpIiBmaWxsLW9wYWNpdHk9Ii4zIiBkPSJNMjEgNy41djEwLjI1QTMuMjUgMy4yNSAwIDAgMSAxNy43NSAyMUg2LjI1QTMuMjUgMy4yNSAwIDAgMSAzIDE3Ljc1VjcuNWw5LTF6Ii8+PHBhdGggZmlsbD0idXJsKCNTVkdYckt6c3QzYykiIGQ9Ik0xNy43NSAzQTMuMjUgMy4yNSAwIDAgMSAyMSA2LjI1VjhIM1Y2LjI1QTMuMjUgMy4yNSAwIDAgMSA2LjI1IDN6Ii8+PHBhdGggZmlsbD0idXJsKCNTVkdIQWtremVsVSkiIGQ9Ik0xNy41IDEyYTUuNSA1LjUgMCAxIDEgMCAxMWE1LjUgNS41IDAgMCAxIDAtMTEiLz48cGF0aCBmaWxsPSJ1cmwoI1NWR1VpMUFXZGVhKSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMjAuODU0IDE1LjE0NmEuNS41IDAgMCAxIDAgLjcwOGwtNCA0YS41LjUgMCAwIDEtLjcwOCAwbC0yLTJhLjUuNSAwIDAgMSAuNzA4LS43MDhsMS42NDYgMS42NDdsMy42NDYtMy42NDdhLjUuNSAwIDAgMSAuNzA4IDAiIGNsaXAtcnVsZT0iZXZlbm9kZCIvPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHdDV6SWtkcUIiIHgxPSI5LjQyOSIgeDI9IjE0LjEzNyIgeTE9IjYuNSIgeTI9IjIwLjkzMiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIHN0b3AtY29sb3I9IiNiM2UwZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM4Y2QwZmYiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHQzRzQmdlOEsiIHgxPSIxMy45MjkiIHgyPSIxNi42MjUiIHkxPSIxMi40MzIiIHkyPSIyNC4yNjciIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBzdG9wLWNvbG9yPSIjZGNmOGZmIiBzdG9wLW9wYWNpdHk9IjAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZjZjZTgiIHN0b3Atb3BhY2l0eT0iLjciLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHWHJLenN0M2MiIHgxPSIzLjcyMyIgeDI9IjUuMzU2IiB5MT0iMyIgeTI9IjExLjUzNyIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIHN0b3AtY29sb3I9IiMwMDk0ZjAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyNzY0ZTciLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHSEFra3plbFUiIHgxPSIxMi4zOTMiIHgyPSIxOS45ODQiIHkxPSIxNC4wNjMiIHkyPSIyMS45NSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIHN0b3AtY29sb3I9IiM1MmQxN2MiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyMjkxOGIiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iU1ZHVWkxQVdkZWEiIHgxPSIxNS4zMTMiIHgyPSIxNi40NSIgeTE9IjE1LjUxIiB5Mj0iMjEuMTMiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZTNmZmQ5Ii8+PC9saW5lYXJHcmFkaWVudD48cmFkaWFsR3JhZGllbnQgaWQ9IlNWR2YxYkg0Y3N2IiBjeD0iMCIgY3k9IjAiIHI9IjEiIGdyYWRpZW50VHJhbnNmb3JtPSJtYXRyaXgoMCA4LjU2ODE4IC04LjM1NzE0IDAgMTcuNzg2IDE5LjAyMykiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj48c3RvcCBvZmZzZXQ9Ii41MzUiIHN0b3AtY29sb3I9IiM0YTQzY2IiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM0YTQzY2IiIHN0b3Atb3BhY2l0eT0iMCIvPjwvcmFkaWFsR3JhZGllbnQ+PC9kZWZzPjwvZz48L3N2Zz4=",
-  "taxi": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnbGFzcyIgeDE9IjAiIHgyPSIuODMiIHkyPSIuOTQiPjxzdG9wIHN0b3AtY29sb3I9IiM3ZGJkZmYiLz48c3RvcCBvZmZzZXQ9Ii41MiIgc3RvcC1jb2xvcj0iIzNhNWU4ZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzIxMzU1ZCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdW4iIHgyPSIuNDIiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjZmZlOTg5Ii8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iI2ZmYzAzMSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YzOGExMiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxyZWN0IHg9IjI0IiB5PSI1IiB3aWR0aD0iMTYiIGhlaWdodD0iMTAiIHJ4PSI0IiBmaWxsPSJ1cmwoI3N1bikiLz48cmVjdCB4PSI4IiB5PSIzOCIgd2lkdGg9IjExIiBoZWlnaHQ9IjE5IiByeD0iNSIgZmlsbD0iIzMwMzg1OCIvPjxyZWN0IHg9IjQ1IiB5PSIzOCIgd2lkdGg9IjExIiBoZWlnaHQ9IjE5IiByeD0iNSIgZmlsbD0iIzMwMzg1OCIvPjxwYXRoIGQ9Ik04IDMwbDUtMTNxMi02IDktNmgyMHE3IDAgOSA2bDUgMTN6IiBmaWxsPSJ1cmwoI3N1bikiLz48cGF0aCBkPSJNMTQgMzBsNC0xMXExLTMgNS0zaDE4cTQgMCA1IDNsNCAxMXoiIGZpbGw9InVybCgjZ2xhc3MpIi8+PHBhdGggZD0iTTIzIDE3aDEwTDIxIDI5aC01eiIgZmlsbD0id2hpdGUiIG9wYWNpdHk9Ii4yNiIvPjxyZWN0IHg9IjIiIHk9IjI0IiB3aWR0aD0iMTAiIGhlaWdodD0iNiIgcng9IjMiIGZpbGw9IiNlZjk0MWIiLz48cmVjdCB4PSI1MiIgeT0iMjQiIHdpZHRoPSIxMCIgaGVpZ2h0PSI2IiByeD0iMyIgZmlsbD0iI2VmOTQxYiIvPjxwYXRoIGQ9Ik02IDM2cTAtOSAxMC05aDMycTEwIDAgMTAgOXY5cTAgNi03IDZIMTNxLTcgMC03LTZ6IiBmaWxsPSJ1cmwoI3N1bikiLz48cGF0aCBkPSJNMTEgMzJxMy0yIDEwLTJoMjMiIHN0cm9rZT0iI2ZmZjRiZSIgc3Ryb2tlLXdpZHRoPSIyLjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iLjgiLz48cGF0aCBkPSJNMjMgNDFoMThsLTIgNUgyNXoiIGZpbGw9IiM1NjM2MTciLz48cmVjdCB4PSIxMSIgeT0iMzYiIHdpZHRoPSIxMCIgaGVpZ2h0PSI2IiByeD0iMyIgZmlsbD0id2hpdGUiLz48cmVjdCB4PSI0MyIgeT0iMzYiIHdpZHRoPSIxMCIgaGVpZ2h0PSI2IiByeD0iMyIgZmlsbD0id2hpdGUiLz48L2c+PC9zdmc+",
-  "train": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJibHVlIiB4Mj0iLjIyIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzU5ZDNmZiIvPjxzdG9wIG9mZnNldD0iLjQ2IiBzdG9wLWNvbG9yPSIjMjc4M2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2Q0ZGVhIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImdsYXNzIiB4MT0iMCIgeDI9Ii44MyIgeTI9Ii45NCI+PHN0b3Agc3RvcC1jb2xvcj0iIzdkYmRmZiIvPjxzdG9wIG9mZnNldD0iLjUyIiBzdG9wLWNvbG9yPSIjM2E1ZThmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMjEzNTVkIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzIgMzIpIHNjYWxlKDEpIHRyYW5zbGF0ZSgtMzIgLTMyKSI+PHBhdGggZD0iTTIyIDQ3TDEyIDU5bTMwLTEyIDEwIDEyTTE2IDU2aDMyIiBmaWxsPSJub25lIiBzdHJva2U9IiM2NTc5OTgiIHN0cm9rZS13aWR0aD0iNC44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cmVjdCB4PSIxMCIgeT0iMyIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjQ5IiByeD0iMTMiIGZpbGw9InVybCgjYmx1ZSkiLz48cmVjdCB4PSIyMiIgeT0iOCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjQiIHJ4PSIyIiBmaWxsPSJ3aGl0ZSIvPjxyZWN0IHg9IjE1IiB5PSIxNiIgd2lkdGg9IjM0IiBoZWlnaHQ9IjE5IiByeD0iNSIgZmlsbD0idXJsKCNnbGFzcykiLz48cGF0aCBkPSJNMTggMTdoMTJMMTcgMzFWMjFxMC0zIDEtNCIgZmlsbD0id2hpdGUiIG9wYWNpdHk9Ii4yNSIvPjxwYXRoIGQ9Ik0zMiAxNnYxOSIgc3Ryb2tlPSIjN2ViNWY0IiBzdHJva2Utd2lkdGg9IjMiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjQyIiByPSIzLjciIGZpbGw9IiNmZmVmYTEiLz48Y2lyY2xlIGN4PSI0NCIgY3k9IjQyIiByPSIzLjciIGZpbGw9IiNmZmVmYTEiLz48cmVjdCB4PSIyNiIgeT0iNDUiIHdpZHRoPSIxMiIgaGVpZ2h0PSIzIiByeD0iMS41IiBmaWxsPSIjMTYzNTk5Ii8+PC9nPjwvc3ZnPg==",
-  "park": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJncmVlbiIgeDI9Ii41NCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM4NGYyY2UiLz48c3RvcCBvZmZzZXQ9Ii41NCIgc3RvcC1jb2xvcj0iIzE3YmY5YiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwODg3NyIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJncmF5IiB4Mj0iLjMiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjYmRjZGUyIi8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzg3OWFiNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzY0NzQ4ZSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxyZWN0IHg9IjI3IiB5PSIzOCIgd2lkdGg9IjEwIiBoZWlnaHQ9IjIzIiByeD0iMyIgZmlsbD0idXJsKCNncmF5KSIvPjxyZWN0IHg9IjE0IiB5PSI1NSIgd2lkdGg9IjM2IiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSJ1cmwoI2dyYXkpIi8+PHJlY3QgeD0iNiIgeT0iNiIgd2lkdGg9IjUyIiBoZWlnaHQ9IjQzIiByeD0iMTEiIGZpbGw9IiMwNDc1NjkiLz48cmVjdCB4PSI2IiB5PSIzIiB3aWR0aD0iNTIiIGhlaWdodD0iNDMiIHJ4PSIxMSIgZmlsbD0idXJsKCNncmVlbikiLz48cGF0aCBkPSJNMjUgMzZWMTRoMTBhNyA3IDAgMCAxIDAgMTRIMjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzA4Nzk2ZSIgb3BhY2l0eT0iLjMyIiBzdHJva2Utd2lkdGg9IjcuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTI1IDM1VjEzaDEwYTcgNyAwIDAgMSAwIDE0SDI1IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNi4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9zdmc+",
-  "add": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJncmF5IiB4Mj0iLjMiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjYmRjZGUyIi8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzg3OWFiNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzY0NzQ4ZSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxjaXJjbGUgY3g9IjMyIiBjeT0iMzQiIHI9IjI2IiBmaWxsPSIjNWU3MzhlIi8+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMSIgcj0iMjYiIGZpbGw9InVybCgjZ3JheSkiLz48cGF0aCBkPSJNMjAgMzFoMjRNMzIgMTl2MjQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+PC9zdmc+",
-  "plane": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJibHVlIiB4Mj0iLjIyIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzU5ZDNmZiIvPjxzdG9wIG9mZnNldD0iLjQ2IiBzdG9wLWNvbG9yPSIjMjc4M2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2Q0ZGVhIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzIgMzIpIHNjYWxlKDEpIHRyYW5zbGF0ZSgtMzIgLTMyKSI+PGcgdHJhbnNmb3JtPSJyb3RhdGUoMzggMzIgMzIpIj48cGF0aCBkPSJNMjcgMTBRMzIgLTMgMzcgMTBMMzkgMjQgNTkgMzZWNDNMMzggMzggMzYgNTAgNDUgNTZWNjBMMzIgNTggMTkgNjBWNTZMMjggNTAgMjYgMzggNSA0M1YzNkwyNSAyNFoiIGZpbGw9InVybCgjYmx1ZSkiLz48cGF0aCBkPSJNMjkgMTJRMzIgMyAzNCAxMkwzNCA0N1EzMiA1NCAzMCA0N1oiIGZpbGw9IiNjNWVkZmYiLz48cGF0aCBkPSJNMjkgMThRMzIgMTUgMzUgMTgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIwNTFhMCIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+PC9nPjwvc3ZnPg==",
-  "meal": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJibHVlIiB4Mj0iLjIyIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzU5ZDNmZiIvPjxzdG9wIG9mZnNldD0iLjQ2IiBzdG9wLWNvbG9yPSIjMjc4M2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2Q0ZGVhIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InBhcGVyIiB4Mj0iLjMiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIuNyIgc3RvcC1jb2xvcj0iI2YyZjhmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2NmZGVmZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSI0Ij48cGF0aCBkPSJNMzIgMzEgNTAgNiIgc3Ryb2tlPSIjZWY4NzM2Ii8+PHBhdGggZD0iTTM2IDMyIDU5IDE0IiBzdHJva2U9IiNmZWI1NGYiLz48L2c+PHBhdGggZD0iTTcgMzNRNSAyMCAxNyAyMFEyMiAxMSAzMiAxN1E0MSAxMyA0NiAyMlE1NyAyMiA1NyAzM1oiIGZpbGw9InVybCgjcGFwZXIpIiBzdHJva2U9IiNjM2Q2ZWUiIHN0cm9rZS13aWR0aD0iMiIvPjxyZWN0IHg9IjIxIiB5PSI1MCIgd2lkdGg9IjIyIiBoZWlnaHQ9IjgiIHJ4PSIzIiBmaWxsPSIjMjU3MWNlIi8+PHBhdGggZD0iTTUgMzBINTlDNTcgNjMgOCA2MyA1IDMwIiBmaWxsPSJ1cmwoI2JsdWUpIi8+PHJlY3QgeD0iNCIgeT0iMjgiIHdpZHRoPSI1NiIgaGVpZ2h0PSI2IiByeD0iMyIgZmlsbD0iIzZkY2ZmZiIvPjxwYXRoIGQ9Ik0xMyAzOFExNSA0MyAxOSA0NCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYjVlMmZmIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS13aWR0aD0iNCIvPjwvZz48L3N2Zz4=",
-  "bed": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJwYXBlciIgeDI9Ii4zIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmZiIvPjxzdG9wIG9mZnNldD0iLjciIHN0b3AtY29sb3I9IiNmMmY4ZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNjZmRlZmYiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZ3JlZW4iIHgyPSIuNTQiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjODRmMmNlIi8+PHN0b3Agb2Zmc2V0PSIuNTQiIHN0b3AtY29sb3I9IiMxN2JmOWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMDg4NzciLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzMiAzMikgc2NhbGUoMSkgdHJhbnNsYXRlKC0zMiAtMzIpIj48cmVjdCB4PSI5IiB5PSIxMCIgd2lkdGg9IjQ2IiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0idXJsKCNncmVlbikiLz48cmVjdCB4PSIxNCIgeT0iMTciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxMyIgcng9IjQiIGZpbGw9InVybCgjcGFwZXIpIi8+PHJlY3QgeD0iMzQiIHk9IjE3IiB3aWR0aD0iMTYiIGhlaWdodD0iMTMiIHJ4PSI0IiBmaWxsPSJ1cmwoI3BhcGVyKSIvPjxwYXRoIGQ9Ik05IDI5SDU1TDYwIDQySDRaIiBmaWxsPSIjODdlYWQ3Ii8+PHBhdGggZD0iTTExIDQ1VjU0TTUzIDQ1VjU0IiBzdHJva2U9IiMxNjZlNzAiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHJlY3QgeD0iMyIgeT0iMzciIHdpZHRoPSI1OCIgaGVpZ2h0PSIxNCIgcng9IjUiIGZpbGw9InVybCgjZ3JlZW4pIi8+PHJlY3QgeD0iNyIgeT0iMzciIHdpZHRoPSI1MCIgaGVpZ2h0PSIzIiByeD0iMSIgZmlsbD0iI2I2ZjZkYSIvPjwvZz48L3N2Zz4="
+  "taxi": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnbGFzcyIgeDE9IjAiIHgyPSIuODMiIHkyPSIuOTQiPjxzdG9wIHN0b3AtY29sb3I9IiM3ZGJkZmYiLz48c3RvcCBvZmZzZXQ9Ii41MiIgc3RvcC1jb2xvcj0iIzNhNWU4ZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzIxMzU1ZCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdW4iIHgyPSIuNDIiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjZmZlOTg5Ii8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iI2ZmYzAzMSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YzOGExMiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMjIiIHJ5PSI0LjYiIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMiIvPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMTUiIHJ5PSIyLjciIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMCIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNiAuNSkgc2NhbGUoLjk1KSI+PHJlY3QgeD0iMjQiIHk9IjUiIHdpZHRoPSIxNiIgaGVpZ2h0PSIxMCIgcng9IjQiIGZpbGw9InVybCgjc3VuKSIvPjxyZWN0IHg9IjgiIHk9IjM4IiB3aWR0aD0iMTEiIGhlaWdodD0iMTkiIHJ4PSI1IiBmaWxsPSIjMzAzODU4Ii8+PHJlY3QgeD0iNDUiIHk9IjM4IiB3aWR0aD0iMTEiIGhlaWdodD0iMTkiIHJ4PSI1IiBmaWxsPSIjMzAzODU4Ii8+PHBhdGggZD0iTTggMzBsNS0xM3EyLTYgOS02aDIwcTcgMCA5IDZsNSAxM3oiIGZpbGw9InVybCgjc3VuKSIvPjxwYXRoIGQ9Ik0xNCAzMGw0LTExcTEtMyA1LTNoMThxNCAwIDUgM2w0IDExeiIgZmlsbD0idXJsKCNnbGFzcykiLz48cGF0aCBkPSJNMjMgMTdoMTBMMjEgMjloLTV6IiBmaWxsPSJ3aGl0ZSIgb3BhY2l0eT0iLjI2Ii8+PHJlY3QgeD0iMiIgeT0iMjQiIHdpZHRoPSIxMCIgaGVpZ2h0PSI2IiByeD0iMyIgZmlsbD0iI2VmOTQxYiIvPjxyZWN0IHg9IjUyIiB5PSIyNCIgd2lkdGg9IjEwIiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSIjZWY5NDFiIi8+PHBhdGggZD0iTTYgMzZxMC05IDEwLTloMzJxMTAgMCAxMCA5djlxMCA2LTcgNkgxM3EtNyAwLTctNnoiIGZpbGw9InVybCgjc3VuKSIvPjxwYXRoIGQ9Ik03IDQ0cTIgNSA5IDVoMzJxNyAwIDktNXYycTAgOC04IDhIMTVxLTggMC04LTh6IiBmaWxsPSIjY2E3NDExIi8+PHBhdGggZD0iTTExIDMycTMtMiAxMC0yaDIzIiBzdHJva2U9IiNmZmY0YmUiIHN0cm9rZS13aWR0aD0iMi4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9Ii44Ii8+PHBhdGggZD0iTTIzIDQxaDE4bC0yIDVIMjV6IiBmaWxsPSIjNTYzNjE3Ii8+PHJlY3QgeD0iMTEiIHk9IjM2IiB3aWR0aD0iMTAiIGhlaWdodD0iNiIgcng9IjMiIGZpbGw9IndoaXRlIi8+PHJlY3QgeD0iNDMiIHk9IjM2IiB3aWR0aD0iMTAiIGhlaWdodD0iNiIgcng9IjMiIGZpbGw9IndoaXRlIi8+PC9nPjwvZz48L3N2Zz4=",
+  "train": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJibHVlIiB4Mj0iLjIyIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzU5ZDNmZiIvPjxzdG9wIG9mZnNldD0iLjQ2IiBzdG9wLWNvbG9yPSIjMjc4M2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2Q0ZGVhIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImdsYXNzIiB4MT0iMCIgeDI9Ii44MyIgeTI9Ii45NCI+PHN0b3Agc3RvcC1jb2xvcj0iIzdkYmRmZiIvPjxzdG9wIG9mZnNldD0iLjUyIiBzdG9wLWNvbG9yPSIjM2E1ZThmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMjEzNTVkIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzIgMzIpIHNjYWxlKDEpIHRyYW5zbGF0ZSgtMzIgLTMyKSI+PGVsbGlwc2UgY3g9IjMyIiBjeT0iNTYiIHJ4PSIyMiIgcnk9IjQuNiIgZmlsbD0iIzE3NDk4NyIgb3BhY2l0eT0iLjEyIi8+PGVsbGlwc2UgY3g9IjMyIiBjeT0iNTYiIHJ4PSIxNSIgcnk9IjIuNyIgZmlsbD0iIzE3NDk4NyIgb3BhY2l0eT0iLjEwIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS42IC41KSBzY2FsZSguOTUpIj48cGF0aCBkPSJNMjIgNDdMMTIgNTltMzAtMTIgMTAgMTJNMTYgNTZoMzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY1Nzk5OCIgc3Ryb2tlLXdpZHRoPSI0LjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxyZWN0IHg9IjEwIiB5PSIzIiB3aWR0aD0iNDQiIGhlaWdodD0iNDkiIHJ4PSIxMyIgZmlsbD0idXJsKCNibHVlKSIvPjxyZWN0IHg9IjIyIiB5PSI4IiB3aWR0aD0iMjAiIGhlaWdodD0iNCIgcng9IjIiIGZpbGw9IndoaXRlIi8+PHJlY3QgeD0iMTUiIHk9IjE2IiB3aWR0aD0iMzQiIGhlaWdodD0iMTkiIHJ4PSI1IiBmaWxsPSJ1cmwoI2dsYXNzKSIvPjxwYXRoIGQ9Ik0xOCAxN2gxMkwxNyAzMVYyMXEwLTMgMS00IiBmaWxsPSJ3aGl0ZSIgb3BhY2l0eT0iLjI1Ii8+PHBhdGggZD0iTTMyIDE2djE5IiBzdHJva2U9IiM3ZWI1ZjQiIHN0cm9rZS13aWR0aD0iMyIvPjxjaXJjbGUgY3g9IjIwIiBjeT0iNDIiIHI9IjMuNyIgZmlsbD0iI2ZmZWZhMSIvPjxjaXJjbGUgY3g9IjQ0IiBjeT0iNDIiIHI9IjMuNyIgZmlsbD0iI2ZmZWZhMSIvPjxyZWN0IHg9IjI2IiB5PSI0NSIgd2lkdGg9IjEyIiBoZWlnaHQ9IjMiIHJ4PSIxLjUiIGZpbGw9IiMxNjM1OTkiLz48L2c+PC9nPjwvc3ZnPg==",
+  "park": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJncmVlbiIgeDI9Ii41NCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM4NGYyY2UiLz48c3RvcCBvZmZzZXQ9Ii41NCIgc3RvcC1jb2xvcj0iIzE3YmY5YiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAwODg3NyIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJncmF5IiB4Mj0iLjMiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjYmRjZGUyIi8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzg3OWFiNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzY0NzQ4ZSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMjIiIHJ5PSI0LjYiIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMiIvPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMTUiIHJ5PSIyLjciIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMCIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNiAuNSkgc2NhbGUoLjk1KSI+PHJlY3QgeD0iMjciIHk9IjM4IiB3aWR0aD0iMTAiIGhlaWdodD0iMjMiIHJ4PSIzIiBmaWxsPSJ1cmwoI2dyYXkpIi8+PHJlY3QgeD0iMTQiIHk9IjU1IiB3aWR0aD0iMzYiIGhlaWdodD0iNiIgcng9IjMiIGZpbGw9InVybCgjZ3JheSkiLz48cmVjdCB4PSI2IiB5PSI2IiB3aWR0aD0iNTIiIGhlaWdodD0iNDMiIHJ4PSIxMSIgZmlsbD0iIzA0NzU2OSIvPjxyZWN0IHg9IjYiIHk9IjMiIHdpZHRoPSI1MiIgaGVpZ2h0PSI0MyIgcng9IjExIiBmaWxsPSJ1cmwoI2dyZWVuKSIvPjxwYXRoIGQ9Ik0yNSAzNlYxNGgxMGE3IDcgMCAwIDEgMCAxNEgyNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDg3OTZlIiBvcGFjaXR5PSIuMzIiIHN0cm9rZS13aWR0aD0iNy40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNMjUgMzVWMTNoMTBhNyA3IDAgMCAxIDAgMTRIMjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI2LjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvZz48L2c+PC9zdmc+",
+  "add": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJncmF5IiB4Mj0iLjMiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjYmRjZGUyIi8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzg3OWFiNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzY0NzQ4ZSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMjIiIHJ5PSI0LjYiIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMiIvPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMTUiIHJ5PSIyLjciIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMCIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNiAuNSkgc2NhbGUoLjk1KSI+PGNpcmNsZSBjeD0iMzIiIGN5PSIzNCIgcj0iMjYiIGZpbGw9IiM1ZTczOGUiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjMxIiByPSIyNiIgZmlsbD0idXJsKCNncmF5KSIvPjxwYXRoIGQ9Ik0xNCAxOXE2LTEwIDE5LTEwIiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBvcGFjaXR5PSIuNDgiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIwIDMxaDI0TTMyIDE5djI0IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPjwvZz48L3N2Zz4=",
+  "plane": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJibHVlIiB4Mj0iLjIyIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzU5ZDNmZiIvPjxzdG9wIG9mZnNldD0iLjQ2IiBzdG9wLWNvbG9yPSIjMjc4M2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2Q0ZGVhIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzIgMzIpIHNjYWxlKDEpIHRyYW5zbGF0ZSgtMzIgLTMyKSI+PGVsbGlwc2UgY3g9IjMyIiBjeT0iNTYiIHJ4PSIyMiIgcnk9IjQuNiIgZmlsbD0iIzE3NDk4NyIgb3BhY2l0eT0iLjEyIi8+PGVsbGlwc2UgY3g9IjMyIiBjeT0iNTYiIHJ4PSIxNSIgcnk9IjIuNyIgZmlsbD0iIzE3NDk4NyIgb3BhY2l0eT0iLjEwIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS42IC41KSBzY2FsZSguOTUpIj48ZyB0cmFuc2Zvcm09InJvdGF0ZSgzOCAzMiAzMikiPjxwYXRoIGQ9Ik0yNyAxMFEzMiAtMyAzNyAxMEwzOSAyNCA1OSAzNlY0M0wzOCAzOCAzNiA1MCA0NSA1NlY2MEwzMiA1OCAxOSA2MFY1NkwyOCA1MCAyNiAzOCA1IDQzVjM2TDI1IDI0WiIgZmlsbD0idXJsKCNibHVlKSIvPjxwYXRoIGQ9Ik0yOSAxMlEzMiAzIDM0IDEyTDM0IDQ3UTMyIDU0IDMwIDQ3WiIgZmlsbD0iI2M1ZWRmZiIvPjxwYXRoIGQ9Ik0yOSAxOFEzMiAxNSAzNSAxOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjA1MWEwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvZz48L2c+PC9nPjwvc3ZnPg==",
+  "meal": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJibHVlIiB4Mj0iLjIyIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzU5ZDNmZiIvPjxzdG9wIG9mZnNldD0iLjQ2IiBzdG9wLWNvbG9yPSIjMjc4M2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2Q0ZGVhIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InBhcGVyIiB4Mj0iLjMiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIuNyIgc3RvcC1jb2xvcj0iI2YyZjhmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2NmZGVmZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMyIDMyKSBzY2FsZSgxKSB0cmFuc2xhdGUoLTMyIC0zMikiPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMjIiIHJ5PSI0LjYiIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMiIvPjxlbGxpcHNlIGN4PSIzMiIgY3k9IjU2IiByeD0iMTUiIHJ5PSIyLjciIGZpbGw9IiMxNzQ5ODciIG9wYWNpdHk9Ii4xMCIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNiAuNSkgc2NhbGUoLjk1KSI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2Utd2lkdGg9IjQiPjxwYXRoIGQ9Ik0zMiAzMSA1MCA2IiBzdHJva2U9IiNlZjg3MzYiLz48cGF0aCBkPSJNMzYgMzIgNTkgMTQiIHN0cm9rZT0iI2ZlYjU0ZiIvPjwvZz48cGF0aCBkPSJNNyAzM1E1IDIwIDE3IDIwUTIyIDExIDMyIDE3UTQxIDEzIDQ2IDIyUTU3IDIyIDU3IDMzWiIgZmlsbD0idXJsKCNwYXBlcikiIHN0cm9rZT0iI2MzZDZlZSIgc3Ryb2tlLXdpZHRoPSIyIi8+PHJlY3QgeD0iMjEiIHk9IjUwIiB3aWR0aD0iMjIiIGhlaWdodD0iOCIgcng9IjMiIGZpbGw9IiMxNzQ5YjkiLz48cGF0aCBkPSJNNSAzMEg1OUM1NyA2MyA4IDYzIDUgMzAiIGZpbGw9InVybCgjYmx1ZSkiLz48cmVjdCB4PSI0IiB5PSIyOCIgd2lkdGg9IjU2IiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSIjNmRjZmZmIi8+PHBhdGggZD0iTTcgMzJoNTBsLTMgNEgxMFoiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii4zNSIvPjxwYXRoIGQ9Ik0xMyAzOFExNSA0MyAxOSA0NCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYjVlMmZmIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS13aWR0aD0iNCIvPjwvZz48L2c+PC9zdmc+",
+  "bed": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJwYXBlciIgeDI9Ii4zIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmZiIvPjxzdG9wIG9mZnNldD0iLjciIHN0b3AtY29sb3I9IiNmMmY4ZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNjZmRlZmYiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZ3JlZW4iIHgyPSIuNTQiIHkyPSIxIj48c3RvcCBzdG9wLWNvbG9yPSIjODRmMmNlIi8+PHN0b3Agb2Zmc2V0PSIuNTQiIHN0b3AtY29sb3I9IiMxN2JmOWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMDg4NzciLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzMiAzMikgc2NhbGUoMSkgdHJhbnNsYXRlKC0zMiAtMzIpIj48ZWxsaXBzZSBjeD0iMzIiIGN5PSI1NiIgcng9IjIyIiByeT0iNC42IiBmaWxsPSIjMTc0OTg3IiBvcGFjaXR5PSIuMTIiLz48ZWxsaXBzZSBjeD0iMzIiIGN5PSI1NiIgcng9IjE1IiByeT0iMi43IiBmaWxsPSIjMTc0OTg3IiBvcGFjaXR5PSIuMTAiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjYgLjUpIHNjYWxlKC45NSkiPjxyZWN0IHg9IjkiIHk9IjEwIiB3aWR0aD0iNDYiIGhlaWdodD0iMzIiIHJ4PSI4IiBmaWxsPSJ1cmwoI2dyZWVuKSIvPjxyZWN0IHg9IjE0IiB5PSIxNyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjEzIiByeD0iNCIgZmlsbD0idXJsKCNwYXBlcikiLz48cmVjdCB4PSIzNCIgeT0iMTciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxMyIgcng9IjQiIGZpbGw9InVybCgjcGFwZXIpIi8+PHBhdGggZD0iTTkgMjlINTVMNjAgNDJINFoiIGZpbGw9IiM4N2VhZDciLz48cGF0aCBkPSJNMTEgNDVWNTRNNTMgNDVWNTQiIHN0cm9rZT0iIzE2NmU3MCIgc3Ryb2tlLXdpZHRoPSI3IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cmVjdCB4PSIzIiB5PSI0MCIgd2lkdGg9IjU4IiBoZWlnaHQ9IjE0IiByeD0iNSIgZmlsbD0iIzA3ODc4MCIvPjxyZWN0IHg9IjMiIHk9IjM3IiB3aWR0aD0iNTgiIGhlaWdodD0iMTQiIHJ4PSI1IiBmaWxsPSJ1cmwoI2dyZWVuKSIvPjxyZWN0IHg9IjciIHk9IjM3IiB3aWR0aD0iNTAiIGhlaWdodD0iMyIgcng9IjEiIGZpbGw9IiNiNmY2ZGEiLz48L2c+PC9nPjwvc3ZnPg=="
 };
 document.querySelector(".logo").src=window.FcArt.calendar;
 document.querySelector("link[rel=icon]").href=window.FcArt.calendar;
@@ -35,6 +35,8 @@ document.querySelector("link[rel=icon]").href=window.FcArt.calendar;
 if(!document.currentScript?.dataset.expired){
 document.currentScript.dataset.started="true";
 const symbols={
+  "Camera": "<path d=\"M4 6.8h3.2L9 4h6l1.8 2.8H20a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.8a2 2 0 0 1 2-2Z\"/><circle cx=\"12\" cy=\"13\" r=\"3.8\"/>",
+  "X": "<path d=\"M6 6l12 12M6 18 18 6\"/>",
   "House": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>",
   "CalendarDays": "<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"M8 14h.01\"/><path d=\"M12 14h.01\"/><path d=\"M16 14h.01\"/><path d=\"M8 18h.01\"/><path d=\"M12 18h.01\"/><path d=\"M16 18h.01\"/>",
   "NotebookText": "<path d=\"M2 6h4\"/><path d=\"M2 10h4\"/><path d=\"M2 14h4\"/><path d=\"M2 18h4\"/><rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><path d=\"M9.5 8h5\"/><path d=\"M9.5 12H16\"/><path d=\"M9.5 16H14\"/>",
@@ -555,25 +557,29 @@ if (!document.currentScript?.dataset.expired) {
     window.addEventListener("scroll", () => scheduleHeading(false), { passive: true });
     window.addEventListener("resize", () => scheduleHeading(false), { passive: true });
     matchMedia("(prefers-color-scheme:dark)").addEventListener?.("change", () => scheduleHeading());
+    // 단계별 정리에서 연 도구는 같은 흐름에 속해요. 기본 모드와 출발 화면은 그대로 둬요.
+    const inCourse=page=>page==="guide" || page==="round" ||
+      (page==="year" && route.trail.some(s=>s.page==="guide"));
     function reflect(page) {
       root.dataset.page = page;
+      root.toggleAttribute("data-course",inCourse(page));
       const editor = page === "cal" && $("tab-cal").matches(".guided-trip,.simple-day");
       const child =
-        editor ||
+        inCourse(page) || editor ||
         (page === "cal" && !$("returnGuide").hidden) ||
         (page !== "start" && !menu().some(([n]) => n === page));
       $("pageBack").hidden = !child;
       $("appHeading").querySelector(".logo").hidden = child;
       $("brandName").textContent = editor ? "일정 쓰기" : child ? names[page] : "현장달력";
       $("settingsLink").hidden = page === "start";
-      nav.hidden = page === "start";
+      nav.hidden = page === "start" || inCourse(page);
       for (const b of nav.children) b.setAttribute("aria-selected", String(b.dataset.tab === parent(page)));
       scheduleHeading();
     }
     // Store screen names and scroll positions only. Forms and files stay in their own stores.
     let filesInTab = !!history.state?.fieldcalFiles,
       exitTimer = 0;
-    const isRoot = (page) => menu().some(([n]) => n === page);
+    const isRoot = (page) => !inCourse(page) && menu().some(([n]) => n === page);
     const routeState = () => ({
       ...history.state,
       fieldcalTab: route.active,
@@ -610,7 +616,8 @@ if (!document.currentScript?.dataset.expired) {
       if (route.active === "round" && page !== "round") window.FieldCalAnnual?.pause?.();
       if (page === "round" && restoring) page = "guide";
       if (!restoring && !back && page !== route.active) {
-        if (!route.active || route.active === "start" || page === initial()) route.trail = [];
+        if (from==="guide" && page==="year") route.trail.push({page:"guide",y:Math.round(window.scrollY)});
+        else if (!route.active || route.active === "start" || page === initial()) route.trail = [];
         else {
           const pos = route.trail.findIndex((s) => s.page === page);
           if (pos >= 0) route.trail.splice(pos);
@@ -658,12 +665,20 @@ if (!document.currentScript?.dataset.expired) {
       window.scrollTo({ top: prior?.y || 0, behavior: "instant" });
       return true;
     }
+    function finishCourse() {
+      if(!inCourse(route.active))return;
+      const start=route.trail.findIndex(s=>s.page==="guide");
+      if(start>=0)route.trail.splice(start);
+      const prev=route.trail.pop();
+      navigate(prev?.page || parent("guide"),false,true);
+      window.scrollTo({top:prev?.y||0,behavior:"instant"});
+    }
     function startup() {
       const h = history.state || {};
       const valid = (!h.fieldcalMode || h.fieldcalMode === prefs.mode) && Object.hasOwn(names, h.fieldcalTab);
       if (valid && Array.isArray(h.fieldcalTrail)) {
         route.trail = h.fieldcalTrail
-          .filter((s) => s && Object.hasOwn(names, s.page) && s.page !== h.fieldcalTab && Number.isFinite(s.y))
+          .filter((s) => s && Object.hasOwn(names, s.page) && (s.page !== h.fieldcalTab || s.page==="year" && h.fieldcalTrail.some(t=>t?.page==="guide")) && Number.isFinite(s.y))
           .slice(-12);
         if (h.fieldcalTab === "round" && route.trail.at(-1)?.page === "guide") route.trail.pop();
       }
@@ -721,6 +736,7 @@ if (!document.currentScript?.dataset.expired) {
       isRoot,
       resumeNav,
       goBack,
+      finishCourse,
       show,
       startup,
       mountBack,
@@ -1524,7 +1540,7 @@ if (!document.currentScript?.dataset.expired) {
       const quick = `<div class="rides">${[...Object.keys(window.FieldLabels.quickCats), "기타"].map((title) =>
         `<button type="button" ${title === "기타" ? "data-today-pay" : 'data-fast="' + title + '"'}>
           <span class="ride ${rideIcon(title)}">${art(rideIcon(title), 30)}</span>
-          <span>${title === "기타" ? "기타 지출" : rideText(title)}</span></button>`).join("")}</div>`;
+          <span>${title === "기타" ? "기타 지출" : rideText(title)}${title==="내 식사비"?'<small class="record-only">기록용</small>':""}</span></button>`).join("")}</div>`;
       const list = todayBills
         .map((p) => {
           const just = p === latest;
@@ -1538,7 +1554,7 @@ if (!document.currentScript?.dataset.expired) {
             .filter(Boolean)
             .join(" · ");
           const note =
-            just && ["N26", "Wise"].includes(p.method) && p.biz !== "개인"
+            just && ["N26", "Wise"].includes(p.method) && p.biz !== "개인" && p.cat!=="본인 식사"
               ? '<p class="fineprint">연말에 통장 거래와 연결해 주세요.</p>'
               : "";
           return `<div class="line-item${just ? " just" : ""}">
@@ -1610,7 +1626,7 @@ if (!document.currentScript?.dataset.expired) {
         `<div class="page-title"><h2>내 기록</h2><button class="text-link" data-go="pay">${icon("Plus", 18)}지출 기록</button></div>
   ${draftLink("pays", "pay", "지출")}<section class="panel"><div class="month-picker"><button data-month="-1" aria-label="이전 달">${icon("ChevronLeft")}</button><strong>${esc(title)}</strong><button data-month="1" aria-label="다음 달">${icon("ChevronRight")}</button></div>
   ${figures}${metrics(month)}</section>${list}
-  <div class="panel links">${link("guide", "ListChecks", "연말 정리")}${link("send", "CloudUpload", "백업·복원")}${link("transactions", "ReceiptText", "전체 거래 보기")}</div>
+  <div class="panel links">${link("guide", "ListChecks", "연말 정리 시작")}${link("send", "CloudUpload", "백업·복원")}${link("transactions", "ReceiptText", "전체 거래 보기")}</div>
   ${earlier}`;
     }
     const yearValue = () => $("aYear").value || today().slice(0, 4);
@@ -1847,7 +1863,7 @@ if (!document.currentScript?.dataset.expired) {
               [t.kind, t.party || t.text, t.stage]),
             reference: t.text !== t.party && t.source !== "결제 메모" ? t.text : "",
             memo: t.memoRef?.memo !== "연말 정리에서 표시" ? t.memoRef?.memo : "",
-            biz: t.kind === "업무" && t.c > 0 ? "환불" : t.kind,
+            biz: t.memoRef?.cat==="본인 식사" && t.kind==="개인" ? "기록용" : t.kind === "업무" && t.c > 0 ? "환불" : t.kind,
             cost: !t.c && t.orig ? flow(t.orig, t.cur) : flow(t.c / 100),
             id: t.memoRef && isManualPay(t.memoRef) && !t.bankCandidates ? t.memoRef.id : "",
             reviewId: t.memoRef?.id,
@@ -1860,7 +1876,7 @@ if (!document.currentScript?.dataset.expired) {
               merchant: isManualPay(t) ? rideText(t.merchant) : t.merchant,
               desc: describe([isManualPay(t) ? "직접 기록" : "통장 거래", t.method, category(t.cat)], [t.biz, t.merchant]),
               memo: t.memo !== "연말 정리에서 표시" ? t.memo : "",
-              biz: t.biz,
+              biz: t.cat==="본인 식사" ? "기록용" : t.biz,
               cost: recordFlow(t),
               id: isManualPay(t) ? t.id : "",
               reviewId: t.id,
@@ -1874,7 +1890,7 @@ if (!document.currentScript?.dataset.expired) {
     <div class="tx-actions"><button data-go="pay" class="btn">${icon("ReceiptText", 19)}지출 기록</button><button class="btn main" data-year-jump="${out?.summary.left ? "aChk" : "aYear"}">${out?.summary.left ? "미분류 " + out.summary.left + "건 처리" : "통장 파일 선택"}</button></div>
     <section class="panel tx-panel"><h3>${out ? "정리 중인 거래" : "기기에 저장한 거래"}</h3>
     <div class="tx-find"><input id="txSearch" type="search" placeholder="${esc(window.FieldExamples.transactions)}" aria-label="날짜, 가게 이름, 메모로 거래 검색" value="${esc(search)}">
-    <select id="txFilter" aria-label="거래 분류">${["전체", "업무", "개인", "수입", "환불", "이체", "확인필요", "사진 있음", "사진 미등록"].map((k) => `<option value="${k}" ${filter === k ? "selected" : ""}>${k === "사진 미등록" ? "업무 지출 · 사진 미등록" : k === "환불" ? "돌려받은 돈" : k === "업무" ? "업무 지출" : k === "확인필요" ? "확인할 거래" : k}</option>`).join("")}</select></div>
+    <select id="txFilter" aria-label="거래 분류">${["전체", "업무", "개인", "기록용", "수입", "환불", "이체", "확인필요", "사진 있음", "사진 미등록"].map((k) => `<option value="${k}" ${filter === k ? "selected" : ""}>${k === "사진 미등록" ? "업무 지출 · 사진 미등록" : k === "환불" ? "돌려받은 돈" : k === "업무" ? "업무 지출" : k === "확인필요" ? "확인할 거래" : k}</option>`).join("")}</select></div>
     <div id="txCount" class="fineprint" role="status"></div>
     <div class="tx-split"><div id="txRows"></div><aside id="txAside" aria-label="선택한 거래"><div class="tx-prompt">${art("receipt", 48)}<h4>상세 내역을 볼 거래를 골라 주세요</h4></div></aside></div></section>`;
       txObserver?.observe($("txRows"));
@@ -2096,6 +2112,125 @@ if (!document.currentScript?.dataset.expired) {
 }
 
 ;
+/* screens/install.js */
+// 기기별 진입 안내. 기록에 영향을 주지 않고, 가족 코드나 주소 조각은 복사하지 않아요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.FieldInstall = (() => {
+    const $ = id => document.getElementById(id);
+    const ua = navigator.userAgent;
+    const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(ua);
+    const apple = /iPhone|iPad|iPod/.test(ua) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+    const samsung = /SamsungBrowser\//i.test(ua);
+    const mobile = apple || /Android|Mobile/.test(ua);
+    const published = !!document.querySelector('link[rel="manifest"]') && location.protocol!=="file:";
+    const standalone = matchMedia("(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)");
+    const key = window.FieldKeys.install;
+    const box = $("inappWarn"), opener = $("entryOpen");
+    let promptEvent, loaded = false, shown = false, dismissed = false, ignored = "", last = "";
+    const read = () => {try {return localStorage.getItem(key);} catch {return "";}};
+    const remember = value => {try {localStorage.setItem(key,value);} catch {}};
+    const running = () => standalone.matches || navigator.standalone === true;
+    let installed = running() || read()==="installed";
+    if (running()) remember("installed");
+    const available = () => published && !running() && !installed;
+    const help = {
+      chat: [/KAKAOTALK/i.test(ua)?"카카오톡":"현재 브라우저", "점 세 개(⋮) 또는 공유 버튼을 누르세요.", "‘다른 브라우저로 열기’를 고르세요.", "전에 쓴 기록이 보이면 설정에서 ‘홈 화면에 추가’를 누르세요."],
+      samsung: ["삼성 인터넷", "아래 도구(☰)에서 ‘현재 페이지 추가’를 누르세요.", "‘홈 화면’을 선택하고 ‘추가’를 누르세요."],
+      chrome: ["Chrome", "주소창 옆 더보기(⋮)를 누르세요.", "‘설치 및 바로가기 만들기’에서 ‘설치’를 누르세요. ‘홈 화면에 추가’로 보일 수도 있어요."],
+      safari: ["Safari", "공유 버튼을 누른 뒤 ‘홈 화면에 추가’를 고르세요.", "‘웹 앱으로 열기’를 켜고 ‘추가’를 누르세요."],
+      other: ["브라우저", "주소창의 앱 설치 아이콘이나 브라우저 메뉴를 여세요.", "‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하세요."],
+    };
+    function refresh(page=document.documentElement.dataset.page) {
+      if (!loaded) {
+        if (!window.FieldCal?.ui) return;
+        loaded=true;
+        $("entryHide").innerHTML=window.FieldCal.ui.icon("X",19);
+        $("entryHide").onclick=()=>{
+          if(last==="family") ignored=window.FieldFamily.status().text;
+          else dismissed=true;
+          refresh();
+        };
+        opener.onclick=()=>{
+          if(last!=="family") dismissed=true;
+          const panel=last==="family"?"family":"install";
+          $("settingsLink").click();
+          window.FieldCal.ui.settings(panel);
+          refresh();
+        };
+      }
+      const family=window.FieldFamily.status();
+      if (!family.active || !family.attention&&!family.running) ignored="";
+      const onHome=["today","overview","records"].includes(page);
+      const alert=onHome && family.attention && family.text!==ignored;
+      const offer=available() && !dismissed && !/^#(family|s|setup)=/.test(location.hash) &&
+        (inApp ? onHome||page==="start" : mobile && (page==="today"||page==="overview") && (shown||!read()));
+      const kind=alert?"family":offer?(inApp?"chat":"home"):"";
+      box.hidden=!kind;
+      if(!kind){last="";return;}
+      if(kind==="home"&&!shown){shown=true;remember("shown");}
+      const label=kind==="family"?(family.unlink?"가족 연결 해제 대기 중":"가족 전송을 확인해 주세요")
+        :kind==="chat"?"평소 쓰는 브라우저에서 열기":"홈 화면에서 바로 열기";
+      if(last!==kind||opener.textContent!==label){
+        box.dataset.kind=last=kind;
+        const icon=window.FieldCal.ui.icon;
+        opener.innerHTML=icon(kind==="family"?"CloudUpload":"Smartphone",21)+"<span>"+label+"</span>"+icon("ChevronRight",17);
+      }
+    }
+    function show(host,S){
+      const done=installed||running();
+      const type=inApp?"chat":apple?"safari":samsung?"samsung":/Chrome\/|CriOS\//i.test(ua)?"chrome":"other";
+      const [name,...steps]=help[type];
+      if(!inApp) steps.push("홈 화면에서 파란 현장달력 아이콘을 눌러 기존 기록을 확인하세요.");
+      const el=document.createElement("section");
+      el.className="install-help";
+      const text=done?"홈 화면의 현장달력 아이콘으로 열어 주세요.":inApp?"평소 쓰던 브라우저로 열어 주세요":
+        "다음부터는 아이콘 한 번으로 열어요";
+      el.innerHTML=`<div class="install-heading"><img width="48" height="48" alt=""><h3>${text}</h3></div>`;
+      el.querySelector("img").src=document.querySelector("#appHeading .logo").src;
+      if (!done) {
+        el.innerHTML+=`<p class="install-count" ${inApp?"hidden":""}>이 브라우저의 일정 ${S.stays.length}건 · 지출 ${S.pays.filter(window.FieldFamilyWire.isExpense).length}건</p>
+          <p class="hint">${inApp?"카톡에서 적은 내용은 다른 브라우저에 보이지 않을 수 있어요.":"기존 기록이 안 보이면 기록하던 브라우저에서 다시 열어 주세요."}</p>
+          <button type="button" class="btn main full" id="installNow" hidden>현장달력 설치</button>
+          <div class="install-steps"><strong>${name}</strong><ol>${steps.map(t=>"<li>"+t+"</li>").join("")}</ol></div>`;
+        const button=el.querySelector("#installNow");
+        button.hidden=!promptEvent||inApp;
+        button.onclick=async()=>{
+          const prompt=promptEvent;
+          if (!prompt) return;
+          promptEvent=null;
+          button.disabled=true;
+          try {await prompt.prompt();await prompt.userChoice;} catch {}
+          finally {button.hidden=true;}
+        };
+      }
+      host.replaceChildren(el);
+    }
+    window.addEventListener("beforeinstallprompt",e=>{
+      if (!published || inApp || running()) return;
+      e.preventDefault();
+      if(installed){installed=false;remember("shown");}
+      promptEvent=e;
+      const button=$("installNow");
+      if(button){button.hidden=false;button.disabled=false;}
+      refresh();
+    });
+    function didInstall(){
+      installed=true;promptEvent=null;remember("installed");
+      if ($("settingsDialog").open && $("settingsData").querySelector(".install-help"))
+        show($("settingsData"),window.FieldCal);
+      $("settingsMenu").querySelector('[data-setting="install"]')?.remove();
+      refresh();
+    }
+    window.addEventListener("appinstalled",didInstall);
+    standalone.addEventListener?.("change",()=>{if(running())didInstall();});
+    window.addEventListener("storage",e=>{if(e.key===key&&e.newValue==="installed")didInstall();});
+    window.addEventListener("field-family-state",()=>refresh());
+    return {inApp,available,show,refresh};
+  })();
+}
+
+;
 /* screens/settings.js */
 // 설정 화면과 변경 취소·저장. 기기 설정 읽기·쓰기는 data/device-settings.js에 있어요.
 if (!document.currentScript?.dataset.expired) {
@@ -2142,7 +2277,7 @@ if (!document.currentScript?.dataset.expired) {
       const target =
         panel === "private"
           ? "settingsForm"
-          : ["data","mode","usage","family"].includes(panel)
+          : ["data","mode","usage","family","install"].includes(panel)
             ? "settingsData"
             : panel
               ? "devicePrefs"
@@ -2153,7 +2288,9 @@ if (!document.currentScript?.dataset.expired) {
       $("settingsBack").innerHTML = icon("ChevronLeft", 24);
       if ($("appUpdateCard")) $("appUpdateCard").hidden = !!panel || !$("appUpdateCard").dataset.enabled;
       const ask = (id, name, info) => shortcut('data-setting="' + id + '"', name, prefPages[id], info);
-      if (panel === "family") {
+      if (panel === "install") {
+        window.FieldInstall.show($("settingsData"), S);
+      } else if (panel === "family") {
         family.open();
       } else if (panel === "usage") {
         window.openUsageSettings($("settingsData"), S);
@@ -2220,6 +2357,7 @@ if (!document.currentScript?.dataset.expired) {
           ) +
           ask("defaults", "SlidersHorizontal", prefValue("method") + " · " + prefValue("country")) +
           ask("display", "Type", prefValue("size") + " · " + prefValue("theme")) +
+          (window.FieldInstall.available() ? ask("install", "Smartphone", "휴대폰에서 바로 열기") : "") +
           ask("data", "Database", window.FieldFamily.status().active ? family.label() : window.FieldUsage.enabled ? "가족 자동 공유 · 앱 사용 분석 중" : "가족 자동 공유 · 백업 · 환율 · 파일");
       }
       settingsBody.scrollTop = 0;
@@ -2802,7 +2940,8 @@ if (!document.currentScript?.dataset.expired) {
       else if (value && !navigator.onLine) text="인터넷에 연결되면 다시 보내요.";
       else if (value?.code && !text) text="연결을 확인하고 있어요.";
       else if (value && !text) text="선택한 자료를 자동으로 보내요.";
-      return {supported, active:!!value, paired:!!value && !value.code, running, text,
+      const attention=!!(value && !running && (value.unlink || (!value.paused && message)));
+      return {supported, active:!!value, paired:!!value && !value.code, running, text, attention,
         flags:value?.flags, paused:!!value?.paused, unlink:!!value?.unlink, synced:value?.synced || 0};
     }
     const fresh = (original) => {
@@ -3016,10 +3155,11 @@ if (!document.currentScript?.dataset.expired) {
     }
     function open() {
       const host=$("settingsData");
-      const s=sync.status(), inApp=/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+      const s=sync.status(), inApp=window.FieldInstall.inApp;
       if (!s.supported || inApp) {
         host.innerHTML='<p class="hint">평소에 기록하는 현장달력 앱에서 설정 → 데이터 관리 → 가족 자동 공유를 열고 연결 코드를 입력해 주세요.</p>';
         if(inApp && invite) {
+          host.querySelector("p").textContent="먼저 코드를 복사하세요. 평소 기록하던 현장달력에서 설정 → 데이터 관리 → 가족 자동 공유를 열고 붙여 넣으세요.";
           const copy=document.createElement("button");
           copy.type="button";copy.className="btn tint full";copy.textContent="연결 코드 복사";
           copy.onclick=async()=>{
@@ -3071,7 +3211,11 @@ if (!document.currentScript?.dataset.expired) {
         </div>`;
       const el=n=>view.querySelector("#family"+n);
       el("Code").value=s.active?"":invite;
-      if(!s.active && invite && !S.stays.length && !S.pays.length){
+      const noRecords=!s.active && !S.stays.length && !S.pays.length;
+      if(noRecords){
+        el("Status").textContent="여기에는 저장한 기록이 없어요. 전에 적은 기록이 있다면 평소 쓰던 브라우저에서 연결하세요.";
+      }
+      if(noRecords && invite){
         el("Status").textContent="여기에는 저장한 기록이 없어요. 기존 기록이 있다면 코드를 복사해 평소 쓰는 앱에서 연결해 주세요.";
         const copy=document.createElement("button");
         copy.type="button";copy.className="btn tint full";copy.textContent="연결 코드 복사";
@@ -3082,12 +3226,21 @@ if (!document.currentScript?.dataset.expired) {
         el("Status").after(copy);
       }
       const emptyWarning=el("Status").textContent;
+      if(noRecords) {
+        const ack=document.createElement("label");
+        ack.className="empty-approval";
+        ack.innerHTML='<input type="checkbox" id="familyEmpty">이 기기에서 새로 기록할게요';
+        el("Apply").before(ack);
+        el("Empty").onchange=reflect;
+      }
       const read=()=>Object.fromEntries(names.map(n=>[n,view.querySelector('[data-family-scope="'+n+'"]').checked]));
       function reflect(){
         const flags=read(),any=names.some(n=>flags[n]);
         const changed=names.some(n=>flags[n]!==before[n]);
         el("Apply").hidden=s.active&&(!changed||s.paused||!s.paired||s.unlink);
-        el("Apply").disabled=!any || s.running;
+        const verifyEmpty=noRecords && (flags.stays||flags.pays);
+        if (noRecords) el("Empty").parentElement.hidden=!verifyEmpty;
+        el("Apply").disabled=!any || s.running || (verifyEmpty&&!el("Empty").checked);
         el("Impact").textContent=!any ? "보낼 항목을 하나 이상 골라 주세요." :
           s.active && names.some(n=>!flags[n]&&before[n]) ? "선택을 푼 항목은 다음 연결 때 서버와 PC의 자동 사본에서도 빠져요." :
           flags.usage&&!window.FieldUsage.enabled ? (s.active&&before.usage?"앱 사용 분석이 멈춰 있어요.":"앱 사용 분석도 이 기기에서 시작해요.") : "";
@@ -3427,6 +3580,7 @@ if (!document.currentScript?.dataset.expired) {
       isRoot,
       resumeNav,
       goBack,
+      finishCourse,
       show,
       startup,
       mountBack,
@@ -3653,6 +3807,7 @@ if (!document.currentScript?.dataset.expired) {
       },
       show,
       goBack,
+      finishCourse,
       startup,
       mountBack,
       markFiles,
