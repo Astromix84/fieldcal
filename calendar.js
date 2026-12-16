@@ -54,6 +54,7 @@ if (!document.currentScript?.dataset.expired) {
       error.textContent = "";
     }
     function showStayError(field, message) {
+      window.FieldUsage.note("stay_invalid");
       clearStayError();
       if ((field === fS.start || field === fS.end) && !$("changeDates").hidden) compactDates(false);
       const error = $("stayErr");
@@ -489,13 +490,17 @@ if (!document.currentScript?.dataset.expired) {
       try {
         saveDayAnswers(o);
         const check = overlapText(o);
+        if (check) window.FieldUsage.note("stay_overlap");
         if (check && !confirm(check + " 그래도 저장할까요?")) return;
+        const started = performance.now();
         fS.inert = true;
         $("tab-cal").inert = true;
         await withLatestRecords(() => {
           if (check !== overlapText(o)) throw Error("일정이 달라졌어요. 다시 확인해 주세요.");
           return put("stays", o, { locked: true, expected: original, expectNew: !wasEdit });
         });
+        window.FieldUsage.note(wasEdit ? "stay_edited" : "stay_saved");
+        if (performance.now() - started > 1000) window.FieldUsage.note("slow_save");
         const todayEntry =
           ((wasEdit && S.homeStay === o.id) ||
             app.entry.stage ||
@@ -521,6 +526,7 @@ if (!document.currentScript?.dataset.expired) {
           '<strong class="savedText" role="status">저장했어요</strong>',
         );
       } catch (error) {
+        window.FieldUsage.note("stay_failed");
         $("stayErr").textContent = error.message + (wasEdit && !S.editStay ? "" : " 입력 내용은 그대로예요.");
       } finally {
         fS.inert = false;
@@ -830,6 +836,134 @@ if (!document.currentScript?.dataset.expired) {
 }
 
 ;
+/* screens/deletion.js */
+// 일정·지출 목록에서 공유하는 제자리 확인. 복구 정보는 현재 목록에만 잠시 보관해요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.createRecordDeletion = function ({ $, S, store, app, fmt, isManualPay, toast }) {
+    let active = null;
+    const listFor = (col) => $(col === "stays" ? "stayList" : "payList");
+    function cancel(focus = true) {
+      if (!active) return false;
+      const { choices, trigger, note, busy } = active;
+      if (busy) return true;
+      active = null;
+      choices.remove();
+      note.remove();
+      trigger.hidden = false;
+      if (focus && trigger.isConnected) trigger.focus({ preventScroll: true });
+      window.FieldUsage?.note("delete_cancel");
+      return true;
+    }
+    function onListChange() {
+      if (active && !active.choices.isConnected) active = null;
+    }
+    document.addEventListener("click", (e) => {
+      if (active && !active.choices.contains(e.target)) cancel(false);
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && active && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }
+    }, true);
+    function showResult(col, item, label, bank, index, snapshot) {
+      const list = listFor(col);
+      const row = document.createElement("div");
+      row.className = "removed-record";
+      const info = document.createElement("span");
+      info.setAttribute("role", "status");
+      info.textContent = label + (bank ? " · 분류를 해제했어요. 통장 원본은 그대로예요." : " · 삭제했어요");
+      const undo = document.createElement("button");
+      undo.type = "button";
+      undo.className = "btn small tint";
+      undo.setAttribute("data-restore-deleted", "");
+      undo.textContent = "되돌리기";
+      row.append(info, undo);
+      const next = list.querySelectorAll(".item[data-id]")[index];
+      list.insertBefore(row, next || null);
+      undo.onclick = async () => {
+        if (undo.disabled) return;
+        undo.disabled = true;
+        try {
+          await store.put(col, item, { expectNew: true, afterDelete: snapshot });
+          const restored = [...list.querySelectorAll(".item[data-id]")].find((el) => el.dataset.id === item.id);
+          const focus = restored?.querySelector("summary, [data-act=edit]");
+          focus?.focus({ preventScroll: true });
+          restored?.scrollIntoView({ block: "nearest" });
+          toast(bank ? "거래 분류를 되돌렸어요" : "삭제한 기록을 되돌렸어요");
+          window.FieldUsage?.note("delete_undo");
+        } catch (error) {
+          undo.disabled = false;
+          if (row.isConnected) info.textContent = error.message;
+          else toast(error.message);
+        }
+      };
+      undo.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+    }
+    function ask(col, it, trigger) {
+      if (active && !active.choices.isConnected) active = null;
+      if (active?.busy) return;
+      cancel(false);
+      const item = S[col].find((row) => row.id === it.dataset.id);
+      if (!item) return;
+      const stay = col === "stays", bank = !stay && !isManualPay(item);
+      const label = [fmt(item.date || item.start), item.site || item.merchant || item.kind,
+        !stay && app.ui.money(item.amount, item.currency)].filter(Boolean).join(" · ");
+      const choices = document.createElement("div");
+      choices.className = "confirm";
+      choices.setAttribute("role", "group");
+      choices.setAttribute("aria-label", label + (bank ? " 분류 해제" : " 삭제"));
+      const note = document.createElement("p");
+      note.id = "removalImpact";
+      note.className = "removal-impact";
+      note.textContent = bank ? "통장 원본은 그대로예요." : stay ? "이 일정만 지울까요? 지출 기록은 남아요." : "이 지출을 지울까요?";
+      if (bank && item.repeatKey) note.textContent += " 다음 결제부터 직접 확인해요.";
+      if (item.photos?.length) note.textContent += " 연결된 영수증 사진 " + item.photos.length + "장도 빠져요.";
+      choices.innerHTML = '<button type="button" class="btn small danger" data-yes></button>' +
+        '<button type="button" class="btn small" data-no></button>';
+      const [yes, no] = choices.children;
+      yes.textContent = bank ? "분류 해제" : "삭제 확인";
+      no.textContent = bank ? "그대로 두기" : "취소";
+      for (const b of [yes, no]) b.setAttribute("aria-describedby", note.id);
+      const operation = { choices, trigger, note, busy: false };
+      active = operation;
+      toast.clear();
+      trigger.hidden = true;
+      trigger.after(choices);
+      if (stay) it.querySelector(".stay-actions").before(note);
+      else trigger.parentElement.append(note);
+      no.onclick = () => cancel();
+      yes.onclick = async () => {
+        if (active !== operation || operation.busy) return;
+        const list = listFor(col);
+        const index = [...list.querySelectorAll(".item[data-id]")].indexOf(it);
+        if (index < 0) return;
+        operation.busy = yes.disabled = no.disabled = true;
+        try {
+          const snapshot = await store.del(col, item.id, { expected: item, quiet: true });
+          if (active === operation) active = null;
+          if (!list.closest("[hidden]")) showResult(col, item, label, bank, index, snapshot);
+          window.FieldUsage?.note(bank ? "review_removed" : stay ? "stay_removed" : "pay_removed");
+        } catch (error) {
+          operation.busy = yes.disabled = no.disabled = false;
+          if (note.isConnected) { note.textContent = error.message; no.focus({ preventScroll: true }); }
+          else toast(error.message);
+        }
+      };
+      no.focus({ preventScroll: true });
+      if (note.getBoundingClientRect().bottom > document.querySelector("nav.tabs").getBoundingClientRect().top)
+        note.scrollIntoView({ block: "nearest" });
+      app.ui.motion.enter(yes);
+      window.FieldUsage?.note("delete_open");
+    }
+    return { cancel, ask, onListChange };
+  };
+}
+
+;
 /* screens/history.js */
 // 일정·지출 목록과 합계, 개별 기록의 수정 및 삭제.
 if (!document.currentScript?.dataset.expired) {
@@ -853,7 +987,8 @@ if (!document.currentScript?.dataset.expired) {
     isManualPay,
   }) {
     const { mealNames, hourNames, usesDayHours, germanRates } = window.FieldRecordValues;
-    const { setState, del } = store;
+    const { setState } = store;
+    const removal = window.createRecordDeletion({ $, S, store, app, fmt, isManualPay, toast });
     const { editPay, openPayForDate } = expenses;
     const { renderRecent, monthBoard, editStay, nextFrom } = calendar;
     /* ── 목록 ── */
@@ -929,6 +1064,17 @@ if (!document.currentScript?.dataset.expired) {
       const now = today();
       return now >= stay.start && now <= stay.end ? now : stay.start;
     }
+    function stayActions(stay) {
+      const edit = '<button type="button" class="btn small" data-act="edit">일정 수정</button>';
+      if (stay.kind !== "출장") return `<div class="stay-actions">${edit}</div>`;
+      const payDate = tripPayDate(stay);
+      const payDay = payDate === today() ? "오늘" : fmt(payDate);
+      return `<div class="stay-actions">
+        ${edit}
+        <button type="button" class="btn small tint" data-act="pay">${esc(payDay)} 지출 추가</button>
+        ${monthBoard.nextSiteButton(stay, true)}
+      </div>`;
+    }
     function render() {
       renderRecent();
       const daysByDate = calendarDays(S.stays);
@@ -976,16 +1122,22 @@ if (!document.currentScript?.dataset.expired) {
                       o.kind === "출장"
                         ? manualBusiness.filter((p) => p.date >= o.start && p.date <= o.end).length
                         : 0;
+                    const detail = [sub, payCount ? `지출 ${payCount}건` : ""].filter(Boolean).join(" · ");
                     return `<div class="item k-${esc(o.kind)}" data-id="${esc(o.id)}">
-      <div class="item-head"><div class="item-meta"><span class="pill ${pillClass}">${pillLabel}</span>${payCount ? `<span class="pill gray">지출 ${payCount}건</span>` : ""}<span class="when">${fmt(o.start)}${o.end !== o.start ? " – " + fmt(o.end) : ""} <small>(${days}일)</small></span></div></div>
-      <span class="what">${what}</span>${sub ? `<span class="sub">${sub}</span>` : ""}
-      <span class="acts"><button class="btn small" data-act="edit">일정 수정</button>${o.kind === "출장" ? '<button class="btn small tint" data-act="next">' + esc(fmt(o.end)) + '부터 다음 현장 추가</button><button class="btn small calendar-pay" data-act="pay">' + esc(fmt(tripPayDate(o))) + " 지출 추가</button>" : ""}<button class="btn small danger" data-act="del">이 ${o.kind === "출장" ? "출장" : "일정"} 삭제</button></span></div>`;
+      <div class="item-head">
+        <span class="pill ${pillClass}">${pillLabel}</span>
+        <span class="when">${fmt(o.start)}${o.end !== o.start ? " – " + fmt(o.end) : ""} <small>(${days}일)</small></span>
+        <button type="button" class="stay-delete" data-act="del" aria-label="${esc(fmt(o.start))} ${esc(o.site || pillLabel)} 일정 삭제">삭제</button>
+      </div>
+      <span class="what">${what}</span>${detail ? `<span class="sub">${detail}</span>` : ""}
+      ${stayActions(o)}</div>`;
                   })
                   .join(""),
             )
             .join("")
         : "";
       renderPayList();
+      removal.onListChange();
       const names = [...new Set(S.stays.map((x) => x.client).filter(Boolean))];
       const cities = [...new Set(S.stays.map((x) => x.city).filter(Boolean))];
       const sites = [...new Set(S.stays.map((x) => x.site).filter(Boolean))];
@@ -1034,7 +1186,7 @@ if (!document.currentScript?.dataset.expired) {
       ${!manual && o.repeatKey ? '<button class="btn small tint" data-act="stopRepeat">다음 결제 자동 확정 끄기</button>' : ""}
       ${o.photos?.length ? '<button type="button" class="btn tint photo-link" data-act="viewPhotos">영수증 사진 ' + o.photos.length + "장 보기</button>" : ""}
       ${!manual && (["업무", "환불"].includes(o.biz) || o.photos?.length) ? '<button type="button" class="btn photo-link" data-act="bankPhotos">영수증 사진 ' + (o.photos?.length ? "수정" : "추가") + "</button>" : ""}
-      <div class="acts">${!manual ? '<button class="btn small danger" data-act="del">분류 취소</button>' : '<button class="btn small tint" data-act="edit">지출 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">지출 삭제</button>'}</div></details>`;
+      <div class="acts">${!manual ? '<button class="btn small danger" data-act="del">분류 해제</button>' : '<button class="btn small tint" data-act="edit">지출 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">지출 삭제</button>'}</div></details>`;
                   })
                   .join(""),
             )
@@ -1093,56 +1245,14 @@ if (!document.currentScript?.dataset.expired) {
         if (editPay(id)) expenses.rememberOrigin(id, y);
         return;
       }
+      if (act === "linked") return monthBoard.showLinked(b.dataset.linked);
       if (act === "next") return nextFrom(id);
       if (act === "pay" && col === "stays") {
         const stay = S.stays.find((o) => o.id === id);
         if (stay) openPayForDate(tripPayDate(stay));
         return;
       }
-      if (act === "del") {
-        if (it.querySelector(".confirm")) return;
-        const c = document.createElement("div");
-        c.className = "confirm";
-        const expected = S[col].find((row) => row.id === id);
-        const bankChoice = col === "pays" && expected && !isManualPay(expected);
-        const label = [
-          expected?.date || expected?.start,
-          expected?.site || expected?.merchant || expected?.kind,
-          col === "pays" && expected && app.ui.money(expected.amount, expected.currency),
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        c.setAttribute("role", "group");
-        c.innerHTML =
-          "<span>" +
-          esc(label) +
-          (bankChoice
-            ? " 분류를 취소할까요? 연말 정리를 다시 실행하면 원거래를 확인할 수 있어요."
-            : " 기록을 삭제할까요?") +
-          (expected?.photos?.length ? " 영수증 사진 " + expected.photos.length + "장도 함께 빠져요." : "") +
-          '</span><button class="btn small" data-no>취소</button> <button class="btn small danger" data-yes>' +
-          (bankChoice ? "분류 취소" : "이 기록 삭제") +
-          "</button>";
-        it.append(c);
-        c.setAttribute("aria-label", c.firstElementChild.textContent);
-        c.querySelector("[data-no]").focus({ preventScroll: true });
-        c.scrollIntoView({ block: "nearest" });
-        c.querySelector("[data-yes]").onclick = async (event) => {
-          const yes = event.currentTarget;
-          yes.disabled = true;
-          try {
-            await del(col, id, { expected });
-          } catch (error) {
-            toast(error.message);
-          } finally {
-            yes.disabled = false;
-          }
-        };
-        c.querySelector("[data-no]").onclick = () => {
-          c.remove();
-          b.focus({ preventScroll: true });
-        };
-      }
+      if (act === "del") removal.ask(col, it, b);
     }
     $("stayList").addEventListener("click", (e) => listClick("stays", e));
     $("payList").addEventListener("click", (e) => listClick("pays", e));
@@ -1150,13 +1260,15 @@ if (!document.currentScript?.dataset.expired) {
       "toggle",
       (e) => {
         if (!e.target.matches(".payment-record")) return;
-        if (!e.target.open) e.target.querySelector(".confirm")?.remove();
+        if (!e.target.open) {
+          if (e.target.querySelector(".confirm")) removal.cancel(false);
+        }
         else app.ui.motion.enter(e.target.querySelector(".acts"));
       },
       true,
     );
 
-    return { render };
+    return { render, cancelRemoval: removal.cancel };
   };
 }
 
@@ -1213,6 +1325,7 @@ if (!document.currentScript?.dataset.expired) {
 
   let toastTimer = null;
   function toast(msg) {
+    if (document.getElementById("removalImpact")) return;
     const el = $("toast");
     if (!el) return;
     el.textContent = msg;
@@ -1220,6 +1333,12 @@ if (!document.currentScript?.dataset.expired) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
   }
+
+  toast.clear = () => {
+    clearTimeout(toastTimer);
+    $("toast").classList.remove("show");
+    $("toast").textContent = "";
+  };
 
   $("cc").innerHTML = COUNTRIES.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join("");
 
@@ -1252,6 +1371,7 @@ if (!document.currentScript?.dataset.expired) {
     checkSendReminder: (onOpen) => checkSendReminder(onOpen),
   });
   const { KEY, syncLocalRecords, checkStorageProtection, setState, put, saveReviewPays, del } = store;
+  window.FieldFamily = window.createFamilySync(store);
   const settings = window.createFieldSettings({ $, app, toast, writeStored: store.writeStored, setState });
   const {
     readDeviceSettings,
@@ -1437,6 +1557,11 @@ if (!document.currentScript?.dataset.expired) {
     } catch {}
   }
   function showTab(name, restoring = false, back = false) {
+    historyView.cancelRemoval(false);
+    if (ui.active !== name && !restoring) {
+      if (ui.active === "pay" && dirty.has("pays")) window.FieldUsage.note("pay_left");
+      if (ui.active === "cal" && dirty.has("stays")) window.FieldUsage.note("trip_left");
+    }
     if (!restoring) {
       refreshDate();
       $("toast").classList.remove("show");
@@ -1582,6 +1707,7 @@ if (!document.currentScript?.dataset.expired) {
   // Close a temporary choice before leaving the underlying screen. Preserve any
   // unfinished schedule with the same snapshot mechanism as a page refresh.
   function backWithin(page) {
+    if (historyView.cancelRemoval()) return true;
     if ($("staySave").disabled || $("fPay").inert) return true;
     if (page === "round") return window.FieldCalAnnual?.back?.();
     if (page === "transactions" && $("txDetail")) {
@@ -1589,11 +1715,7 @@ if (!document.currentScript?.dataset.expired) {
       return true;
     }
     if (page === "pay") {
-      const confirm = $("payList").querySelector(".confirm [data-no]");
-      if (confirm) {
-        confirm.click();
-        return true;
-      }
+
       const compact = $("quickAdjust");
       if (compact?.getAttribute("aria-expanded") === "true") {
         compact.click();
@@ -1717,7 +1839,14 @@ if (!document.currentScript?.dataset.expired) {
   resetPay();
   render();
   showTab(ui.startup(), true);
-  setupReady.then(ui.mountBack);
+  window.FieldUsage.note("begin");
+  if (performance.now() > 3000) window.FieldUsage.note("slow_start");
+  setupReady.then(()=>{
+    ui.mountBack();
+    window.FieldFamily.start();
+    ui.familyLink();
+    window.addEventListener("hashchange",ui.familyLink);
+  });
   offerDrafts();
   checkSendReminder(true);
   window.addEventListener("storage", (event) => {

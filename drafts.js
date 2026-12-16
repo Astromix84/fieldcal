@@ -252,6 +252,7 @@ if (!document.currentScript?.dataset.expired) {
               )
             )
               return;
+            window.FieldUsage.note("draft_drop");
             erase(item);
             detach(item);
             sync();

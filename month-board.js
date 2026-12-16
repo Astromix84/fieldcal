@@ -74,6 +74,33 @@ if (!document.currentScript?.dataset.expired) {
       }
       return { records, trip, type, tag, warning, payCount: pays.get(iso) || 0 };
     }
+    function nextSiteButton(stay, fromList = false) {
+      const next = schedule.get(stay.end)?.trips?.find((row) =>
+        row.id !== stay.id && row.start === stay.end && row.end > stay.end);
+      if (next) {
+        if (!fromList && selected === stay.end) return "";
+        return `<button type="button" class="stay-next" data-linked="${esc(next.id)}" ${fromList ? 'data-act="linked"' : ""}>
+          <span data-destination>다음 현장 · ${esc(next.site || next.city || fmt(next.start))}</span>
+          <span>보기 ${window.fieldIcon("ChevronRight", 17)}</span>
+        </button>`;
+      }
+      const action = fromList ? 'data-act="next"' : `data-next="${esc(stay.id)}"`;
+      return `<button type="button" class="stay-next" ${action}>
+        <span>다음 현장 추가</span>
+        <span>${esc(fmt(stay.end))}부터 ${window.fieldIcon("ChevronRight", 17)}</span>
+      </button>`;
+    }
+    function showLinked(id) {
+      const stay = state.stays.find((row) => row.id === id);
+      if (!stay || !validDate(stay.start)) return;
+      month = stay.start.slice(0, 7);
+      selected = stay.start;
+      render();
+      const panel = $("calDayDetail");
+      const row = [...panel.querySelectorAll("[data-edit]")].find((el) => el.dataset.edit === id);
+      (row || panel).focus({ preventScroll: true });
+      (row || panel).scrollIntoView({ block: "center", behavior: "instant" });
+    }
     function detail() {
       const panel = $("calDayDetail"),
         day = cells.get(selected);
@@ -82,6 +109,8 @@ if (!document.currentScript?.dataset.expired) {
         panel.replaceChildren();
         return;
       }
+      const oneStay = day.records.length === 1;
+      const addPay = `<button class="btn small" type="button" data-pay>${fmt(selected)} 지출 추가</button>`;
       const lines = day.records.map((stay) => {
         const trip = stay.kind === "출장";
         const place = trip
@@ -94,7 +123,16 @@ if (!document.currentScript?.dataset.expired) {
         const info = trip ? [hours, meals && "포함된 식사 " + meals].filter(Boolean).join(" · ") : "";
         return `<p><span class="pill ${trip ? "blue" : stay.kind === "재택" ? "ok" : "gray"}">${esc(stay.kind)}</span> ${period(stay.start, stay.end)} ${place}</p>
         ${info ? `<p>${fmt(selected)} · ${info}</p>` : ""}
-        <div class="row"><button class="btn small" type="button" data-edit="${esc(stay.id)}">${day.records.length > 1 ? esc(stay.site || stay.kind) : "일정"} 수정</button>${trip ? `<button class="btn small tint" type="button" data-extend="${esc(stay.id)}">마지막 날 변경</button><button class="btn small" type="button" data-move="${esc(stay.id)}">일정 전체 옮기기</button><button class="btn small" type="button" data-next="${esc(stay.id)}">${fmt(stay.end)}부터 다음 현장 추가</button>` : ""}</div>`;
+        <div class="row day-actions">
+          <button class="btn small" type="button" data-edit="${esc(stay.id)}">${oneStay ? "일정" : esc(stay.site || stay.kind)} 수정</button>
+          ${oneStay ? addPay : ""}
+          ${trip ? `<details class="date-options">
+            <summary>기간 변경</summary>
+            <div class="row"><button class="btn small" type="button" data-extend="${esc(stay.id)}">마지막 날 변경</button>
+            <button class="btn small" type="button" data-move="${esc(stay.id)}">일정 전체 옮기기</button></div>
+          </details>
+          ${nextSiteButton(stay)}` : ""}
+        </div>`;
       });
       const unknown = day.records.length === 1 && day.records.find(needsHours);
       const quick = unknown
@@ -128,9 +166,10 @@ if (!document.currentScript?.dataset.expired) {
       const showList = state.stays.length && !state.editStay && $("fStay").hidden;
       panel.innerHTML = `<div class="cal-detail-head"><h3>${fmt(selected)} 일정</h3><button class="cal-detail-close" data-close type="button" aria-label="${showList ? "일정 요약 닫고 목록 보기" : "일정 요약 닫기"}">${showList ? '<span class="all-stays">목록 보기</span>' : "×"}</button></div>
       ${day.warning ? `<p class="cal-day-warning">${day.warning}${progress}</p>` : ""}${quick}${lines.join("")}
-      ${day.payCount ? `<p>지출 기록 ${day.payCount}건</p>` : ""}${payments}<div class="row"><button class="btn small" type="button" data-pay>${fmt(selected)} 지출 추가</button>
+      ${day.payCount ? `<p>지출 기록 ${day.payCount}건</p>` : ""}${payments}
+      ${!oneStay || canMoveHere || canEndHere ? `<div class="row">${oneStay ? "" : addPay}
       ${canMoveHere ? `<button class="btn small main" type="button" data-draft-move="${selected}">이 날로 이동</button>` : ""}
-      ${canEndHere ? `<button class="btn small main" type="button" data-draft-end="${selected}">${fmt(selected)}을 마지막 날로</button>` : ""}</div>`;
+      ${canEndHere ? `<button class="btn small main" type="button" data-draft-end="${selected}">${fmt(selected)}을 마지막 날로</button>` : ""}</div>` : ""}`;
     }
     function setDraftRange(start, end, { active = true, jumpMonth = false } = {}) {
       draft = { start: start || "", end: end || start || "", active: Boolean(active && validDate(start)) };
@@ -461,6 +500,7 @@ if (!document.currentScript?.dataset.expired) {
       else if (b.dataset.move) editStay(b.dataset.move, "move");
       else if (b.dataset.bill) editPayment(b.dataset.bill);
       else if (b.dataset.edit) editStay(b.dataset.edit);
+      else if (b.dataset.linked) showLinked(b.dataset.linked);
       else if (b.dataset.next) nextFrom(b.dataset.next);
       else if (b.hasAttribute("data-pay")) openPayForDate(selected);
       else if (b.dataset.draftMove) newStay(b.dataset.draftMove, b.dataset.draftMove);
@@ -565,6 +605,8 @@ if (!document.currentScript?.dataset.expired) {
       }
     };
     return {
+      nextSiteButton,
+      showLinked,
       get visibleMonth() {
         return month;
       },

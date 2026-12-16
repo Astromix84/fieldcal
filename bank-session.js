@@ -68,8 +68,16 @@ if (!document.currentScript?.dataset.expired) {
       $(id + "Fixes").replaceChildren();
       $(id + "Fixes").hidden = true;
     }
-    function repairFiles(id, files, indices, version) {
-      const box = $(id + "Fixes");
+    function repairFiles(id, files, indices, version, optional = false) {
+      const host = $(id + "Fixes");
+      const box = optional ? document.createElement("details") : host;
+      if (optional) {
+        const summary = document.createElement("summary");
+        summary.textContent = "한 파일만 바꾸거나 빼기";
+        box.append(summary);
+        host.append(box);
+        host.hidden = false;
+      }
       for (const index of indices) {
         const file = files[index],
           group = document.createElement("div");
@@ -86,7 +94,7 @@ if (!document.currentScript?.dataset.expired) {
         const title = id.slice(1) + " " + (files.length > 1 ? index + 1 + "번째 " : "") + file.name;
         button.textContent = files.length === 1 ? "이 파일 다시 선택" : "이 파일만 다시 선택";
         button.setAttribute("aria-label", title + " " + button.textContent);
-        button.setAttribute("aria-describedby", id + "Problem");
+        if (!optional) button.setAttribute("aria-describedby", id + "Problem");
         if (files.length > 1) {
           const label = document.createElement("span");
           label.textContent = index + 1 + ". " + file.name;
@@ -112,7 +120,7 @@ if (!document.currentScript?.dataset.expired) {
           remove.className = "btn small";
           remove.setAttribute("aria-label", title + " 이 파일만 빼기");
           remove.textContent = "이 파일만 빼기";
-          remove.onclick = () => update(null);
+          remove.onclick = () => { window.FieldUsage.note("file_remove"); update(null); };
           group.append(remove);
         }
         box.append(group);
@@ -173,7 +181,9 @@ if (!document.currentScript?.dataset.expired) {
       }
       if (version !== fileVersion) return [];
       showFileState(id, files, problem);
+      if (problem) window.FieldUsage.note("file_failed");
       if (problem) repairFiles(id, files, invalid.length ? invalid : files.map((_, i) => i), version);
+      else if (files.length > 1) repairFiles(id, files, files.map((_, i) => i), version, true);
       if (move) $(id + "Move").hidden = false;
       return problem && !move ? (invalid.length ? invalid : files.map((_, i) => i)) : [];
     }
@@ -293,7 +303,7 @@ if (!document.currentScript?.dataset.expired) {
             const n = slotFiles(id).length - reports[i].length,
               note = $(id + "Retention");
             note.hidden = !n;
-            note.textContent = n ? "이 탭에 " + n + "개 보관됨" : "";
+            note.textContent = n ? "선택 " + slotFiles(id).length + "개 중 정상 파일 " + n + "개 보관됨" : "";
             note.classList.remove("file-error");
           }
         } else if (count)

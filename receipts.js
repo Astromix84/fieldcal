@@ -41,7 +41,7 @@ if (!document.currentScript?.dataset.expired) {
       "영수증 사진",
       `<div class="photo-stage" tabindex="0"><img alt="영수증" hidden><p role="status"></p></div>
     <div class="photo-tools"><button data-photo-prev type="button">이전</button><button data-zoom type="button" aria-pressed="false">확대</button><button type="button" data-photo-next>다음</button></div>
-    <div class="photo-tools" id="photoEdit"><button type="button" data-photo-replace>다른 사진으로 교체</button><button type="button" data-photo-remove>사진 삭제</button></div>`,
+    <div class="photo-tools" id="photoEdit"><button type="button" data-photo-replace>다른 사진으로 교체</button><button type="button" data-photo-remove>이 기록에서 빼기</button></div>`,
     );
     const busy = makeDialog("photoProgress", "사진을 보관하고 있어요", '<p role="status"></p>');
     busy.querySelector("button").hidden = true;
@@ -130,6 +130,25 @@ if (!document.currentScript?.dataset.expired) {
       slot.append(wrap);
       const strip = wrap.querySelector(".photo-strip"),
         message = wrap.querySelector("p");
+      const restore = document.createElement("button");
+      restore.className = "btn small tint";
+      restore.type = "button";
+      restore.dataset.restorePhoto = "";
+      restore.textContent = "뺀 사진 되돌리기";
+      restore.hidden = true;
+      wrap.append(restore);
+      let previous = null;
+      restore.onclick = () => {
+        if (!previous || pending) return;
+        const { id, index } = previous;
+        previous = null;
+        restore.hidden = true;
+        if (!ids.includes(id)) ids.splice(index, 0, id);
+        render();
+        changed();
+        window.FieldUsage.note("photo_undo");
+        strip.children[index]?.focus();
+      };
       let ids = [],
         cycle = 0,
         renderId = 0;
@@ -191,6 +210,9 @@ if (!document.currentScript?.dataset.expired) {
                 ids[index] = id;
                 viewer.close();
               } else ids.push(id);
+              previous = null;
+              restore.hidden = true;
+              window.FieldUsage.note("photo_added");
               protect(true);
               render();
               changed();
@@ -202,6 +224,7 @@ if (!document.currentScript?.dataset.expired) {
           pending = false;
           busy.close();
           if (warnings.size && cycle === original) {
+            window.FieldUsage.note("photo_failed");
             if (index >= 0 && viewer.open) viewer.close();
             message.textContent = Array.from(warnings).join(" ");
             message.scrollIntoView({ block: "nearest" });
@@ -259,6 +282,8 @@ if (!document.currentScript?.dataset.expired) {
         },
         set(next = []) {
           cycle++;
+          previous = null;
+          restore.hidden = true;
           message.textContent = "";
           ids = store.validRefs(next) ? next.slice() : [];
           if (gallery === editor && viewer.open) viewer.close();
@@ -269,6 +294,9 @@ if (!document.currentScript?.dataset.expired) {
           replace.click();
         },
         remove(i) {
+          window.FieldUsage.note("photo_removed");
+          previous = { index: i, id: ids[i] };
+          restore.hidden = false;
           ids.splice(i, 1);
           message.textContent = "";
           render();
@@ -332,8 +360,17 @@ if (!document.currentScript?.dataset.expired) {
       try {
         await verify(ids);
         await put("pays", row, { expected: bankRow });
+        window.FieldUsage.note("photo_saved");
         bank.close();
-        toast(ids.length ? "영수증 사진을 저장했어요." : "영수증 사진을 뺐어요.");
+        const item = [...$("payList").querySelectorAll("[data-id]")].find((el) => el.dataset.id === row.id);
+        if (item) {
+          const state = document.createElement("p");
+          state.className = "sub record-meta";
+          state.setAttribute("role", "status");
+          item.querySelector("summary").after(state);
+          state.textContent = ids.length ? "영수증 사진 " + ids.length + "장 저장됨" : "이 기록에서 사진을 뺐어요.";
+          item.querySelector("[data-act=bankPhotos]")?.focus({ preventScroll: true });
+        }
       } catch (error) {
         $("bankPhotoError").textContent = error.message;
       } finally {

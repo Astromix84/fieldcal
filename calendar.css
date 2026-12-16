@@ -686,23 +686,35 @@ a.btn:hover {
   font-size: 0.90625rem;
 }
 .confirm {
-  order: 10;
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
   gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+.confirm .btn { min-height: var(--target); white-space: nowrap; padding-inline: 0.625rem; }
+.confirm .btn:not(.danger) { background: var(--subtle); color: var(--ink); }
+.removal-impact {
+  font-size: 0.875rem;
+  color: var(--ink2);
+  margin: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-bottom: calc(var(--nav-height) + 20px);
+}
+.removed-record {
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border-radius: var(--radius-field);
-  background: var(--bad-bg);
-  color: var(--bad-ink);
-  font-size: 0.84375rem;
-  font-weight: 700;
-}
-.confirm .btn:not(.danger) {
+  gap: var(--space-2);
+  padding: var(--inside);
+  margin-block: var(--space-2);
+  border-radius: var(--radius-panel);
   background: var(--card);
-  color: var(--ink);
+  scroll-margin-block: calc(var(--nav-height) + 20px);
 }
+.removed-record span { flex: 1 1 8rem; overflow-wrap: anywhere; line-height: 1.5; }
+.removed-record .btn { margin-inline-start: auto; }
 .amt {
   font-weight: 800;
   font-size: 1.03125rem;
@@ -1174,7 +1186,14 @@ button.route-line + .route-line {
   background: var(--warn-bg);
   color: var(--warn-ink);
 }
-.file-repairs > div {
+.file-repairs summary {
+  min-height: var(--target);
+  padding-block: 0.7rem;
+  font-size: 0.91rem;
+  color: var(--blue-ink);
+  cursor: pointer;
+}
+.file-repairs > div, .file-repairs details > div {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

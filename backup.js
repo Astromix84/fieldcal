@@ -893,13 +893,33 @@ if (!document.currentScript?.dataset.expired) {
     }
     function setRestoring(busy) {
       $("doRestore").disabled = busy;
+      $("undoRestore").disabled = true;
       $("restoreFile").disabled = busy;
       document.querySelector('[data-pick="restoreFile"]').disabled = busy;
       if (!busy) renderLastSend();
     }
+    $("undoRestore").onclick = async () => {
+      if ($("undoRestore").disabled) return;
+      setRestoring(true);
+      try {
+        const checkpoint = readDeviceSettings(recoveryKey);
+        const result = await restoreCheckpoint(checkpoint.undoToken);
+        $("restoreDone").textContent = result.error || result.settings;
+        if (!result.error) {
+          $("restoreFileN").textContent = "선택된 파일 없음";
+          window.FieldUsage?.note("restore_undo");
+        }
+      } catch (error) {
+        $("restoreDone").textContent = error.message;
+      } finally {
+        setRestoring(false);
+        $("restoreDone").focus({ preventScroll: true });
+      }
+    };
     $("doRestore").onclick = async () => {
       if ($("doRestore").disabled) return;
       setRestoring(true);
+      $("doRestore").parentElement.after($("restoreResult"));
       try {
         const r = await restoreCSVText($("restore").value);
         if (r.error) {
@@ -923,9 +943,11 @@ if (!document.currentScript?.dataset.expired) {
         files = [...input.files];
       if (!files.length || input.disabled) return;
       setRestoring(true);
+      $("restoreFile").closest(".dropzone").after($("restoreResult"));
       const status = $("restoreFileN");
       if (status) status.textContent = files.map((f) => f.name).join(", ");
       const msgs = [];
+      let failed = false;
       $("restoreDone").textContent = "백업을 확인하고 있어요.";
       try {
         for (const file of files) {
@@ -937,12 +959,14 @@ if (!document.currentScript?.dataset.expired) {
             const text = archive ? archive.text : await file.text();
             if (archive || /\.json$/i.test(file.name) || text.trimStart().startsWith("{")) {
               const res = await restoreJSONText(text, file.name, archive);
+              failed ||= !!(res.error || res.results?.some((r) => r.saveError || r.invalid));
               const parts = res.error
                 ? [res.error]
                 : [...res.results.map(formatRestoreSummary), res.settings].filter(Boolean);
               msgs.push(file.name + " · " + (parts.join("\n") || "복원할 기록과 설정이 없어요"));
             } else {
               const res = await restoreCSVText(text, file.name);
+              failed ||= !!(res.error || res.saveError || res.invalid);
               msgs.push(
                 file.name +
                   " · " +
@@ -950,10 +974,15 @@ if (!document.currentScript?.dataset.expired) {
               );
             }
           } catch (error) {
+            failed = true;
             msgs.push(file.name + " · 복원 중 오류. " + error.message);
           }
         }
         $("restoreDone").textContent = msgs.join("\n\n");
+        const picker = document.querySelector('[data-pick="restoreFile"]');
+        picker.textContent = failed ? "다시 선택" : "파일 선택";
+        window.FieldUsage?.note(failed ? "restore_failed" : "restore_complete");
+        $("restoreDone").scrollIntoView({ block: "nearest" });
       } finally {
         input.value = "";
         setRestoring(false);
@@ -1091,12 +1120,20 @@ if (!document.currentScript?.dataset.expired) {
       return changes;
     }
     function renderLastSend() {
-      let available = false;
+      let available = false, checkpoint = null;
       try {
-        const previous = readDeviceSettings(recoveryKey);
-        available = !!(previous.undoToken || previous.pays);
-      } catch {} // Invalid or inaccessible storage has no downloadable recovery file.
-      $("previousBackup").hidden = $("undoHint").hidden = !available;
+        checkpoint = readDeviceSettings(recoveryKey);
+        available = !!(checkpoint.undoToken || checkpoint.pays);
+      } catch {} // 손상된 이전 사본은 내려받지 않아요.
+      $("recoveryActions").hidden = $("previousBackup").hidden = $("undoHint").hidden = !available;
+      const canRevert = S.mode === "local" && !!checkpoint?.undoToken;
+      $("undoRestore").hidden = !canRevert;
+      $("undoRestore").disabled = $("restoreFile").disabled || !canRevert || checkpoint.after !== store.lastRecordText;
+      $("undoHint").textContent = canRevert
+        ? checkpoint.after === store.lastRecordText
+          ? "같은 기기와 브라우저에서만 복원 전으로 돌아가요. 이후 기록이 바뀌면 되돌릴 수 없어요."
+          : "복원 후 기록이 바뀌어 이전 상태로 되돌릴 수 없어요."
+        : "복원 직전 기록은 파일을 받아 확인할 수 있어요.";
       const attached = photos.count(S.pays) > 0;
       photoYears();
       $("sendMoreDetails").querySelector("summary").textContent = attached
@@ -1122,11 +1159,8 @@ if (!document.currentScript?.dataset.expired) {
         $(id).classList.toggle("export-btn", !csvShare);
       }
       $("sendHint").textContent =
-        (attached
-          ? "영수증 사진과 저장한 일정·지출·자동 분류 설정·환율을 ZIP 하나에 담아요."
-          : "저장한 일정·지출·자동 분류 설정·환율을 담아요.") +
-        " 초안과 통장 원본 파일은 제외돼요." +
-        (share ? " 공유할 상대를 확인해 주세요." : "");
+        (attached ? "사진·일정·지출·자동 분류 설정·환율 포함" : "일정·지출·자동 분류 설정·환율 포함") +
+        " · 초안과 통장 원본 파일 제외" + (share ? ". 공유할 상대를 확인해 주세요." : "");
       const status = $("lastSendStatus");
       try {
         const history = readDeviceSettings(sendHistoryKey),

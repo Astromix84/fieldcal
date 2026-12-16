@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="현장 달력">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="teal-192.png">
-<meta name="fieldcal-release" content="151c238d9cda">
+<meta name="fieldcal-release" content="f0c157bce987">
 </head>
 <body>
 <header class="top">
@@ -98,7 +98,9 @@
   <button class="btn tint full" type="button" id="downloadOriginal" hidden>복구용 원본 받기</button>
   <form method="dialog" class="row"><button class="btn" autofocus>닫기</button><button class="btn main" value="backup">백업·복원 열기</button></form>
 </dialog>
+<h2 id="draftTitle" hidden>이어서 쓸 지출을 고르세요</h2>
 <div id="resumeDraft" hidden></div>
+<button type="button" id="newFromDraft" class="btn tint" hidden>새 지출 적기</button>
 <div class="inapp-warn" id="inappWarn" role="alert" hidden></div>
 <section id="tab-start" class="welcome" aria-label="사용 방식 선택" hidden>
   <h2>이 기기에서<br>무엇을 자주 하세요?</h2>
@@ -136,9 +138,9 @@
     </div>
     <div id="calDraftBar" hidden>
       <span id="calDraftText" role="status"></span>
+      <button type="button" id="calDraftClear" aria-label="선택 해제">×</button>
       <div class="row">
         <button id="blankPayment" class="btn small" type="button">지출 추가</button><button class="btn small tint" type="button" id="calGoForm">일정 입력</button>
-        <button type="button" id="calDraftClear" aria-label="선택 해제">×</button>
       </div>
     </div>
     <div class="row" id="calHomeActions" hidden><button class="btn main" id="calHomeSave" type="button" disabled>선택한 0일 재택 저장</button><button class="btn" type="button" id="calHomeCancel">취소</button></div>
@@ -264,7 +266,7 @@
       <div class="full"><label for="p5"></label><input id="p5" list="merchants" name="merchant" autocomplete="off" required><datalist id="merchants"></datalist><datalist id="personalMerchants"></datalist><datalist id="refundMerchants"></datalist></div>
       <div class="full" data-business><label for="p6" id="costQuestion"></label>
         <div class="pay-cats" role="group" aria-labelledby="costQuestion">
-          <button type="button" class="pay-cat" data-pay-cat="교통" aria-pressed="true">교통</button>
+          <button type="button" class="pay-cat" data-pay-cat="교통" aria-pressed="false">교통</button>
           <button type="button" class="pay-cat" data-pay-cat="숙박" aria-pressed="false">숙박</button>
           <button type="button" class="pay-cat" data-pay-cat="본인 식사" aria-pressed="false">내 식사비</button>
           <button type="button" class="pay-cat" data-pay-cat="장비·소모품" aria-pressed="false">장비·소모품</button>
@@ -272,7 +274,7 @@
           <button type="button" class="pay-cat" data-pay-cat="기타" aria-pressed="false">기타</button>
           <button type="button" class="pay-cat" id="payOtherCat" aria-expanded="false">더 보기 ▾</button>
         </div>
-        <select hidden id="p6" name="cat"><option>교통</option><option>숙박</option><option value="거래처 접대">거래처 식사·접대</option><option value="본인 식사">내 식사비</option><option>장비·소모품</option><option>통신</option><option>소프트웨어</option><option>교육·자격</option><option>세무·회계</option><option value="업무보험">업무용 보험</option><option>기타</option></select>
+        <select hidden id="p6" name="cat"><option value="">비용 선택</option><option>교통</option><option>숙박</option><option value="거래처 접대">거래처 식사·접대</option><option value="본인 식사">내 식사비</option><option>장비·소모품</option><option>통신</option><option>소프트웨어</option><option>교육·자격</option><option>세무·회계</option><option value="업무보험">업무용 보험</option><option>기타</option></select>
         <div id="transportField" hidden>
           <label for="pTransport">교통수단</label>
           <select id="pTransport" name="transport"><option value="">선택 안 함</option></select>
@@ -323,16 +325,16 @@
 
 <section id="tab-send" hidden>
   <div class="backup-switch" role="group" aria-label="백업과 복원 바로가기">
-    <button type="button" class="btn" data-backup-to="backupCreate">백업</button>
-    <button type="button" class="btn tint" data-backup-to="backupImport">복원</button>
+    <button type="button" class="btn" data-backup-to="backupCreate">백업으로 이동</button>
+    <button type="button" class="btn" data-backup-to="backupImport">복원으로 이동</button>
   </div>
   <div class="card" id="backupCreate" tabindex="-1">
     <h2>전체 기록 백업</h2>
     <p id="backupScope"></p>
     <strong id="fullStatus"></strong>
     <p id="lastSendStatus" class="hint" role="status"></p>
-    <button class="btn main export-btn" type="button" id="dlAll" aria-describedby="sendHint">전체 백업 파일 받기</button>
     <p class="note" id="sendHint"></p>
+    <button class="btn main export-btn" type="button" id="dlAll" aria-describedby="sendHint">전체 백업 파일 받기</button>
     <details id="sendMoreDetails" class="mini-help">
       <summary>필요한 자료만 받기</summary>
       <div id="exportPhotos" hidden>
@@ -362,6 +364,14 @@
         <span class="file-name" aria-live="polite" id="restoreFileN">선택된 파일 없음</span>
       </div>
     </div>
+    <div id="restoreResult">
+      <p class="done" id="restoreDone" role="status" tabindex="-1"></p>
+      <div class="row" id="recoveryActions" hidden>
+        <button type="button" class="btn tint" id="undoRestore" aria-describedby="undoHint" hidden>복원 전으로</button>
+        <button type="button" class="btn small" id="previousBackup" aria-describedby="undoHint" hidden>되돌리기용 파일 받기</button>
+      </div>
+      <p id="undoHint" class="sub-hint" hidden>마지막 복원 직전의 일정과 지출만 되돌려요. 이후 기록이 바뀌면 되돌릴 수 없어요.</p>
+    </div>
     <div class="divider">또는 텍스트 직접 붙여넣기</div>
     <textarea id="restore" aria-label="복사한 일정 또는 지출"></textarea>
     <div class="row"><button class="btn" type="button" id="doRestore">붙여넣은 내용 불러오기</button></div>
@@ -371,9 +381,6 @@
       <div id="restoreFields"></div>
       <div class="row"><button type="button" class="btn main" id="applyRestoreChoice">선택한 값 적용</button><button type="button" class="btn" id="skipRestoreChoice">기존 설정·환율 유지</button></div>
     </div>
-    <p class="done" id="restoreDone" role="status"></p>
-    <button type="button" class="btn small" id="previousBackup" aria-describedby="undoHint" hidden>되돌리기용 파일 받기</button>
-    <p id="undoHint" class="sub-hint" hidden>같은 기기와 브라우저에서 이 파일을 불러오면 마지막 복원 전의 일정과 지출로 돌아가요. 설정과 환율은 유지돼요. 복원 뒤 기록이 바뀌면 되돌릴 수 없어요.</p>
   </div>
   <div class="card">
     <h2>올해 정리</h2>
@@ -455,8 +462,9 @@
     <div class="row"><button class="btn main export-btn" type="button" id="aXlsx">엑셀 정리본 받기</button><button class="btn export-btn" type="button" id="aPhotos" hidden>업무 영수증 받기</button><button class="btn export-btn" type="button" id="aPd">출장 일당 내역 CSV (참고용)</button><p id="annualPhotoStatus" class="full" role="status" hidden></p></div>
     <section id="aApprove" aria-labelledby="aApproveTitle" hidden>
       <h3 id="aApproveTitle"></h3>
-      <p class="hint">확정한 거래만 장부용 파일에 들어가요. ‘거래별로 보기’에서 결정을 미루면 이 기기에 표시돼요.</p>
+      <p class="hint">확정한 거래만 장부용 파일에 들어가요.</p>
       <div id="aApproveGroups"></div>
+      <p class="hint" id="repeatScope" role="status" hidden></p>
       <button id="aApproveAll" type="button" class="btn main"></button>
     </section>
     <h3 class="file-sub" id="aCatsTitle" hidden>Sorted에 올릴 CSV</h3>

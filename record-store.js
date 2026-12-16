@@ -147,6 +147,7 @@ if (!document.currentScript?.dataset.expired) {
       if (!validRecords({ stays, pays }))
         throw Error("기록의 날짜, 금액이나 중복 여부를 확인해 주세요. 기기 기록은 그대로예요.");
       lastRecordText = writeStored(KEY, { stays, pays });
+      window.FieldFamily?.recordsChanged();
     }
     let storageProtected = false,
       protectionRequested = false;
@@ -210,6 +211,8 @@ if (!document.currentScript?.dataset.expired) {
         return withLatestRecords(() => changeRecord(col, id, obj, { ...opts, locked: true }));
       }
       if (pendingIds[col].has(id)) throw new Error("이 기록을 저장하는 중이에요. 잠시 뒤 다시 시도해 주세요.");
+      if (opts?.afterDelete !== undefined && opts.afterDelete !== lastRecordText)
+        throw Error("삭제 후 기록이 바뀌었어요. 현재 기록을 보호하기 위해 되돌리지 않았어요.");
       const current = S[col].find((row) => row.id === id);
       if (opts?.expected && !current)
         throw new Error("이미 삭제된 기록이에요. 새로 적으려면 다시 저장해 주세요.");
@@ -256,6 +259,7 @@ if (!document.currentScript?.dataset.expired) {
         if (!opts?.deferRender) render();
         if (wasEmpty || (!S.stays.length && !S.pays.length)) checkSendReminder(false);
         if (!opts?.keepAnnual) window.FieldCalAnnual?.invalidate?.();
+        return lastRecordText;
       } finally {
         pendingIds[col].delete(id);
       }
@@ -295,9 +299,10 @@ if (!document.currentScript?.dataset.expired) {
       });
     }
     async function del(col, id, opts) {
-      await changeRecord(col, id, null, opts);
+      const snapshot = await changeRecord(col, id, null, opts);
       closeDeletedEditors();
       if (!opts?.quiet) toast("삭제했어요");
+      return snapshot;
     }
     function toLocal() {
       S.mode = "local";
@@ -379,6 +384,15 @@ if (!document.currentScript?.dataset.expired) {
 
     return {
       KEY,
+      familySource(hadRecords=false) {
+        try {
+          const text=localStorage.getItem(KEY);
+          if (text === null && !lastRecordText && !hadRecords) return { stays:[], pays:[] };
+          const data=JSON.parse(text);
+          if (!validRecords(data)) throw Error("INVALID");
+          return data;
+        } catch { throw Error("INVALID"); }
+      },
       get lastRecordText() {
         return lastRecordText;
       },

@@ -621,7 +621,9 @@ if (!document.currentScript?.dataset.expired) {
       for (const section of document.querySelectorAll('main > section[id^="tab-"]'))
         section.hidden = section.id !== "tab-" + page;
       route.active = page;
+      if (page !== "pay") route.newDraft = route.pickDraft = false;
       reflect(page);
+      if (!restoring && from !== page) window.FieldUsage.note("screen");
       rememberRoute();
       render();
       if (!restoring && !back)
@@ -634,6 +636,7 @@ if (!document.currentScript?.dataset.expired) {
       return page;
     }
     function goBack() {
+      window.FieldUsage.note("back");
       cancelGesture();
       motion.settle();
       const popup = [...document.querySelectorAll("dialog[open]")].at(-1);
@@ -1123,16 +1126,19 @@ if (!document.currentScript?.dataset.expired) {
         clearSlide(g);
         if (!name || name === route.active) return;
         resumeNav();
+        window.FieldUsage.note("swipe_tabs");
         motion.switchTab(name);
         return;
       }
       const velocity = e.timeStamp - g.lastTime < 100 ? -g.step * g.velocity : 0;
       const commit = (g.month || g.target) && (g.ready || (Math.abs(g.dx) >= 48 && velocity >= 0.55));
       if (!commit) {
+        window.FieldUsage.note("swipe_cancel");
         rewind(g);
         return;
       }
       resumeNav();
+      window.FieldUsage.note(g.month ? "swipe_month" : g.step > 0 ? "swipe_forward" : "swipe_back");
       if (g.month) finishMonth(g);
       else finishPage(g);
     }
@@ -1208,8 +1214,16 @@ if (!document.currentScript?.dataset.expired) {
         ["pays", "pay"],
       ]) {
         const rows = box.querySelectorAll('[data-draft="' + col + '"]');
+        if (col === "pays") {
+          const choosing = route.active === "pay" && route.pickDraft && rows.length > 0 && !dirty.has(col);
+          if (!choosing) route.pickDraft = false;
+          $("tab-pay").classList.toggle("choosing-draft", Boolean(choosing));
+          $("newFromDraft").hidden = !choosing;
+          $("draftTitle").hidden = !choosing;
+        }
         if (!rows.length) continue;
-        for (const row of rows) row.hidden = route.active !== name || dirty.has(col);
+        for (const row of rows)
+          row.hidden = route.active !== name || dirty.has(col) || (col === "pays" && route.newDraft);
         const tab = nav.querySelector(
           '[data-tab="' +
             (name === "cal" ? parent("cal") : prefs.mode === "manage" ? "transactions" : "records") +
@@ -1267,9 +1281,7 @@ if (!document.currentScript?.dataset.expired) {
         const pay = !!$("todayBox").querySelector(".cost-box .draft-link:not([hidden])");
         const priority = work.hasAttribute("data-conflict") ? "conflict" : stay ? "stays" : pay ? "pays" : "";
         $("todayBox").dataset.priority = priority;
-        work
-          .querySelectorAll(".workset .btn[data-kind=출장]")
-          .forEach((el) => el.classList.toggle("main", !priority));
+
         const title = work.querySelector(".work-prompt");
         if (title) {
           const message =
@@ -1504,7 +1516,7 @@ if (!document.currentScript?.dataset.expired) {
             : "case";
       const existingArt = $("todayBox").querySelector(".work-art");
       const schedule = !current
-        ? `<div class="workset"><button type="button" data-kind="출장" class="btn main">출장</button><button type="button" data-kind="재택" class="btn">재택</button><button type="button" data-kind="휴무" class="btn">휴무</button></div>`
+        ? `<div class="workset"><button type="button" data-kind="출장" class="btn">출장</button><button type="button" data-kind="재택" class="btn">재택</button><button type="button" data-kind="휴무" class="btn">휴무</button></div>`
         : rows.length > 1
           ? `${transfer ? '<p class="trip-meta">' + esc((rows.find((o) => o.end === now)?.site || "이전 현장") + " → " + (current.site || "다음 현장")) + "</p>" : ""}
       <div class="workset exist"><button type="button" class="btn ${conflict ? "main" : "tint"}" data-home-review="${now}">${transfer ? "이동 일정 보기" : "겹친 일정 보기"}</button></div>`
@@ -1571,7 +1583,7 @@ if (!document.currentScript?.dataset.expired) {
     const manual = (prefix) =>
       S.pays
         .filter((r) => r.date.startsWith(prefix) && isManualPay(r))
-        .sort((a, b) => b.date.localeCompare(a.date));
+        .sort((a, b) => b.date.localeCompare(a.date) || String(b.saved || "").localeCompare(a.saved || ""));
     function metrics(prefix) {
       const counts = { trip: 0, home: 0 };
       for (const [d, e] of calendarDays(S.stays)) {
@@ -1589,14 +1601,17 @@ if (!document.currentScript?.dataset.expired) {
         ? `<p class="fineprint">직접 기록 · ${expense.label}</p><b class="figure">${esc(expense.value)}</b>${expense.detail ? '<p class="expense-math">' + esc(expense.detail) + "</p>" : ""}`
         : "";
       const list = rows.length
-        ? `<section class="panel"><div class="line-title"><h3>${Number(month.slice(-2))}월 지출 기록</h3><b>${rows.length}건</b></div>${bills(rows, true)}</section>`
+        ? `<section class="panel"><div class="line-title"><h3>${rows.length > 2 ? "최근 지출" : Number(month.slice(-2)) + "월 지출 기록"}</h3><b>${Math.min(2, rows.length)}건</b></div>${bills(rows.slice(0, 2), true)}</section>`
+        : "";
+      const earlier = rows.length > 2
+        ? `<section class="panel"><h3>앞서 쓴 지출</h3>${bills(rows.slice(2), true)}</section>`
         : "";
       $("tab-records").innerHTML =
         `<div class="page-title"><h2>내 기록</h2><button class="text-link" data-go="pay">${icon("Plus", 18)}지출 기록</button></div>
   ${draftLink("pays", "pay", "지출")}<section class="panel"><div class="month-picker"><button data-month="-1" aria-label="이전 달">${icon("ChevronLeft")}</button><strong>${esc(title)}</strong><button data-month="1" aria-label="다음 달">${icon("ChevronRight")}</button></div>
-  ${figures}${metrics(month)}</section>
+  ${figures}${metrics(month)}</section>${list}
   <div class="panel links">${link("guide", "ListChecks", "연말 정리")}${link("send", "CloudUpload", "백업·복원")}${link("transactions", "ReceiptText", "전체 거래 보기")}</div>
-  ${list}`;
+  ${earlier}`;
     }
     const yearValue = () => $("aYear").value || today().slice(0, 4);
     const output = () => window.FieldCalAnnual?.state.out;
@@ -1691,6 +1706,16 @@ if (!document.currentScript?.dataset.expired) {
     let filter = "전체",
       search = "",
       limit = 60;
+    function describe(fields, excluded) {
+      const key = (value) => String(value || "").replace(/\s/g, "").replace("직접입력", "직접기록");
+      const seen = new Set(excluded.map(key));
+      return fields.filter((value) => {
+        const k = key(value);
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      }).join(" · ");
+    }
     function forgetSearch() {
       filter = "전체";
       search = "";
@@ -1735,10 +1760,12 @@ if (!document.currentScript?.dataset.expired) {
         ["금액", t.cost],
         ["원래 금액", raw],
         ["구분", t.desc],
-        ["판정", row?.stage],
+        ["판정", row?.stage !== t.biz ? row?.stage : ""],
+        ["통장 표시", t.reference],
         ["판정 근거", row?.matchReason],
         ["교통수단", row?.transport],
-        ["메모", row?.note],
+        ["직접 쓴 메모", t.memo],
+        ["추가 설명", row?.note !== t.memo ? row?.note : ""],
         ["장부 대조", row?.inSorted],
         ["환율", row?.fxInfo],
       ].filter(([, v]) => v);
@@ -1816,14 +1843,10 @@ if (!document.currentScript?.dataset.expired) {
         ? out.rows.map((t) => ({
             date: t.when,
             merchant: t.source === "결제 메모" ? rideText(t.party || t.text) : t.party || t.text,
-            desc: [
-              t.source === "결제 메모" ? "직접 입력" : t.source,
-              t.text !== t.party ? t.text : "",
-              t.label,
-              t.stage || (pending.has(t) ? "추천" : ""),
-            ]
-              .filter(Boolean)
-              .join(" · "),
+            desc: describe([t.source === "결제 메모" ? "직접 기록" : t.source, t.label, pending.has(t) ? "추천" : ""],
+              [t.kind, t.party || t.text, t.stage]),
+            reference: t.text !== t.party && t.source !== "결제 메모" ? t.text : "",
+            memo: t.memoRef?.memo !== "연말 정리에서 표시" ? t.memoRef?.memo : "",
             biz: t.kind === "업무" && t.c > 0 ? "환불" : t.kind,
             cost: !t.c && t.orig ? flow(t.orig, t.cur) : flow(t.c / 100),
             id: t.memoRef && isManualPay(t.memoRef) && !t.bankCandidates ? t.memoRef.id : "",
@@ -1835,14 +1858,8 @@ if (!document.currentScript?.dataset.expired) {
             .map((t) => ({
               date: t.date,
               merchant: isManualPay(t) ? rideText(t.merchant) : t.merchant,
-              desc: [
-                isManualPay(t) ? "직접 입력" : "",
-                t.method,
-                category(t.cat),
-                t.memo === "연말 정리에서 표시" ? "통장 거래" : t.memo,
-              ]
-                .filter(Boolean)
-                .join(" · "),
+              desc: describe([isManualPay(t) ? "직접 기록" : "통장 거래", t.method, category(t.cat)], [t.biz, t.merchant]),
+              memo: t.memo !== "연말 정리에서 표시" ? t.memo : "",
               biz: t.biz,
               cost: recordFlow(t),
               id: isManualPay(t) ? t.id : "",
@@ -1872,7 +1889,7 @@ if (!document.currentScript?.dataset.expired) {
               (filter === "수입" && t.biz === "기타수입") ||
               (filter === "사진 있음" && t.photo) ||
               (filter === "사진 미등록" && !t.photo && ["업무", "환불"].includes(t.biz))) &&
-            [t.date, t.merchant, t.desc, t.biz, t.cost, t.original?.note].join(" ").toLowerCase().includes(q),
+            [t.date, t.merchant, t.desc, t.biz, t.cost, t.original?.note, t.memo, t.reference, t.original?.stage, t.original?.label].join(" ").toLowerCase().includes(q),
         );
         $("txCount").hidden = !results.length;
         $("txCount").textContent = results.length + "건";
@@ -1929,6 +1946,156 @@ if (!document.currentScript?.dataset.expired) {
 }
 
 ;
+/* screens/usage-settings.js */
+// 기기별로 수집을 시작·중지하고 전송할 범위를 직접 확인해요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.openUsageSettings = function (host, S, message = "") {
+    const usage = window.FieldUsage;
+    const settings = usage.preferences();
+    const { pages, actions } = window.FieldUsageSchema;
+    const view = document.createElement("section");
+    view.className = "usage";
+    host.replaceChildren(view);
+    const active = settings.enabled;
+    const sharing = window.FieldFamily.status().flags?.usage;
+    view.innerHTML = `<h3>${active ? "이 기기에서 분석 중이에요" : "앱을 쓰면서 불편한 곳을 찾아요"}</h3>
+      <p class="hint">입력한 글자·금액, 거래처 이름, 통장 파일과 사진은 담지 않아요. ${sharing ? "가족 자동 공유에 사용 분석이 포함돼요. 서버에서는 전송 후 180일이 지나면 다음 연결 때 지워요." : "직접 공유할 때만 이 기기 밖으로 나가요."}</p>
+      <div class="usage-options">
+        <label>분석 범위<select id="usageLevel">
+          <option value="flow">버튼 순서와 걸린 시간</option><option value="counts">사용 횟수만</option>
+        </select></label>
+        <label>기기 보관 기간<select id="usageDays">
+          <option value="7">최근 7일</option><option value="14">최근 14일</option><option value="30">최근 30일</option>
+        </select></label>
+      </div>
+      <p class="sub-hint" id="usageExplain"></p>
+      <button class="btn main" type="button" id="usageApply">${active ? "변경 적용" : "이 기기에서 시작"}</button>
+      <button class="btn" type="button" id="usageStop" ${active ? "" : "hidden"}>분석 중지</button>
+      <p class="done" id="usageMessage" role="status"></p>
+      <div id="usageExport" hidden>
+        <div class="line-title"><h3>공유할 내용</h3><strong id="usageTotal"></strong></div>
+        <p class="hint" id="usageDates"></p>
+        <details><summary>저장한 항목 확인</summary><div id="usagePreview"></div></details>
+        <label class="usage-optional"><input id="usageCounts" type="checkbox">현재 일정·지출 종류별 건수도 포함</label>
+        <p class="sub-hint" id="usageScope">보관 기간에 쌓인 사용 분석만 공유해요.</p>
+        <button type="button" class="btn tint" id="usageShare">사용 분석 파일 공유·저장</button>
+        <p class="done" id="usageShareStatus" role="status"></p>
+      </div>
+      <button type="button" class="text-link" id="usageClear" hidden>분석 기록 지우기</button>
+      <div id="usageRemoval" hidden>
+        <p>분석을 중지하고 ${sharing ? "이 기기와 가족 공유의 분석 기록을 지울까요? 전송을 다시 시작할 때 공유 사본도 지워요." : "이 기기의 분석 기록만 지울까요?"} 일정과 지출은 그대로예요.</p>
+        <div class="row"><button type="button" class="btn danger" id="usageErase">지우기 확인</button>
+        <button type="button" class="btn" id="usageKeep">취소</button></div>
+      </div>`;
+    const el = (id) => view.querySelector("#usage" + id);
+    const say = (text) => { el("Message").textContent = text; };
+    const reopen = (text) => {
+      if (view.isConnected) window.openUsageSettings(host, S, text);
+    };
+    el("Days").value = String(settings.days);
+    el("Level").value = settings.level;
+    function refresh() {
+      const changed = el("Level").value !== settings.level || Number(el("Days").value) !== settings.days;
+      el("Apply").hidden = active && !changed;
+      el("Explain").textContent =
+        (el("Level").value === "flow"
+          ? "사용일, 화면과 버튼 순서, 터치한 구역과 동작 사이 시간을 남겨요."
+          : "사용일과 화면·버튼별 횟수만 남겨요.") +
+        " 앱 버전과 화면 설정도 포함해요. 최대 180구간까지 보관하고 기한이 지난 자료는 앱을 열거나 사용할 때 지워요." +
+        (changed && settings.epoch ? " 범위 변경은 다음 기록부터 적용돼요. 기간을 줄이면 지난 자료가 지워져요." : "");
+    }
+    el("Days").onchange = el("Level").onchange = refresh;
+    refresh();
+    say(message);
+    el("Apply").onclick = () => {
+      try {
+        usage.configure({ enabled: true, days: Number(el("Days").value), level: el("Level").value });
+        reopen(active ? "분석 설정을 바꿨어요." : "이제 평소처럼 쓰시면 돼요.");
+      } catch { say("이 기기에 분석 설정을 저장할 수 없어요."); }
+    };
+    el("Stop").onclick = () => {
+      try {
+        usage.configure({ ...usage.preferences(), enabled: false });
+        reopen("기록을 멈췄어요. 이전 분석은 보관 기간까지 남아요.");
+      } catch { say("분석을 중지하지 못했어요. 기기의 저장 권한을 확인해 주세요."); }
+    };
+    el("Clear").hidden = !settings.epoch;
+    el("Clear").onclick = () => {
+      el("Clear").hidden = true;
+      el("Removal").hidden = false;
+      el("Keep").focus();
+    };
+    el("Keep").onclick = () => {
+      el("Removal").hidden = true;
+      el("Clear").hidden = false;
+      el("Clear").focus();
+    };
+    el("Erase").onclick = async () => {
+      el("Erase").disabled = true;
+      try {
+        await usage.erase();
+        reopen("이 기기의 사용 분석 기록을 지웠어요.");
+      } catch {
+        el("Erase").disabled = false;
+        say("지우지 못한 분석 자료가 있어요. 다시 시도해 주세요.");
+      }
+    };
+    if (!settings.epoch) return;
+    const mix = () => el("Counts").checked ?
+      usage.totals(S, window.FieldRecordValues.isManualPay) : null;
+    el("Counts").onchange = () => {
+      const n = mix();
+      el("Scope").textContent = n ?
+        "현재 기기의 전체 일정 " + n.stay + "건과 지출·통장 거래 " + n.pay + "건에서 계산한 종류·교통수단·제공 식사·사진 첨부·개인 지출 건수도 포함해요."
+        : "보관 기간에 쌓인 사용 분석만 공유해요.";
+    };
+    usage.report().then(({sessions}) => {
+      if (!view.isConnected) return;
+      if (usage.failed) say("분석 기록을 보관할 수 없어 수집을 멈췄어요. 일정과 지출은 계속 쓸 수 있어요.");
+      if (!sessions.length) return;
+      const stats = new Map(), dates = sessions.map((s) => s.day).sort();
+      let events = 0;
+      for (const session of sessions) {
+        const list = session.flow?.map(([, p, a]) => [p, a, 1]) || session.totals;
+        for (const [p, a, n] of list) {
+          const name = pages[p] + " · " + actions[a];
+          events += n;
+          stats.set(name, (stats.get(name) || 0) + n);
+        }
+      }
+      el("Total").textContent = events + "회";
+      el("Dates").textContent = (dates[0] === dates.at(-1) ? dates[0] : dates[0] + " ~ " + dates.at(-1)) +
+        (sessions.some((s) => s.flow) ? " · 순서와 시간 포함" : " · 횟수만");
+      for (const [name, n] of [...stats].sort((a,b) => b[1] - a[1])) {
+        const row = document.createElement("p");
+        row.textContent = name + " " + n + "회";
+        el("Preview").append(row);
+      }
+      el("Export").hidden = false;
+    }).catch(() => say("분석 자료를 읽을 수 없어요. 기기 저장 권한을 확인해 주세요."));
+    el("Share").onclick = async () => {
+      const status = el("ShareStatus");
+      el("Share").disabled = true;
+      try {
+        const report = await usage.report(mix());
+        const latest = usage.preferences();
+        if (!view.isConnected || !report.sessions.length || latest.epoch !== settings.epoch ||
+            latest.days !== settings.days || latest.level !== settings.level || latest.enabled !== active) {
+          reopen("분석 설정이 바뀌었어요. 다시 확인해 주세요.");
+          return;
+        }
+        status.textContent = await window.FieldCal.downloadFile(
+          "현장달력_사용분석_" + report.sessions.at(-1).day + ".json",
+          JSON.stringify(report), "application/json", { share: true });
+      } catch (error) {
+        status.textContent = error?.code === "declined" ? "공유를 취소했어요." : "분석 파일을 만들지 못했어요.";
+      } finally { el("Share").disabled = false; }
+    };
+  };
+}
+
+;
 /* screens/settings.js */
 // 설정 화면과 변경 취소·저장. 기기 설정 읽기·쓰기는 data/device-settings.js에 있어요.
 if (!document.currentScript?.dataset.expired) {
@@ -1960,6 +2127,7 @@ if (!document.currentScript?.dataset.expired) {
     temporary,
   }) {
     let setting = "";
+    const family = window.createFamilyPanel($, S);
     const { prefPages, prefLabels } = window.FieldLabels;
     const dlg = $("settingsDialog"),
       settingsBody = dlg.querySelector(".settings-body");
@@ -1968,13 +2136,13 @@ if (!document.currentScript?.dataset.expired) {
       `<label class="field-label" for="pref-${k}">${prefLabels[k]}</label><select id="pref-${k}" name="${k}">${choices[k].map(([v, name]) => `<option value="${esc(v)}" ${v === prefs[k] ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
     function settings(panel = "") {
       const oldHeight = dlg.open ? dlg.getBoundingClientRect().height : 0;
-      const backwards = !panel || (setting === "fx" && panel === "data");
+      const backwards = !panel || (["fx", "usage", "family"].includes(setting) && panel === "data");
       setting = panel;
       const parts = ["settingsMenu", "settingsForm", "settingsData", "devicePrefs"];
       const target =
         panel === "private"
           ? "settingsForm"
-          : panel === "data" || panel === "mode"
+          : ["data","mode","usage","family"].includes(panel)
             ? "settingsData"
             : panel
               ? "devicePrefs"
@@ -1985,16 +2153,23 @@ if (!document.currentScript?.dataset.expired) {
       $("settingsBack").innerHTML = icon("ChevronLeft", 24);
       if ($("appUpdateCard")) $("appUpdateCard").hidden = !!panel || !$("appUpdateCard").dataset.enabled;
       const ask = (id, name, info) => shortcut('data-setting="' + id + '"', name, prefPages[id], info);
-      if (panel === "mode") {
+      if (panel === "family") {
+        family.open();
+      } else if (panel === "usage") {
+        window.openUsageSettings($("settingsData"), S);
+      } else if (panel === "mode") {
         $("settingsData").innerHTML = '<p class="hint">모드를 바꿔도 기록은 그대로예요.</p>' + modeCards();
       } else if (panel === "data") {
         renderLastSend();
         $("settingsData").innerHTML =
           `<p class="hint">${esc($("fullStatus").textContent || $("lastSendStatus").textContent)}</p>
+      ${ask("family", "CloudUpload", family.label())}
       ${shortcut("data-storage", "Database", "저장된 기록", S.stays.length + "개 일정 · " + S.pays.length + "개 지출·거래")}
       ${shortcut('data-admin="send"', "CloudUpload", "백업·복원")}
       ${ask("fx", "Coins", "환율 확인·삭제")}
-      ${shortcut('data-admin="files"', "Files", "연말 파일 관리", "이 탭에서 파일 확인·제거")}`;
+      ${shortcut('data-admin="files"', "Files", "연말 파일 관리", "이 탭에서 파일 확인·제거")}
+      ${ask("usage", "ChartNoAxesCombined", window.FieldUsage.failed ? "분석 중단 · 저장 확인" :
+        window.FieldUsage.enabled ? (window.FieldFamily.status().flags?.usage ? "분석 중 · 가족 공유 설정됨" : "분석 중 · 이 기기에만 저장") : "꺼짐 · 공유와 관리")}`;
       } else if (panel === "defaults" || panel === "display" || panel === "fx") {
         const args =
           panel === "display" ? ["size", "theme", "motion", "haptics"] : ["method", "country", "lodging"];
@@ -2024,6 +2199,15 @@ if (!document.currentScript?.dataset.expired) {
           '<p class="err" role="alert"></p>' +
           (canSave ? '<div class="row"><button class="btn main" type="submit">저장</button></div>' : "");
         initialPrefs = readFormPrefs();
+        const form = $("devicePrefs");
+        form.oninput = panel !== "fx" ? null : () => {
+          const empty = [...form.querySelectorAll("[data-currency]")].filter((el) => !el.value.trim());
+          for (const input of form.querySelectorAll("[data-currency]"))
+            input.labels[0].textContent = input.name + (empty.includes(input) ? " · 삭제 예정" : "");
+          form.querySelector("[type=submit]").textContent = empty.length
+            ? "저장 · 환율 " + empty.length + "개 삭제"
+            : "저장";
+        };
       } else if (panel === "private") {
         $("settingsSaved").hidden = !($("pvClients").value.trim() || $("pvNames").value.trim());
       } else {
@@ -2036,7 +2220,7 @@ if (!document.currentScript?.dataset.expired) {
           ) +
           ask("defaults", "SlidersHorizontal", prefValue("method") + " · " + prefValue("country")) +
           ask("display", "Type", prefValue("size") + " · " + prefValue("theme")) +
-          ask("data", "Database", "저장된 기록, 백업, 환율, 연말 파일");
+          ask("data", "Database", window.FieldFamily.status().active ? family.label() : window.FieldUsage.enabled ? "가족 자동 공유 · 앱 사용 분석 중" : "가족 자동 공유 · 백업 · 환율 · 파일");
       }
       settingsBody.scrollTop = 0;
       if (dlg.open) {
@@ -2071,8 +2255,12 @@ if (!document.currentScript?.dataset.expired) {
           $("pvDone").textContent = "";
         } catch {}
       }
-      settings(setting === "fx" ? "data" : "");
+      settings(["fx", "usage", "family"].includes(setting) ? "data" : "");
     }
+    window.addEventListener("storage", (e) => {
+      if (dlg.open && (e.key === window.FieldKeys.usage || e.key === null) && ["data", "usage"].includes(setting))
+        settings(setting);
+    });
     $("settingsBack").onclick = () => leaveSettings(true);
     $("settingsClose").onclick = () => leaveSettings(false);
     dlg.oncancel = (e) => {
@@ -2106,13 +2294,15 @@ if (!document.currentScript?.dataset.expired) {
     $("devicePrefs").onsubmit = (e) => {
       e.preventDefault();
       const form = e.currentTarget,
-        fields = Object.fromEntries(new FormData(form));
+        fields = Object.fromEntries(new FormData(form)),
+        removed = [];
       if (setting === "fx") {
         try {
           const rates = readDeviceSettings(window.FieldKeys.rates);
           for (const [cur, s] of Object.entries(fields)) {
             const raw = s.trim();
             if (!raw) {
+              if (Object.hasOwn(rates, cur)) removed.push(cur);
               delete rates[cur];
               continue;
             }
@@ -2141,15 +2331,934 @@ if (!document.currentScript?.dataset.expired) {
       dlg.close();
       toast(
         setting === "fx"
-          ? "저장한 환율을 반영했어요. 연말 자료를 다시 계산해 주세요."
+          ? (removed.length ? removed.join(", ") + " 환율을 삭제했어요." : "환율을 저장했어요.") + " 연말 자료를 다시 계산해 주세요."
           : temporaryOnly()
             ? temporary
             : "설정을 저장했어요.",
       );
     };
 
-    return { settings, backFromSettings: () => leaveSettings(!!setting) };
+    return { settings, familyLink:family.acceptLink, backFromSettings: () => leaveSettings(!!setting) };
   };
+}
+
+;
+/* data/usage-schema.js */
+// 수집과 읽기에서 공통으로 쓰는 목록이에요. 입력값·화면 문구·기록 식별자는 받지 않아요.
+if (!document.currentScript?.dataset.expired) {
+  if (document.currentScript) document.currentScript.dataset.started = "true";
+  window.FieldUsageSchema = (() => {
+    const pages = Object.freeze({
+      start: "첫 실행", today: "오늘", cal: "달력", records: "내 기록", pay: "지출", send: "백업·복원",
+      transactions: "거래", overview: "현황", year: "연말 정리", guide: "단계별 정리", round: "거래 분류",
+      settings: "설정", trip: "출장 입력", quick: "빠른 지출", receipt: "영수증", misc: "기타",
+    });
+    const actions = Object.freeze({
+      begin: "앱 열기", resume: "다시 사용", background: "화면 떠남", screen: "화면 열기", back: "뒤로가기",
+      tab: "메뉴 누름", settings: "설정 열기", choice: "선택 창 열기", choice_close: "선택 창 닫기",
+      swipe_back: "이전 메뉴로 밀기", swipe_forward: "다음 메뉴로 밀기", swipe_month: "달력 월 넘김",
+      swipe_cancel: "밀다가 제자리", swipe_tabs: "하단 메뉴 밀기", date: "날짜 선택",
+      trip_start: "출장 시작", home: "재택", rest: "휴무", stay_edit: "일정 수정 열기",
+      trip_1: "현장 입력", trip_2: "기간 선택", trip_3: "숙소와 식사", trip_4: "저장 전 검토",
+      next_step: "다음 단계", edit_step: "이전 단계·수정", all_fields: "한 화면에서 입력",
+      meals: "식사 펼침", trip_extend: "기간 연장", trip_move: "전체 이동", trip_next: "다음 현장 추가",
+      stay_save: "일정 저장 누름", stay_saved: "일정 저장 완료", stay_edited: "일정 수정 완료",
+      stay_invalid: "일정 입력 다시 확인", stay_failed: "일정 저장 오류", stay_overlap: "일정 겹침 안내",
+      quick_transport: "교통비 시작", quick_meal: "내 식사비 시작", quick_hotel: "숙박비 시작",
+      quick_other: "기타 지출 시작", pay_start: "지출 입력 시작", pay_edit: "지출 수정 열기",
+      ride_taxi: "택시 선택", ride_train: "기차 선택", ride_air: "항공권 선택", ride_parking: "주차 선택",
+      ride_rental: "렌터카 선택", ride_other: "기타 교통 선택", quick_full: "사진·상세 입력", adjust: "결제 정보 열기",
+      adjust_close: "결제 정보 닫기", category: "비용 항목 선택", purpose: "용도 변경", method: "결제 방식 변경",
+      date_change: "날짜 바꿈", currency: "통화 변경", pay_save: "지출 저장 누름",
+      pay_saved: "지출 저장 완료", pay_edited: "지출 수정 완료", pay_undo: "지출 저장 되돌림",
+      pay_invalid: "지출 입력 다시 확인", pay_failed: "지출 저장 오류", amount_choice: "금액 확인 창",
+      duplicate_prompt: "중복 숙박비 확인", duplicate_add: "별도 결제 선택", draft_open: "초안 이어 쓰기",
+      pay_left: "지출 저장 전에 이동", trip_left: "일정 저장 전에 이동",
+      draft_drop: "초안 버리기", delete_open: "삭제·분류 해제 열기", delete_cancel: "삭제·분류 해제 취소",
+      stay_removed: "일정 삭제", pay_removed: "지출 삭제", review_removed: "분류 해제", delete_undo: "삭제 되돌림",
+      camera: "사진 촬영 선택", album: "앨범 선택", photo_added: "사진 첨부", photo_failed: "사진 첨부 주의",
+      photo_removed: "사진 빼기", photo_undo: "사진 되돌림", photo_saved: "거래 사진 저장",
+      file_pick: "파일 선택 열기", file_remove: "파일 목록에서 빼기", file_failed: "파일 다시 확인",
+      backup: "전체 백업 요청", restore_complete: "복원 처리 완료", restore_failed: "불러오기 주의", restore_undo: "복원 되돌림",
+      review_start: "정리 시작", category_needed: "비용 항목 선택 필요", list_saved: "목록 분류 저장",
+      card_saved: "카드 분류 저장", step_saved: "단계별 분류 저장", review_skip: "나중에 결정",
+      review_undo: "분류 되돌림", review_failed: "분류 저장 오류", suggestion_private: "추천을 개인으로 저장",
+      suggestion_saved: "추천 확정", repeat_opt: "다음 자동 확정 선택 변경", batch_saved: "묶음 분류 저장",
+      repeat_blocked: "연속 입력 차단", repeat_tap: "같은 조작 반복", blank_touch: "버튼 밖 터치",
+      edit_again: "같은 입력칸 재수정", pause: "선택 사이 긴 간격", slow_start: "시작 3초 이상",
+      slow_save: "저장 1초 이상", app_error: "화면 처리 오류",
+    });
+    const schema = "fieldcal-usage-v1";
+    const regions = ["", "상단", "가운데", "하단"];
+    const countKeys = ["stay", "pay", "trip", "meal", "photos", "transport", "hotel", "food", "other", "manual", "linked", "refund", "private", "taxi", "train", "flight", "parking", "rental", "miscRide"];
+    const checked = (v, options, fallback) => options.includes(v) ? v : fallback;
+    const integer = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+    function clean(row) {
+      if (!row || typeof row.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.day)) return null;
+      const result = {
+        day: row.day, build: typeof row.build === "string" && /^[\da-f]{7,16}$/.test(row.build) ? row.build : "local",
+        layout: checked(row.layout, ["compact", "phone", "wide", "desktop"], "phone"),
+        text: checked(row.text, ["normal", "large", "xlarge"], "normal"),
+        mode: checked(row.mode, ["record", "manage", "start"], "start"),
+        theme: checked(row.theme, ["light","dark"], "light"), motion: row.motion === false ? false : true,
+      };
+      if (Array.isArray(row.flow)) {
+        result.period = checked(row.period, ["새벽", "오전", "오후", "저녁"], "");
+        result.flow = [];
+        for (const entry of row.flow.slice(0, 250)) {
+          if (!Array.isArray(entry)) continue;
+          const [delta, page, action, zone] = entry;
+          if (typeof page !== "string" || typeof action !== "string" || !Object.hasOwn(pages, page) ||
+              !Object.hasOwn(actions, action) || !integer(delta, 1200)) continue;
+          result.flow.push([delta, page, action, checked(zone, regions, "")]);
+        }
+        return result.flow.length ? result : null;
+      }
+      if (!Array.isArray(row.totals)) return null;
+      result.totals = row.totals.slice(0, 250).filter((entry) => {
+        if (!Array.isArray(entry)) return false;
+        const [page, action, n] = entry;
+        return typeof page === "string" && typeof action === "string" &&
+          Object.hasOwn(pages, page) && Object.hasOwn(actions, action) && integer(n, 100000) && n;
+      }).map(([p, a, n]) => [p, a, n]);
+      return result.totals.length ? result : null;
+    }
+    function report(rows, records) {
+      // 횟수 모드는 같은 날짜와 환경끼리 합쳐 구간 순서와 첫 입력 순서도 내보내지 않아요.
+      const sessions = [], days = new Map();
+      for (const raw of rows) {
+        const item = clean(raw);
+        if (!item) continue;
+        if (item.flow) { sessions.push(item); continue; }
+        const {totals, ...meta} = item, key = JSON.stringify(meta);
+        if (!days.has(key)) days.set(key, { meta, actions: new Map() });
+        const group = days.get(key).actions;
+        for (const [p, a, n] of totals) group.set(p + "/" + a, (group.get(p + "/" + a) || 0) + n);
+      }
+      for (const key of [...days.keys()].sort()) {
+        const {meta, actions} = days.get(key);
+        const totals = [...actions.keys()].sort().map((k) => [...k.split("/"), actions.get(k)]);
+        for (let i = 0; i < totals.length; i += 250) sessions.push({ ...meta, totals: totals.slice(i, i + 250) });
+      }
+      const output = {schema, sessions};
+      if (records) output.counts = Object.fromEntries(countKeys.map((k) => [k, integer(records[k], 1e7) ? records[k] : 0]));
+      return output;
+    }
+    return Object.freeze({ schema, pages, actions, clean, report, countKeys });
+  })();
+}
+
+;
+/* data/usage.js */
+// 사용 분석은 참여한 기기에서만 시작해요. 앱 기록·초안·사진과 저장소를 분리해요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.FieldUsage = (() => {
+    const schema = window.FieldUsageSchema;
+    const key = window.FieldKeys.usage;
+    const build = document.querySelector('meta[name="fieldcal-release"]')?.content || "local";
+    const empty = () => ({ enabled: false, days: 14, level: "flow", epoch: "" });
+    function preferences() {
+      try {
+        const settings = JSON.parse(localStorage.getItem(key) || "null");
+        if (settings && [7, 14, 30].includes(settings.days) && ["flow", "counts"].includes(settings.level) &&
+            typeof settings.epoch === "string" && /^[a-f0-9]{16}$/.test(settings.epoch)) {
+          return { enabled: settings.enabled === true, days: settings.days, level: settings.level, epoch: settings.epoch };
+        }
+      } catch {}
+      return empty();
+    }
+    function dayOf(date = new Date()) {
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+    function oldest(days) {
+      const start = new Date();
+      start.setDate(start.getDate() - days + 1);
+      return dayOf(start);
+    }
+    let state = preferences(), dbPromise, batch, last = 0, queue = Promise.resolve(), fault = false;
+    function open() {
+      if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(key, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("sessions", { autoIncrement: true }).createIndex("day", "day");
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => { db.close(); dbPromise = null; };
+          resolve(db);
+        };
+        req.onerror = () => reject(req.error);
+        req.onblocked = () => reject(new Error("busy"));
+      }).catch((e) => { dbPromise = null; throw e; });
+      return dbPromise;
+    }
+    async function transaction(work) {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("sessions", "readwrite");
+        const store = tx.objectStore("sessions");
+        let result;
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error || Error("write"));
+        try { work(store, (data) => { result = data; }); }
+        catch (e) { tx.abort(); reject(e); }
+      });
+    }
+    function prune(store, current) {
+      const cutoff = oldest(current.days), today = dayOf();
+      const index = store.index("day");
+      const req = index.openKeyCursor();
+      const keys = [];
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          for (const id of keys.slice(0, Math.max(0, keys.length - 180))) store.delete(id);
+          return;
+        }
+        if (cursor.key < cutoff || cursor.key > today) store.delete(cursor.primaryKey);
+        else keys.push(cursor.primaryKey);
+        cursor.continue();
+      };
+    }
+    function cleanup() {
+      if (!state.epoch) return;
+      queue = queue.then(() => transaction((store) => prune(store, preferences()))).catch(() => { fault = true; });
+    }
+    function write(part) {
+      if (part.waiting) return;
+      part.waiting = true;
+      queue = queue.then(async () => {
+        part.waiting = false;
+        const id = await transaction((store, resolve) => {
+          const current = preferences();
+          if (!current.enabled || !current.epoch || current.epoch !== part.epoch || part.day < oldest(current.days)) return;
+          const request = store.put({ ...part.value, epoch: part.epoch }, part.id);
+          request.onsuccess = () => {
+            resolve(request.result);
+            if (!part.id) prune(store, current);
+          };
+        });
+        if (id) {
+          part.id=id;
+          window.FieldFamily?.usageChanged();
+        }
+      }).catch(() => { fault = true; });
+    }
+    const page = () => {
+      const root = document.documentElement.dataset.page;
+      if (document.getElementById("settingsDialog")?.open) return "settings";
+      if (document.querySelector("#receiptViewer[open],#bankPhotos[open]")) return "receipt";
+      if (root === "pay" && document.querySelector("#quickEntry:not([hidden])")) return "quick";
+      if (root === "cal" && document.querySelector("#fStay:not([hidden])")) return "trip";
+      return Object.hasOwn(schema.pages, root) ? root : "misc";
+    };
+    function context(day) {
+      const settings = document.documentElement.dataset;
+      const dark = settings.theme === "dark" ||
+        (settings.theme !== "light" && matchMedia("(prefers-color-scheme:dark)").matches);
+      return {
+        day, build, mode: settings.mode, text: settings.size, theme: dark ? "dark" : "light",
+        motion: settings.motion !== "off" && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+        layout: innerWidth <= 359 ? "compact" : innerWidth < 480 ? "phone" : innerWidth < 950 ? "wide" : "desktop",
+      };
+    }
+    function note(code, zone = "") {
+      if (!state.enabled || fault || !Object.hasOwn(schema.actions, code)) return;
+      try {
+        const day = dayOf(), now = performance.now();
+        const current = context(day), signature = JSON.stringify(current);
+        const gap = Math.max(0, Math.round((now - last) / 100));
+        const flow = state.level === "flow";
+        if (!batch || gap > 1200 || batch.signature !== signature || batch.size >= 240) {
+          const period = ["새벽", "오전", "오후", "저녁"][Math.floor(new Date().getHours() / 6)];
+          batch = { epoch: state.epoch, day, signature, size: 0, value: flow ?
+            { ...current, period, flow: [] } : { ...current, totals: [] } };
+        }
+        const view = page();
+        if (flow) {
+          const safeZone = ["상단", "가운데", "하단"].includes(zone) ? zone : "";
+          batch.value.flow.push([batch.size ? gap : 0, view, code, safeZone]);
+        } else {
+          const list = batch.value.totals;
+          const previous = list.find(([p,a]) => p === view && a === code);
+          if (previous) previous[2]++;
+          else list.push([view,code,1]);
+        }
+        batch.size++;
+        last = now;
+        write(batch);
+      } catch { fault = true; }
+    }
+    function init() {
+      batch = null;
+      last = 0;
+      fault = false;
+      state = preferences();
+      window.dispatchEvent(new Event("field-usage-reset"));
+      cleanup();
+    }
+    function configure({enabled, days, level}) {
+      if (![7,14,30].includes(days) || !["counts","flow"].includes(level)) throw Error("invalid setting");
+      const epoch = preferences().epoch || [...crypto.getRandomValues(new Uint8Array(8))]
+        .map((n) => n.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(key, JSON.stringify({enabled: enabled === true, days, level, epoch}));
+      init();
+      if (enabled) note("resume");
+    }
+    async function erase() {
+      // 먼저 참여 상태를 해제해야 다른 창에서 대기 중인 쓰기도 되살아나지 않아요.
+      state = empty();
+      batch = null;
+      localStorage.removeItem(key);
+      window.dispatchEvent(new Event("field-usage-erased"));
+      await queue;
+      await transaction((store) => store.clear());
+      fault = false;
+    }
+    async function report(counts) {
+      await queue;
+      const current = preferences();
+      if (!current.epoch) return schema.report([], counts);
+      const rows = await transaction((store, resolve) => {
+        prune(store, current);
+        const request = store.getAll();
+        request.onsuccess = () => resolve(request.result);
+      });
+      const cutoff = oldest(current.days), today = dayOf();
+      return schema.report(rows.filter((r) => r.epoch === current.epoch && r.day >= cutoff && r.day <= today).slice(-180), counts);
+    }
+    function totals(S, manual) {
+      const counts = Object.fromEntries(schema.countKeys.map((k) => [k, 0]));
+      for (const item of S.stays) {
+        counts.stay++;
+        if (item.kind === "출장") counts.trip++;
+        if ([item, ...Object.values(item.byDay || {})].some((x) => x?.b || x?.l || x?.d)) counts.meal++;
+      }
+      for (const item of S.pays) {
+        counts.pay++;
+        counts[manual(item) ? "manual" : "linked"]++;
+        if (item.photos?.length) counts.photos++;
+        if (item.biz === "개인") counts.private++;
+        else if (item.biz === "환불") counts.refund++;
+        else if (item.biz === "업무" && item.cat === "교통") {
+          counts.transport++;
+          const types = {택시:"taxi", 기차:"train", 항공권:"flight", 주차:"parking", 렌터카:"rental"};
+          counts[Object.hasOwn(types, item.transport) ? types[item.transport] : "miscRide"]++;
+        } else if (item.biz === "업무") counts[item.cat === "숙박" ? "hotel" : item.cat === "본인 식사" ? "food" : "other"]++;
+      }
+      return counts;
+    }
+    window.addEventListener("storage", (e) => { if (e.key === key || e.key === null) init(); });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) init(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { note("background"); batch = null; }
+      else if (state.enabled) { batch = null; note("resume"); }
+    });
+    cleanup();
+    return { note, preferences, configure, erase, report, totals,
+      get enabled() { return state.enabled && !fault; },
+      get failed() { return fault; },
+    };
+  })();
+}
+
+;
+/* data/family-wire.js */
+// 전송 대상은 공개용 앱에 고정해요. 주소나 등록 링크로 수신 키를 바꿀 수 없어요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.FieldFamilyWire = (() => {
+    const endpoint = "https://fieldcal-bridge-e871.vercel.app/api/sync";
+    const publicKey = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtE3VVoRsEv6HoNenKHhu0E9zop8nJb9d4P8KEThvD1xYHxPY-cJF4c5cEt031zvDrIuQwaWqK291Xl1b4b2LibUqaeRKU-j8ImjUkpy3Z-imZkCGDKf-7v41UZkTLjUF1eD2Hr31I8qqwJeqe6BILTaP3Blh-T3ykSPG9kt_SiBotHxOChdB4OBqYAi3jZxJKgAlAFH5lQ3g9PEZrlqU6qaZgW-fFPs9eBXSHczGwbMDLYIlcbe0A9Q5ukgBW9Z9JpQHzFL4iCfk3raRT3vt-p3UImE5S9aq0YKaG9ENS-nquD7LOM1j_s-zKnQE2Y9J24sf0NdYarKzp26eWP7JEXz_Vr0PYuaJD3KR6CqWyVJi0S-bLNS-nMG5nAPiFhj9WLpe9e8zcSJWmbgfENJo9YVy3n8mw4ct6mV-9KtLLWs4fHjcyREpbGnmdeb2X-nHvEF60pToMLtmXDaGbYCSFITpmp5To1b1Z3jvemjhZIXtSWeK4-eR-coLlZk0Lg-VAgMBAAE";
+    const utf8 = new TextEncoder();
+    const encode = (bytes) => {
+      let text = "";
+      for (let i = 0; i < bytes.length; i += 16384)
+        text += String.fromCharCode(...bytes.subarray(i, i + 16384));
+      return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    };
+    const nonce = () => encode(crypto.getRandomValues(new Uint8Array(32)));
+    const digest = async (data) => encode(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(data))));
+    let recipient;
+    async function seal(text, label) {
+      recipient ||= crypto.subtle.importKey("spki", Uint8Array.from(atob(publicKey.replace(/-/g,"+")
+        .replace(/_/g,"/")), (v) => v.charCodeAt(0)), { name:"RSA-OAEP", hash:"SHA-256" }, false, ["wrapKey"]);
+      const key = await crypto.subtle.generateKey({ name:"AES-GCM", length:256 }, true, ["encrypt"]);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const zipped = text.length > 300 && typeof CompressionStream === "function";
+      const encoding = zipped ? "gzip" : "json";
+      const plain = zipped
+        ? await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
+        : utf8.encode(text);
+      const additionalData = utf8.encode("fieldcal-v1/" + label + "/" + encoding);
+      const ct = await crypto.subtle.encrypt({ name:"AES-GCM", iv, additionalData }, key, plain);
+      const wrap = await crypto.subtle.wrapKey("raw", key, await recipient, "RSA-OAEP");
+      return {encoding, iv:encode(iv), wrap:encode(new Uint8Array(wrap)), ct:encode(new Uint8Array(ct))};
+    }
+    function project(item, fields) {
+      const result = {};
+      for (const field of fields) {
+        const value = item[field];
+        if (["string","boolean","number"].includes(typeof value)) result[field] = value;
+      }
+      return result;
+    }
+    const dayKeys = ["dayHours","b","l","d"];
+    const tripKeys = ["id","kind","country","city","site","client","start","end","lodging","memo","saved",...dayKeys];
+    const payKeys = ["id","date","merchant","amount","currency","biz","cat","method","receipt","transport",
+      "region","regionHint","vat","invoiceDate","saved","separatePayment"];
+    function isExpense(p) {
+      return ["업무","환불","개인"].includes(p.biz || "업무") &&
+        !(p.biz === "개인" && p.signedAmount > 0 && !window.FieldRecordValues.isManualPay(p));
+    }
+    function records(source, flags) {
+      const stays = flags.stays ? source.stays.map((o) => {
+        const row = project(o,tripKeys);
+        if (o.byDay) row.byDay = Object.fromEntries(Object.entries(o.byDay)
+          .filter(([d,v]) => /^\d{4}-\d\d-\d\d$/.test(d) && v && typeof v === "object")
+          .map(([day,v]) => [day,project(v,dayKeys)]));
+        return row;
+      }) : [];
+      const pays = flags.pays ? source.pays.filter(isExpense).map((o) => {
+        const row = project(o,payKeys);
+        row.biz ||= "업무";
+        row.manual = window.FieldRecordValues.isManualPay(o);
+        if (row.manual && typeof o.memo === "string") row.memo = o.memo;
+        row.photoCount = Array.isArray(o.photos) ? o.photos.length : 0;
+        return row;
+      }) : [];
+      return {v:1,stays,pays};
+    }
+    async function post(token, data) {
+      const body = JSON.stringify({v:1,...data});
+      if (body.length > 3950000) throw Error("SIZE");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(),30000);
+      try {
+        const response = await fetch(endpoint, {
+          method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer " + token},
+          cache:"no-store", credentials:"omit", redirect:"error", referrerPolicy:"no-referrer",
+          signal:controller.signal, body, keepalive:body.length < 50000,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw Error(response.status === 413 ? "SIZE" : result.error || "NETWORK");
+        if (typeof result.rev !== "string" || !/^[a-zA-Z0-9_-]{24}$/.test(result.rev)) throw Error("RESPONSE");
+        return result;
+      } finally { clearTimeout(timer); }
+    }
+    return {nonce, digest, seal, project:records, isExpense, post};
+  })();
+}
+
+;
+/* data/family-sync.js */
+// 선택한 자료만 연결된 가족 PC로 보내요.
+// 입력의 저장 작업과 분리하고 응답 확인 전에는 마지막 전송 표시를 바꾸지 않아요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.createFamilySync = function (store) {
+    const key = window.FieldKeys.family, wire = window.FieldFamilyWire;
+    const supported = location.origin === "https://astromix84.github.io" &&
+      location.pathname.startsWith("/fieldcal/") && !!globalThis.crypto?.subtle;
+    let timer, deadline = 0, running = false, repeat = false, failures = 0, message = "", lastCheck = 0;
+    const inform = () => window.dispatchEvent(new Event("field-family-state"));
+    function load() {
+      try {
+        const state = JSON.parse(localStorage.getItem(key));
+        return state && /^[\w-]{43}$/.test(state.token) && state.flags &&
+          ["usage","stays","pays"].every(k=>typeof state.flags[k] === "boolean") ? state : null;
+      } catch { return null; }
+    }
+    function persist(state) {
+      localStorage.setItem(key,JSON.stringify(state));
+      inform();
+    }
+    function forget() {
+      clearTimeout(timer);
+      deadline=0;
+      const previous=load();
+      localStorage.removeItem(key);
+      stopManagedUsage(previous);
+      inform();
+    }
+    function schedule(delay=1500) {
+      if (!supported) return;
+      const state=load();
+      if (!state || (state.paused && !state.unlink)) return;
+      if (deadline && deadline <= Date.now()+delay) return;
+      clearTimeout(timer);
+      deadline=Date.now()+delay;
+      timer=setTimeout(()=>{
+        // 네트워크 응답을 기다리며 새로 저장한 기록도 다음 전송을 예약할 수 있게 해요.
+        deadline=0;
+        sync();
+      },delay);
+    }
+    function status() {
+      const value=load();
+      let text=message;
+      if (running) text=value?.unlink ? "연결을 해제하고 있어요." : "보내는 중이에요.";
+      else if (value?.unlink) text="연결 해제 대기 중이에요. 인터넷 연결 후 앱을 열어 주세요.";
+      else if (value?.paused) text="자동 전송을 잠시 멈췄어요.";
+      else if (value && !navigator.onLine) text="인터넷에 연결되면 다시 보내요.";
+      else if (value?.code && !text) text="연결을 확인하고 있어요.";
+      else if (value && !text) text="선택한 자료를 자동으로 보내요.";
+      return {supported, active:!!value, paired:!!value && !value.code, running, text,
+        flags:value?.flags, paused:!!value?.paused, unlink:!!value?.unlink, synced:value?.synced || 0};
+    }
+    const fresh = (original) => {
+      const now=load();
+      return now && now.token===original.token && now.change===original.change;
+    };
+    function allowUsage(s) {
+      const prev=window.FieldUsage.preferences();
+      if (prev.enabled) return;
+      try {
+        window.FieldUsage.configure({...prev,enabled:true});
+        s.startedUsage=window.FieldUsage.preferences().epoch;
+      } catch {message="사용 분석을 시작하지 못했어요. 기기 저장 공간을 확인해 주세요.";}
+    }
+    function stopManagedUsage(s) {
+      if (!s?.startedUsage) return;
+      const prefs=window.FieldUsage.preferences();
+      if (prefs.enabled && prefs.epoch===s.startedUsage) {
+        try { window.FieldUsage.configure({...prefs,enabled:false}); }
+        catch {message="앱 사용 분석에서 기록 중지 상태를 확인해 주세요.";}
+      }
+      delete s.startedUsage;
+    }
+    async function transfer(force) {
+      const s=load();
+      if (!s || (s.paused && !s.unlink)) return;
+      if (!navigator.onLine) throw Error("OFFLINE");
+      if (s.unlink) {
+        if (s.code && !s.rev) {
+          // 등록 요청까지 도달하지 못했다면 기기에서 취소할 수 있어요.
+          try {s.rev=(await wire.post(s.token,{op:"status"})).rev;}
+          catch(error){if(error.message!=="DENIED")throw error;}
+        }
+        if (s.rev) await wire.post(s.token,{op:"unlink",rev:s.rev});
+        if (fresh(s)) {forget();message="연결을 끊었어요. 휴대폰의 원본은 그대로예요.";}
+        return;
+      }
+      if (s.code) {
+        const answer=await wire.post(s.token,{op:"join",code:s.code});
+        if (!fresh(s)) return;
+        s.rev=answer.rev;
+        delete s.code;
+        if (s.flags.usage) allowUsage(s);
+        persist(s);
+      }
+      const send={op:"push",rev:s.rev,flags:s.flags,days:{}};
+      const ack={records:"",days:{},generation:""};
+      const old=s.ack || {};
+      if (s.flags.stays || s.flags.pays) {
+        const source=store.familySource(s.hadRecords);
+        s.hadRecords=!!(source.stays.length || source.pays.length);
+        const data=JSON.stringify(wire.project(source,s.flags));
+        ack.records=await wire.digest(data);
+        if (ack.records!==old.records) send.records=await wire.seal(data,"records");
+      }
+      if (s.flags.usage) {
+        const prefs=window.FieldUsage.preferences();
+        if (!prefs.epoch) {
+          s.flags.usage=false;
+        } else {
+          ack.generation=send.generation=await wire.digest(prefs.epoch);
+          const groups = new Map();
+          // 분석 저장소가 잠겼을 때도 일정·지출은 보내고 기존 분석 사본은 그대로 둬요.
+          let sessions=[];
+          try { sessions=(await window.FieldUsage.report()).sessions; }
+          catch {
+            if (old.generation===ack.generation) ack.days=old.days || {};
+            message="사용 분석을 읽지 못했어요. 앱 사용 분석에서 확인해 주세요.";
+          }
+          if (window.FieldUsage.failed) message="사용 분석이 중단됐어요. 앱 사용 분석에서 확인해 주세요.";
+          for (const row of sessions) {
+            if (!groups.has(row.day)) groups.set(row.day,[]);
+            groups.get(row.day).push(row);
+          }
+          for (const [day,rows] of groups) {
+            const text=JSON.stringify(rows);
+            ack.days[day]=await wire.digest(text);
+            if (old.generation!==ack.generation || old.days?.[day]!==ack.days[day])
+              send.days[day]=await wire.seal(text,"usage/"+day);
+          }
+        }
+      }
+      if (!fresh(s)) return;
+      const changed=!!send.records || Object.keys(send.days).length>0 ||
+        old.generation!==ack.generation || old.records!==ack.records || !s.ack;
+      if (!changed && !force && Date.now()-lastCheck < 6*3600000) return;
+      const response=await wire.post(s.token,changed?send:{op:"status"});
+      if (!fresh(s)) return;
+      lastCheck=Date.now();
+      if (!changed && response.rev!==s.rev) {
+        s.rev=response.rev;
+        delete s.ack;
+        persist(s);
+        repeat=true;
+        return;
+      }
+      s.rev=response.rev;
+      s.ack=ack;
+      s.synced=response.synced;
+      persist(s);
+    }
+    async function sync(force=false) {
+      if (!supported || !load()) return;
+      if (running) {repeat=true;return;}
+      clearTimeout(timer);
+      deadline=0;
+      running=true;
+      message="";
+      inform();
+      const started=load();
+      const go=()=>transfer(force);
+      try {
+        if (navigator.locks?.request) await navigator.locks.request(key,go);
+        else await go();
+        failures=0;
+      } catch(error) {
+        const s=load();
+        if (!s || s.token!==started?.token) return;
+        if (["EXPIRED","DENIED","CODE"].includes(error.message)) {
+          message=s.unlink ? "연결이 해제됐어요." : s.code ? "코드가 만료됐거나 이미 사용됐어요. PC에서 새 코드를 받아 주세요." :
+            "PC에서 연결을 해제했어요. 다시 연결하려면 새 코드가 필요해요.";
+          forget();
+        } else if (error.message==="STALE") {
+          try {
+            const remote=await wire.post(s.token,{op:"status"});
+            if (fresh(s)) {
+              s.rev=remote.rev;delete s.ack;persist(s);
+            }
+          } catch {}
+          schedule(2300);
+        } else {
+          message=error.message==="SIZE" ? "자료가 너무 커요. 보낼 항목을 줄여 주세요." :
+            error.message==="INVALID" ? "휴대폰 기록을 먼저 확인해 주세요. 이전에 보낸 자료는 유지돼요." :
+            "전송을 마치지 못했어요. 휴대폰에 저장하고 다시 시도해요.";
+          schedule(Math.min(300000,5000*2**Math.min(6,failures++)));
+        }
+      } finally {
+        running=false;
+        if (repeat) {repeat=false;schedule(1400);}
+        inform();
+      }
+    }
+    function link(code,flags) {
+      if (!supported || load()) throw Error("연결 상태를 다시 확인해 주세요.");
+      if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) throw Error("연결 코드 16자를 확인해 주세요.");
+      message="";
+      persist({token:wire.nonce(), code, flags, change:wire.nonce(),rev:""});
+      return sync(true);
+    }
+    function edit(action,flags) {
+      const s=load();
+      if (!s) return;
+      s.change=wire.nonce();
+      if (action==="unlink") {s.unlink=true;s.paused=true;}
+      if (action==="pause") s.paused=true;
+      if (action==="resume") s.paused=false;
+      if (action==="scopes") {
+        if (flags.usage && !s.flags.usage) allowUsage(s);
+        if (!flags.usage && s.flags.usage) stopManagedUsage(s);
+        s.flags=flags;
+        delete s.ack;
+      }
+      persist(s);
+      message="";
+      if (action!=="pause") return sync(true);
+      inform();
+    }
+    function recordsChanged(){schedule(1300);}
+    function usageChanged(){schedule(45000);}
+    window.addEventListener("online",()=>schedule(100));
+    window.addEventListener("offline",inform);
+    window.addEventListener("pageshow",()=>schedule(2000));
+    window.addEventListener("storage",(e)=>{
+      if (e.key===key || !e.key) inform();
+      if (e.key===window.FieldKeys.records || e.key===window.FieldKeys.usage) schedule();
+    });
+    document.addEventListener("visibilitychange",()=>{
+      if (document.hidden) {
+        if (load()) sync();
+      } else schedule(1200);
+    });
+    const erased=()=>{
+      const s=load();
+      if (!s?.flags.usage) return;
+      s.flags.usage=false;
+      delete s.startedUsage;
+      delete s.ack;
+      s.change=wire.nonce();
+      persist(s);
+      schedule(100);
+    };
+    window.addEventListener("field-usage-erased",erased);
+    return {status,link,edit,sync,recordsChanged,usageChanged,start:()=>schedule(1600)};
+  };
+}
+
+;
+/* screens/family.js */
+// 가족 연결은 설정에서만 표시해요. 초대 링크는 전송 전에 대상과 범위를 확인하는 화면만 열어요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.createFamilyPanel = function ($, S) {
+    let invite="";
+    const sync=window.FieldFamily;
+    const fmt = new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"});
+    const names=["usage","stays","pays"];
+    function label(){
+      const s=sync.status();
+      return !s.supported ? "공개 앱에서 연결" : !s.active ? "한 번 연결하고 자동으로 보내기" :
+        s.unlink ? "연결 해제 대기" : s.paused ? "일시 중지" : s.synced ? "마지막 전송 · "+fmt.format(s.synced) : "전송 대기";
+    }
+    function open() {
+      const host=$("settingsData");
+      const s=sync.status(), inApp=/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+      if (!s.supported || inApp) {
+        host.innerHTML='<p class="hint">평소에 기록하는 현장달력 앱에서 설정 → 데이터 관리 → 가족 자동 공유를 열고 연결 코드를 입력해 주세요.</p>';
+        if(inApp && invite) {
+          const copy=document.createElement("button");
+          copy.type="button";copy.className="btn tint full";copy.textContent="연결 코드 복사";
+          copy.onclick=async()=>{
+            try{await navigator.clipboard.writeText(invite);copy.textContent="복사했어요";}
+            catch{
+              const field=document.createElement("input");
+              field.readOnly=true;field.value=invite;field.setAttribute("aria-label","연결 코드");
+              copy.replaceWith(field);field.focus();field.select();
+            }
+          };
+          host.append(copy);
+        }
+        return;
+      }
+      const view=document.createElement("section");
+      view.className="family-panel";
+      host.replaceChildren(view);
+      const before=s.flags||{usage:true,stays:true,pays:true};
+      const details=[
+        ["usage","사용 분석",window.FieldUsage.preferences().level==="flow" ? "화면·버튼 순서와 시간, 앱 버전" : "화면과 버튼별 횟수, 앱 버전"],
+        ["stays","일정 "+S.stays.length+"건","날짜·현장·숙소·식사·메모"],
+        ["pays","지출 "+S.pays.filter(window.FieldFamilyWire.isExpense).length+"건","금액·가게·개인 지출·환불·분류한 거래·메모"],
+      ];
+      view.innerHTML=`<h3>${s.active?"가족 PC와 연결":"가족 PC로 자동으로 보낼까요?"}</h3>
+        <p class="hint">선택한 자료를 암호화해 보내요. 영수증 사진과 통장 파일은 보내지 않아요.</p>
+        <div id="familyStatus" role="status"></div>
+        <fieldset ${s.unlink?"hidden":""}><legend>보낼 항목</legend>${details.map(([id,title,sub])=>
+          `<label><input type="checkbox" data-family-scope="${id}" ${before[id]?"checked":""}><span><b>${title}</b><small>${sub}</small></span></label>`).join("")}
+        </fieldset>
+        <p id="familyImpact" class="sub-hint"></p>
+        <div id="familyLink" ${s.active||invite?"hidden":""}>
+          <label class="field-label" for="familyCode">연결 코드</label>
+          <input id="familyCode" type="text" autocomplete="off" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="가족이 보낸 코드 16자">
+        </div>
+        <button id="familyApply" type="button" class="btn main">${s.active?"공유 항목 변경":"연결하고 자동으로 보내기"}</button>
+        <div class="row" id="familyControls" ${s.active?"":"hidden"}>
+          <button class="btn tint" type="button" id="familyRetry">지금 보내기</button>
+          <button class="btn" type="button" id="familyPause">${s.paused?"다시 시작":"잠시 멈추기"}</button>
+        </div>
+        <p class="err" id="familyError" role="alert"></p>
+        <details class="mini-help"><summary>보관과 삭제</summary>
+          <p class="hint">기존 일정과 지출도 포함해요. 휴대폰에서 지운 기록은 다음 전송 때 PC에서도 빠져요. 사용 분석은 전송 후 180일이 지나면 다음 연결 때 서버에서 지워요.</p>
+          <p class="hint">잠시 멈추면 이미 보낸 내용은 남아요. 해제하면 서버에 보낸 자료를 지우고, PC의 자동 사본도 다음 연결 때 지워요. 따로 저장한 파일은 남아요.</p>
+        </details>
+        <button class="text-link" type="button" id="familyDisconnect" ${s.active&&!s.unlink?"":"hidden"}>연결 해제</button>
+        <div id="familyConfirm" hidden><p>연결을 끊고 보낸 자료를 지울까요? 휴대폰의 일정과 지출은 남아요.</p>
+          <div class="row"><button class="btn danger" type="button" id="familyRemove">해제하고 지우기</button>
+          <button class="btn" type="button" id="familyCancel">취소</button></div>
+        </div>`;
+      const el=n=>view.querySelector("#family"+n);
+      el("Code").value=s.active?"":invite;
+      if(!s.active && invite && !S.stays.length && !S.pays.length){
+        el("Status").textContent="여기에는 저장한 기록이 없어요. 기존 기록이 있다면 코드를 복사해 평소 쓰는 앱에서 연결해 주세요.";
+        const copy=document.createElement("button");
+        copy.type="button";copy.className="btn tint full";copy.textContent="연결 코드 복사";
+        copy.onclick=async()=>{
+          try{await navigator.clipboard.writeText(el("Code").value);copy.textContent="복사했어요";}
+          catch{el("Link").hidden=false;el("Code").focus();el("Code").select();}
+        };
+        el("Status").after(copy);
+      }
+      const emptyWarning=el("Status").textContent;
+      const read=()=>Object.fromEntries(names.map(n=>[n,view.querySelector('[data-family-scope="'+n+'"]').checked]));
+      function reflect(){
+        const flags=read(),any=names.some(n=>flags[n]);
+        const changed=names.some(n=>flags[n]!==before[n]);
+        el("Apply").hidden=s.active&&(!changed||s.paused||!s.paired||s.unlink);
+        el("Apply").disabled=!any || s.running;
+        el("Impact").textContent=!any ? "보낼 항목을 하나 이상 골라 주세요." :
+          s.active && names.some(n=>!flags[n]&&before[n]) ? "선택을 푼 항목은 다음 연결 때 서버와 PC의 자동 사본에서도 빠져요." :
+          flags.usage&&!window.FieldUsage.enabled ? (s.active&&before.usage?"앱 사용 분석이 멈춰 있어요.":"앱 사용 분석도 이 기기에서 시작해요.") : "";
+        if (s.unlink) el("Impact").textContent="";
+      }
+      function update(){
+        const next=sync.status();
+        if (!view.isConnected || !$("settingsDialog").open) return;
+        if(next.active!==s.active || next.paired!==s.paired || next.paused!==s.paused || next.unlink!==s.unlink ||
+            names.some(k=>s.flags?.[k]!==next.flags?.[k])) {open();return;}
+        s.running=next.running;
+        el("Status").textContent=[next.text||emptyWarning,next.synced?"마지막 전송 · "+fmt.format(next.synced):""].filter(Boolean).join("\n");
+        view.querySelector("fieldset").disabled=next.paused||next.running||(next.active&&!next.paired);
+        el("Retry").disabled=next.running;
+        el("Retry").hidden=next.paused&&!next.unlink;
+        el("Retry").textContent=next.unlink||!next.paired?"다시 시도":"지금 보내기";
+        el("Pause").hidden=!next.paired||next.unlink;
+        el("Pause").disabled=next.running;
+        el("Disconnect").disabled=next.running;
+        reflect();
+      }
+      view.update=update;
+      view.querySelector("fieldset").onchange=reflect;
+      const act=async(fn)=>{
+        el("Error").textContent="";
+        try{await fn();}catch(error){el("Error").textContent=error.message.startsWith("연결")?error.message:"연결 설정을 저장할 수 없어요. 기기 저장 공간을 확인해 주세요.";}
+      };
+      el("Apply").onclick=()=>act(async()=>{
+        if (s.active) await sync.edit("scopes",read());
+        else {
+          const code=el("Code").value.toUpperCase().replace(/[-\s]/g,"");
+          const task=sync.link(code,read());
+          invite="";
+          await task;
+        }
+      });
+      el("Retry").onclick=()=>act(()=>sync.sync(true));
+      el("Pause").onclick=()=>act(()=>sync.edit(s.paused?"resume":"pause"));
+      el("Disconnect").onclick=()=>{el("Disconnect").hidden=true;el("Confirm").hidden=false;el("Cancel").focus();};
+      el("Cancel").onclick=()=>{el("Disconnect").hidden=false;el("Confirm").hidden=true;el("Disconnect").focus();};
+      el("Remove").onclick=()=>act(()=>sync.edit("unlink"));
+      el("Status").textContent=s.text||emptyWarning;
+      update();
+    }
+    window.addEventListener("field-family-state",()=>{
+      const dlg=$("settingsDialog");
+      if(!dlg.open)return;
+      const item=dlg.querySelector("[data-setting=family] small");
+      if(item)item.textContent=label();
+      if(!$("settingsData").hidden)$("settingsData").querySelector(".family-panel")?.update?.();
+    });
+    function acceptLink() {
+      const match=/^#family=([A-HJ-NP-Z2-9-]{16,20})$/i.exec(location.hash);
+      if(!match)return;
+      invite=match[1].toUpperCase().replaceAll("-","");
+      try{history.replaceState(history.state,"",location.pathname+location.search);}catch{}
+      if ($("settingsDialog").open) return;
+      $("settingsLink").click();
+      window.FieldCal.ui.settings("family");
+    }
+    return {label,open,acceptLink};
+  };
+}
+
+;
+/* ui/activation.js */
+// 한 번의 연속 터치가 새로 생긴 다음 거래나 결정 버튼에 이어지지 않게 해요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  const action = [
+    "#quickSave", "#fPay [type=submit]", "#lodgingMatch button", "[data-yes]",
+    "#aChk [data-b]", "#aChk [data-d]", "#aChk [data-x=pick]", "#aChk [data-bulk]",
+    "#aApprove button", "#tab-round [data-answer]", "#tab-round [data-guide=skip]",
+  ].join(",");
+  let last;
+  document.addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    const target = event.target.closest?.(action);
+    if (!target || event.detail === 0) { last = null; return; }
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    const repeated = last && last.target !== target && (event.pointerType !== "mouse" || event.detail > 1) &&
+      time - last.time < 380 && Math.hypot(x - last.x, y - last.y) < 26;
+    last = { x, y, time, target: repeated ? last.target : target };
+    setTimeout(() => { if (last?.time === time) last = null; }, 400);
+    if (!repeated) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    window.FieldUsage?.note("repeat_blocked");
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.repeat && ["Enter", " ", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key) &&
+        (event.target.closest(action) ||
+         (event.target.closest("#deck") && !event.target.closest("input,select,textarea")))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+}
+
+;
+/* ui/usage-events.js */
+// 화면의 정해진 기능명만 연결해요. 텍스트, 키, 숫자판, 파일, 실제 날짜는 읽지 않아요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  const usage = window.FieldUsage;
+  const controls = [
+    ["nav.tabs [data-tab]", "tab"], ["#settingsLink", "settings"],
+    ["[data-choice-for]", "choice"], ["#choiceClose", "choice_close"],
+    ["[data-kind=출장]", "trip_start"], ["[data-kind=재택]", "home"], ["[data-kind=휴무]", "rest"],
+    ["[data-date],[data-week-day]", "date"], ["[data-next-step]", "next_step"], ["[data-direct]", "all_fields"],
+    ["[data-stage]", "edit_step"], ["[data-home-extend],[data-extend]", "trip_extend"],
+    ["[data-move]", "trip_move"], ["[data-next],[data-act=next]", "trip_next"],
+    ["#stayList [data-act=edit],[data-stay-id],[data-edit]", "stay_edit"], ["#staySave", "stay_save"],
+    ["[data-today-pay]", "quick_other"], ["#blankPayment,[data-pay],[data-act=pay],#newFromDraft", "pay_start"],
+    ["[data-full]", "quick_full"], ["[data-close-fields]", "adjust_close"],
+    ["[data-pay-cat]", "category"], ["[data-bill-id],[data-fast-fix],#payList [data-act=edit]", "pay_edit"],
+    ["[data-resume]", "draft_open"], ["#quickSave,#fPay [type=submit]", "pay_save"],
+    ["[data-camera]", "camera"], ["[data-album]", "album"], ["#dlAll", "backup"],
+    ["[data-pick]", "file_pick"], ["[data-clear],#clearAnnualFiles", "file_remove"],
+    ["#aGo", "review_start"], ["[data-row-hold],[data-guide=skip]", "review_skip"],
+  ];
+  const rides = {교통:"quick_transport", "내 식사비":"quick_meal", 숙박비:"quick_hotel", 택시:"ride_taxi",
+    기차:"ride_train", 항공권:"ride_air", 주차:"ride_parking", 렌터카:"ride_rental", "기타 교통":"ride_other"};
+  function label(button) {
+    if (button.id === "quickAdjust") return button.getAttribute("aria-expanded") === "true" ? "adjust_close" : "adjust";
+    if (Object.hasOwn(rides, button.dataset.fast)) return rides[button.dataset.fast];
+    return controls.find(([selector]) => button.matches(selector))?.[1];
+  }
+  let last = 0, prior = null, changed = new WeakMap();
+  document.addEventListener("click", (event) => {
+    if (!usage.enabled || !event.isTrusted || !(event.target instanceof Element)) return;
+    const target = event.target;
+    if (target.closest("#settingsDialog, #settingsLeave, input, select, textarea, .quick-pad, [contenteditable=true]")) return;
+    const button = target.closest("button");
+    const code = button && label(button);
+    const zone = !event.detail ? "" : event.clientY < innerHeight / 3 ? "상단" :
+      event.clientY < innerHeight * 2 / 3 ? "가운데" : "하단";
+    if (code) {
+      if (prior === button && event.timeStamp - last < 500) usage.note("repeat_tap");
+      if (last && event.timeStamp - last > 20000 && event.timeStamp - last < 120000) usage.note("pause");
+      usage.note(code, zone);
+    } else if (!button && event.detail && target.closest("main") &&
+        !target.closest("a, label, [role=button], [role=tab], summary, [data-noswipe], dialog, [tabindex], [inert]")) {
+      usage.note("blank_touch", zone);
+    } else { prior = null; return; }
+    last = event.timeStamp;
+    prior = button;
+    setTimeout(() => { if (prior === button) prior = null; }, 500);
+  }, true);
+  const choices = {quickUse:"purpose",quickMethod:"method",p4:"method",p1:"date_change",s1:"date_change",
+    s2:"date_change",quickDate:"date_change",p3:"currency",quickCurrency:"currency"};
+  document.addEventListener("change", (event) => {
+    if (!usage.enabled || !event.target.closest("main") || event.target.matches("input[type=file]")) return;
+    const input = event.target;
+    if (Object.hasOwn(choices, input.id)) usage.note(choices[input.id]);
+    else if (input.matches("[name=biz]")) usage.note("purpose");
+    else if (input.matches("[data-repeat]")) usage.note("repeat_opt");
+    if (input.closest("#fPay,#fStay,#quickEntry")) {
+      if (changed.has(input)) usage.note("edit_again");
+      changed.set(input, true);
+    }
+  }, true);
+  document.addEventListener("reset", () => { changed = new WeakMap(); }, true);
+  document.getElementById("mealPicker")?.addEventListener("toggle", (e) => {
+    if (e.target.open) usage.note("meals");
+  });
+  const reset = () => { prior = null; last = 0; changed = new WeakMap(); };
+  document.addEventListener("visibilitychange", reset);
+  window.addEventListener("field-usage-reset", reset);
+  window.addEventListener("error", () => usage.note("app_error"));
+  window.addEventListener("unhandledrejection", () => usage.note("app_error"));
 }
 
 ;
@@ -2406,6 +3515,15 @@ if (!document.currentScript?.dataset.expired) {
       drawPage(route.active);
       syncDrafts();
     }
+    $("newFromDraft").onclick = () => {
+      if (!prepareDraftList("pays")) return;
+      resetPay();
+      $("paidNotice").hidden = true;
+      route.pickDraft = false;
+      route.newDraft = true;
+      syncDrafts();
+      $("p2").focus({ preventScroll: true });
+    };
     function shortcutBack(page) {
       if (page === "pay" && dirty.has("pays") && !$("fPay").hidden)
         $("fPay").scrollIntoView({ block: "start" });
@@ -2420,8 +3538,15 @@ if (!document.currentScript?.dataset.expired) {
       if (d.go) {
         const list =
           d.draftLink && $("resumeDraft").querySelectorAll('[data-draft="' + d.draftLink + '"] [data-resume]');
+        if (d.draftLink === "pays") {
+          route.pickDraft = list.length + Number(dirty.has("pays")) > 1;
+          route.newDraft = false;
+        }
         if (list?.length && dirty.has(d.draftLink)) {
-          if (prepareDraftList(d.draftLink)) navigate(d.go);
+          if (prepareDraftList(d.draftLink)) {
+            if (d.draftLink === "pays") route.pickDraft = true;
+            navigate(d.go);
+          }
           return;
         }
         const resume =
@@ -2484,7 +3609,7 @@ if (!document.currentScript?.dataset.expired) {
       resumeNav,
       reduce,
     });
-    const { settings, backFromSettings } = window.createSettingsScreen({
+    const { settings, backFromSettings, familyLink } = window.createSettingsScreen({
       $,
       choices,
       prefs,
@@ -2534,6 +3659,7 @@ if (!document.currentScript?.dataset.expired) {
       syncDrafts,
       draftSubject,
       settings,
+      familyLink,
       render,
       forgetSearch,
       icon,

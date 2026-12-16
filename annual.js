@@ -1544,13 +1544,11 @@ if (!document.currentScript?.dataset.expired) {
    같은 가맹점은 한 장으로 묶고, 결정은 목록 버튼과 같은 방식(원거래키 결제 메모)으로 저장해요. */
     const modeToggle = () =>
       `<span class="mode" role="group" aria-label="보기 방식"><button type="button" data-mode="deck" aria-pressed="${A.reviewMode !== "list"}">카드</button><button type="button" data-mode="list" aria-pressed="${A.reviewMode === "list"}">목록</button></span>`;
-    const GUESS = {
-      "물품 구매": "장비·소모품",
-      주유: "교통",
-      "숙박(호스텔)": "숙박",
-      "숙박(호스텔·레지던스)": "숙박",
-      보험: "업무보험",
-    };
+    function categoryHint(t) {
+      const type = reviewType(t);
+      if (type === "tax") return "부가세 납부";
+      return reviewCategories(type).includes(t.suggested) ? t.suggested : "";
+    }
     const CHOICE = {
       out: { right: ["업무", "업무"], left: ["개인", "개인"], extra: [["이동", "본인 이체"]] },
       in: {
@@ -1591,6 +1589,7 @@ if (!document.currentScript?.dataset.expired) {
       checked: new Set(),
       bulkCat: "",
       held: new Set(),
+      repeat: new Set(),
     };
     function reviewLabel(t) {
       const subject = t.label === "본인 이체·매출 표시 겹침" ? "내 계좌끼리 이체인지 매출인지 확인" : t.label;
@@ -1637,6 +1636,7 @@ if (!document.currentScript?.dataset.expired) {
         await calculate(current, true);
         if (current !== session.revision) return false;
         if (failure) {
+          window.FieldUsage.note("review_failed");
           $("aMsg").textContent = failure + " 저장된 거래를 기준으로 다시 표시했어요.";
           FC.toast?.(failure);
         }
@@ -1666,7 +1666,10 @@ if (!document.currentScript?.dataset.expired) {
         list = $("aApproveGroups");
       panel.hidden = !pending.length;
       list.replaceChildren();
-      if (!pending.length) return;
+      const scope = $("repeatScope");
+      scope.hidden = true;
+      scope.textContent = "";
+      if (!pending.length) { D.repeat.clear(); return; }
       const ready = (rows) => rows.filter((t) => !D.held.has(t.txKey));
       const active = ready(pending),
         held = pending.length - active.length;
@@ -1712,19 +1715,37 @@ if (!document.currentScript?.dataset.expired) {
               ) => `<div class="approve-entry" data-approve-row="${j}" data-pending-index="${positions.get(t)}">
       <span><b>${esc(t.when)}</b> · ${t.c > 0 ? "환불 " : ""}${esc(eur(Math.abs(t.c)))}€
       <small>${esc([t.party, t.text].filter(Boolean).join(" · "))}${D.held.has(t.txKey) ? " · 미뤄 둠" : ""}</small></span>
-      <button class="btn small" data-row-hold type="button">${D.held.has(t.txKey) ? "다시 포함" : "나중에 결정"}</button>
-      ${count === 1 && eligible[0] === t ? "" : `<button class="btn small" data-row-private type="button">${t.c > 0 ? "개인 입금으로" : "개인 지출로"} 저장</button>`}</div>`,
+      ${group.length > 1 ? `<button class="btn small" data-row-hold type="button">${D.held.has(t.txKey) ? "다시 포함" : "나중에 결정"}</button>` : ""}
+      ${group.length === 1 || (count === 1 && eligible[0] === t) ? "" : `<button class="btn small" data-row-private type="button">${t.c > 0 ? "개인 입금으로" : "개인 지출로"} 저장</button>`}</div>`,
             )
             .join("");
           return `<div data-approve-group="${i}"><div class="approve-info"><strong>${esc(name)}</strong><span class="pill blue">${esc(cat)}</span></div>
       <p class="approve-meta">${group.length}건 · 순액 ${esc(eur(net))}€ · ${esc(reasons)}</p>
       ${count === 1 && eligible[0].canRemember && repeatKey(eligible[0]).length <= 1024 ?
-        '<label class="repeat-choice"><input type="checkbox" data-repeat>다음부터 가맹점·계좌·적요·통화·금액이 모두 같으면 업무로 자동 확정</label>' : ""}
+        '<label class="repeat-choice"><input type="checkbox" data-repeat="' + positions.get(eligible[0]) + '">다음에도 이 가게의 계좌·적요·통화·금액이 모두 같으면 업무로 자동 확정</label>' : ""}
       ${count !== group.length ? `<p class="approve-meta">미룬 ${group.length - count}건은 묶음 처리에서 빠져요.</p>` : ""}
-      <div class="approve-actions" ${count ? "" : "hidden"}><button class="btn small ${multipleGroups ? "tint" : "main"}" type="button" data-group-action="confirm">${confirmText}</button><button class="btn small" type="button" data-group-action="personal">${count}건 개인으로 저장</button></div>
+      <div class="approve-actions" ${count || group.length === 1 ? "" : "hidden"}>
+      ${count ? `<button class="btn small ${multipleGroups ? "tint" : "main"}" type="button" data-group-action="confirm">${confirmText}</button><button class="btn small" type="button" data-group-action="personal">${count}건 개인으로 저장</button>` : ""}
+      ${group.length === 1 ? `<button class="btn small" data-row-hold type="button">${count ? "나중에 결정" : "다시 포함"}</button>` : ""}</div>
       <details ${count !== group.length ? "open" : ""}><summary>거래별로 보기</summary>${dates}</details></div>`;
         })
         .join("");
+      // 약속한 범위는 거래별로만 유지하고, 미룬 건이나 개인 거래에는 적용하지 않아요.
+      const inputs = [...list.querySelectorAll("[data-repeat]")];
+      const rowFor = (el) => pending[Number(el.dataset.repeat)];
+      function updateScope() {
+        const selected = inputs.filter((el) => el.checked).map(rowFor);
+        D.repeat = new Set(selected.map((t) => t.txKey));
+        scope.textContent = selected.length
+          ? "다음에도 자동 확정할 곳 · " + selected.map((t) => t.party || t.text).join(", ")
+          : "";
+        scope.hidden = !selected.length;
+      }
+      for (const input of inputs) {
+        input.checked = D.repeat.has(rowFor(input).txKey);
+        input.onchange = updateScope;
+      }
+      updateScope();
       panel.onclick = async (e) => {
         const button = e.target.closest("button");
         if (!button || button.disabled || D.busy || A.out?.pending !== pending) return;
@@ -1735,28 +1756,31 @@ if (!document.currentScript?.dataset.expired) {
             group = groups[i];
           const row = button.closest("[data-approve-row]");
           if (button.hasAttribute("data-row-hold")) {
-            const j = Number(row.dataset.approveRow),
+            const j = Number(row?.dataset.approveRow || 0),
               key = group[j].txKey;
             if (D.held.has(key)) D.held.delete(key);
             else D.held.add(key);
             session.guide.toggleHeld(group[j], D.held.has(key));
             showApprovals(pending);
             const updated = list.querySelector(`[data-approve-group="${i}"] [data-approve-row="${j}"]`);
-            updated.closest("details").open = true;
-            updated.querySelector("[data-row-hold]").focus({ preventScroll: true });
+            if (group.length > 1) updated.closest("details").open = true;
+            const parent = group.length === 1 ? updated.closest("[data-approve-group]") : updated;
+            parent.querySelector("[data-row-hold]").focus({ preventScroll: true });
             return;
           }
           selected = row ? [group[Number(row.dataset.approveRow)]] : ready(group);
           personal = Boolean(row) || button.dataset.groupAction === "personal";
         }
         if (!selected.length) return;
+        updateScope();
+        const remember = new Set(selected.filter((t) => !personal && t.canRemember && D.repeat.has(t.txKey)));
+
         const saved = await changeReview(async (current) => {
           const memos = selected.map((t) => {
             const cat = personal ? "개인" : byCategory.get(t.sorted);
             if (!cat) throw new Error("추천 분류를 찾지 못했어요. 분류 규칙을 확인해 주세요.");
             const memo = reviewMemo(t, null, personal ? "개인" : t.c > 0 ? "환불" : "업무", cat);
-            if (!personal && selected.length === 1 && t.canRemember &&
-              button.closest("[data-approve-group]")?.querySelector("[data-repeat]")?.checked) {
+            if (remember.has(t)) {
               memo.repeatKey = repeatKey(t);
               const now = new Date(memo.saved);
               memo.repeatAfter = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
@@ -1768,10 +1792,15 @@ if (!document.currentScript?.dataset.expired) {
           $("undoBatch").textContent = "방금 분류한 " + memos.length + "건 되돌리기";
         });
         if (saved) jump("undoBatch");
-        if (saved) FC.toast?.(`${selected.length}건을 ${personal ? "개인으로 저장" : "확정"}했어요.`);
+        if (saved) {
+          const info = remember.size ? " · 다음 자동 확정 " + remember.size + "곳" : "";
+          $("undoBatch").textContent = selected.length + "건 " + (personal ? "개인 분류" : "확정") + info + " · 되돌리기";
+          window.FieldUsage?.note(personal ? "suggestion_private" : "suggestion_saved");
+        }
       };
     }
     function reviewMemo(t, existing, biz, cat) {
+      if ((biz === "업무" || biz === "환불") && !cat) throw Error("비용 항목을 골라 주세요.");
       const saved = new Date().toISOString();
       if (existing) return { ...existing, biz, cat, saved };
       const { currency, amount } = nativeMoney(t);
@@ -1814,15 +1843,8 @@ if (!document.currentScript?.dataset.expired) {
         const t = ts[0],
           type = reviewType(t);
         if (!D.states.has(key)) {
-          const cat =
-            type === "tax"
-              ? "부가세 납부"
-              : t.suggested || GUESS[t.label.replace(" (휴무·개인 기간)", "")] ||
-                (t.c < 0 && /교통|택시|항공|기차/.test(t.label)
-                  ? "교통"
-                  : /숙박/.test(t.label)
-                    ? "숙박"
-                    : "기타");
+          const hint = categoryHint(t);
+          const cat = ts.every((row) => categoryHint(row) === hint) ? hint : "";
           D.states.set(key, { cat, order: D.next++, excluded: new Set(), later: false, parked: false });
         }
         const state = D.states.get(key);
@@ -1896,7 +1918,7 @@ if (!document.currentScript?.dataset.expired) {
     ${c ? `<p class="chosen" role="status"></p>` : ""}
     ${
       c
-        ? `<div class="row deckbtns"><button class="btn danger" type="button" data-d="left">← ${esc(ch.left[1])}</button><button class="btn" type="button" data-d="up" >나중에</button><button class="btn main" type="button" data-d="right">${esc(ch.right[1])} →</button></div>
+        ? `<div class="row deckbtns"><button class="btn" type="button" data-d="left">← ${esc(ch.left[1])}</button><button class="btn" type="button" data-d="up" >나중에</button><button class="btn" type="button" data-d="right">${esc(ch.right[1])} →</button></div>
     ${ch.extra.length ? `<div class="extra">${ch.extra.map(([v, name]) => `<button class="btn small" type="button" data-x="pick" data-v="${v}">${v === "이동" ? "내 계좌끼리 이체" : esc(name)}</button>`).join("")}</div>` : ""}`
         : ""
     }
@@ -1925,7 +1947,8 @@ if (!document.currentScript?.dataset.expired) {
           box.querySelector(".chosen").textContent = !count
             ? "거래별로 선택에서 처리할 거래를 골라 주세요."
             : (multiple ? count + "건 선택 · " + total + "€" : "") +
-              (c.type === "out" ? (multiple ? " · " : "") + "업무비 분류는 " + c.state.cat : "");
+              (c.type === "out" ? (multiple ? " · " : "") +
+                (c.state.cat ? "업무비 · " + FC.ui.category(c.state.cat) : "업무에 썼다면 비용 항목을 골라 주세요.") : "");
           for (const dir of ["left", "right"]) {
             const b = box.querySelector('[data-d="' + dir + '"]');
             const action = c.type === "out" ? (dir === "left" ? "개인 지출로" : "업무비로") : ch[dir][1];
@@ -2017,9 +2040,18 @@ if (!document.currentScript?.dataset.expired) {
         ch = cardChoice(c),
         el = document.querySelector("#deck .sw.top");
       if (!el) return;
+      const decision = dir === "pick" ? value : ch[dir]?.[0];
+      el.style.transform = "";
+      el.querySelector(".yes").style.opacity = el.querySelector(".no").style.opacity = "";
       if ((value === "환불" || (dir === "right" && ch.right[0] === "환불")) && !el.querySelector(".refundCats").open) {
         el.querySelector(".refundCats").open = true;
-        FC.toast("비용 항목을 고르고 ‘" + (dir === "right" ? "환불" : "돌려받은 돈") + "’을 다시 눌러 주세요");
+        el.querySelector(".chip")?.focus();
+        return;
+      }
+      if (["업무", "환불"].includes(decision) && !c.state.cat) {
+        $("aChk").querySelector(".chosen").textContent = "비용 항목을 먼저 골라 주세요.";
+        el.querySelector(".chip")?.focus();
+        window.FieldUsage?.note("category_needed");
         return;
       }
       const subset = c.ts.filter((t) => !c.state.excluded.has(t.txKey));
@@ -2065,6 +2097,7 @@ if (!document.currentScript?.dataset.expired) {
         FC.vibrateStep();
       });
       if (!updated) return;
+      window.FieldUsage.note(dir === "up" ? "review_skip" : "card_saved");
       if (!D.cards.length && !D.remaining) FC.toast?.("거래 분류를 마쳤어요.");
       const nextCard = document.querySelector("#deck .sw.top");
       nextCard?.focus({ preventScroll: true });
@@ -2073,7 +2106,7 @@ if (!document.currentScript?.dataset.expired) {
     async function undo() {
       const h = D.hist.at(-1);
       if (!h) return;
-      await changeReview(async (current) => {
+      return changeReview(async (current) => {
         // 일부만 되돌린 뒤 저장이 실패해도 다음 시도는 남은 거래부터 시작해요.
         while (h.done.length) {
           const { memo, previous } = h.done.at(-1);
@@ -2082,10 +2115,11 @@ if (!document.currentScript?.dataset.expired) {
           if (current !== session.revision) return;
           h.done.pop();
           if (h.move === "left") D.n.no--;
-          else D.n.yes--;
+          if (h.move === "right") D.n.yes--;
         }
-        D.states.set(h.key, h.before);
+        if (h.key) D.states.set(h.key, h.before);
         D.hist.pop();
+        window.FieldUsage.note("review_undo");
       });
     }
     document.addEventListener("keydown", (e) => {
@@ -2101,6 +2135,7 @@ if (!document.currentScript?.dataset.expired) {
       const k = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up" }[e.key];
       if (k) {
         e.preventDefault();
+        if (e.repeat) return;
         decide(k);
       } else if (e.key === "z" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
@@ -2116,6 +2151,8 @@ if (!document.currentScript?.dataset.expired) {
       reviewCategories,
       reviewType,
       reviewLabel,
+      categoryHint,
+      undo,
       modeToggle,
       syncDeck,
       drawDeck,
@@ -2156,6 +2193,8 @@ if (!document.currentScript?.dataset.expired) {
       reviewCategories,
       reviewType,
       reviewLabel,
+      categoryHint,
+      undo,
       D,
       modeToggle,
       syncDeck,
@@ -2403,7 +2442,7 @@ if (!document.currentScript?.dataset.expired) {
                 ["개인", "개인 입금", ""],
               ]
             : [
-                ["업무", "일하면서 쓴 돈", "tint"],
+                ["업무", "일하면서 쓴 돈", ""],
                 ["개인", "개인 지출", ""],
                 ["이동", "내 계좌끼리 이체", ""],
               ];
@@ -2415,8 +2454,16 @@ if (!document.currentScript?.dataset.expired) {
           choices.unshift(refund);
         }
         const categories = reviewCategories(reviewType(t));
-        return `<span class="acts"><label ${t.c > 0 ? "hidden" : ""}>${label} <select aria-label="${label}">${categories.map((c) => `<option value="${esc(c)}" ${c === t.suggested ? "selected" : ""}>${esc(FC.ui.category(c))}</option>`).join("")}</select></label>${choices.map(([value, name, cls]) => `<button type="button" class="btn small${cls ? " " + cls : ""}" data-b="${value}">${name}</button>`).join("")}</span>`;
+        return `<span class="acts"><label ${t.c > 0 ? "hidden" : ""}>${label} <select aria-label="${label}"><option value="">비용 항목 선택</option>${categories.map((c) => `<option value="${esc(c)}" ${c === categoryHint(t) ? "selected" : ""}>${esc(FC.ui.category(c))}</option>`).join("")}</select></label>${choices.map(([value, name, cls]) => `<button type="button" class="btn small${cls ? " " + cls : ""}" data-b="${value}">${name}</button>`).join("")}</span>`;
       };
+      function listResult() {
+        const recent = D.hist.at(-1);
+        if (!recent?.list) return "";
+        const memo = recent.done[0]?.memo;
+        if (!memo) return "";
+        const name = memo.biz === "업무" ? FC.ui.category(memo.cat) : memo.biz;
+        return `<div class="list-result" role="status"><span>${esc(memo.merchant)} · ${esc(name)} 저장</span><button type="button" class="btn small tint" data-list-undo>되돌리기</button></div>`;
+      }
       function renderReviewItems() {
         const q = (A.chkQuery || "").trim().toLowerCase();
         const indexed = chk
@@ -2438,7 +2485,7 @@ if (!document.currentScript?.dataset.expired) {
           const pill = t.c > 0 ? '<span class="pill blue">입금</span>' : '<span class="pill warn">확인</span>';
           const canBatch = !t.memoConflict && !t.single && t.stage !== "충돌" && t.txKey &&
             t.c < 0 && reviewType(t) === "out" && !FC.pays.some((m) => m.txKey === t.txKey);
-          return `<div class="item" data-i="${i}"><div class="item-head">${canBatch ? `<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey) ? "checked" : ""} aria-label="${esc(t.when + " " + t.party + " 선택")}">` : ""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-", "/"))}</span></div><span class="amt${t.c > 0 ? " pos" : ""}">${esc(FC.ui.flow(t.c / 100))}</span></div><span class="what"><b>${esc(t.party || t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
+          return `<div class="item" data-i="${i}"><div class="item-head">${canBatch ? `<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey) ? "checked" : ""} aria-label="${esc(t.when + " " + t.party + " 선택")}">` : ""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-", "/"))}</span></div><span class="amt${t.c > 0 ? " pos" : ""}">${esc(FC.ui.flow(t.c / 100))}</span></div><span class="what"><b tabindex="-1">${esc(t.party || t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
         });
         const remaining = indexed.length - visible.length;
         const more = remaining
@@ -2455,6 +2502,8 @@ if (!document.currentScript?.dataset.expired) {
             : "";
         const list = $("aChkList");
         if (list) {
+          const result = listResult();
+          if (result) items.splice(Math.min(items.length, D.hist.at(-1).position), 0, result);
           list.innerHTML = items.join("") + empty + more;
           list.onchange();
         }
@@ -2466,7 +2515,7 @@ if (!document.currentScript?.dataset.expired) {
         }
         if (!chk.length) {
           $("aChk").innerHTML =
-            (D.hist.length ? modeToggle() : "") +
+            listResult() + (D.hist.length ? modeToggle() : "") +
             '<button class="btn main" data-finish>분류 완료 · ' +
             (A.out.pending.length ? "추천 " + A.out.pending.length + "건 확인하기" : "검토 결과 보기") +
             "</button>";
@@ -2543,6 +2592,7 @@ if (!document.currentScript?.dataset.expired) {
             session.batch = memos;
           });
           if (ok) {
+            window.FieldUsage.note("batch_saved");
             $("undoBatch").textContent = entries.length + "건 분류 되돌리기";
             jump("undoBatch");
           }
@@ -2559,6 +2609,14 @@ if (!document.currentScript?.dataset.expired) {
           return;
         }
         if (A.reviewMode !== "list") return;
+        if (e.target.closest("button[data-list-undo]")) {
+          const last = D.hist.at(-1);
+          if (last?.list && await undo()) {
+            const item = $("aChk").querySelectorAll(".item[data-i]")[last.position];
+            item?.querySelector(".what b")?.focus({ preventScroll: true });
+          }
+          return;
+        }
         if (e.target.closest("button[data-clear-q]")) {
           A.chkQuery = "";
           const s = $("aChkFilter");
@@ -2610,32 +2668,40 @@ if (!document.currentScript?.dataset.expired) {
         const item = button.closest(".item"),
           t = chk[Number(item.dataset.i)];
         if (!t?.txKey) return;
-        if (button.dataset.b === "환불" && item.querySelector("label").hidden) {
-          item.querySelector("label").hidden = false;
+        const biz = button.dataset.b, select = item.querySelector("select");
+        if (biz === "환불" && select.closest("label").hidden) {
+          select.closest("label").hidden = false;
           button.textContent = "환불 확정";
+          select.focus();
           return;
         }
-        const prevY = typeof window.scrollY === "number" ? window.scrollY : 0;
-        const updated = await changeReview(async () => {
-          const biz = button.dataset.b,
-            cat = ["업무", "환불"].includes(biz)
-              ? item.querySelector("select").value
-              : biz === "이동"
-                ? "본인 이체"
-                : biz === "개인" && t.c < 0
-                  ? "개인"
-                  : button.textContent;
-          const previous = FC.pays.find((m) => m.txKey === t.txKey);
-          await FC.addPay(reviewMemo(t, previous, biz, cat), {
-            keepAnnual: true,
-            expected: previous,
-            expectNew: !previous,
-          });
+        if (["업무", "환불"].includes(biz) && !select.value) {
+          select.focus();
+          select.setAttribute("aria-invalid", "true");
+          select.onchange = () => {
+            select.removeAttribute("aria-invalid");
+            button.textContent = biz === "업무" ? "업무로 저장" : "환불 저장";
+          };
+          button.textContent = biz === "업무" ? "항목 선택 후 업무로 저장" : "항목 선택 후 환불 저장";
+          window.FieldUsage?.note("category_needed");
+          return;
+        }
+        const cat = ["업무", "환불"].includes(biz) ? select.value :
+          biz === "이동" ? "본인 이체" : biz === "개인" && t.c < 0 ? "개인" : button.textContent;
+        const position = [...$("aChkList").querySelectorAll(".item[data-i]")].indexOf(item);
+        const previous = FC.pays.find((m) => m.txKey === t.txKey);
+        const memo = reviewMemo(t, previous, biz, cat);
+        const updated = await changeReview(async (current) => {
+          await FC.addPay(memo, { keepAnnual: true, expected: previous, expectNew: !previous });
+          if (current === session.revision)
+            D.hist.push({ list: true, position, done: [{ memo, previous }] });
         });
         if (updated) {
-          window.scrollTo(0, prevY);
-          const left = A.out.sheets.find(([k]) => k === "확인필요")[2].length;
-          FC.toast?.(left ? `분류했어요 · 남은 확인필요 ${left}건` : "확인필요 항목을 모두 정리했어요!");
+          const result = $("aChk").querySelector(".list-result");
+          result?.scrollIntoView({ block: "nearest", behavior: "instant" });
+          const next = result?.nextElementSibling?.querySelector(".what b") || result?.querySelector("button");
+          next?.focus({ preventScroll: true });
+          window.FieldUsage?.note("list_saved");
         }
       };
       $("aOut").hidden = false;
@@ -2718,6 +2784,25 @@ if (!document.currentScript?.dataset.expired) {
         : "분류할 거래와 미확정 추천이 없어요.";
       readiness.classList.toggle("needs-review", unverified || !!checklist.length || !!A.out.summary.errors);
       $("aExportNote").textContent = exportNote;
+      readiness.querySelector(".file-fixes")?.remove();
+      if (unverified || chk.length) {
+        const options = document.createElement("div");
+        options.className = "row file-fixes";
+        function add(label, onClick) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn small";
+          button.textContent = label;
+          button.onclick = onClick;
+          options.append(button);
+        }
+        if (chk.length) add("미분류 " + chk.length + "건 보기", () => jump("aChk"));
+        if (unverified) add("장부 파일 선택", () => {
+          markStep("aYear");
+          focusFile("aSorted");
+        });
+        readiness.append(options);
+      }
       const review = uploadable.filter((t) => t.confirmed && approvalCheck(t));
       if (review.length) {
         const list = review
@@ -2860,6 +2945,7 @@ if (!document.currentScript?.dataset.expired) {
     ) {
       session.batch = [];
       $("undoBatch").hidden = true;
+      window.FieldUsage.note("review_undo");
       FC.toast("방금 한 분류를 되돌렸어요");
     }
   };
@@ -3028,6 +3114,7 @@ if (!document.currentScript?.dataset.expired) {
     D.cards = [];
     D.hist = [];
     D.states.clear();
+    D.repeat.clear();
     D.next = 0;
     D.later = 0;
     D.n = { yes: 0, no: 0 };

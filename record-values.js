@@ -8,6 +8,8 @@ if (!document.currentScript?.dataset.expired) {
     privateSettings: "fieldcal.private",
     rates: "fieldcal.fx",
     preferences: "fieldcal.device.v2",
+    usage: "fieldcal.usage.v1",
+    family: "fieldcal.family.v1",
     lastMethod: "fieldcal.lastPayMethod",
     draftPrefix: "fieldcal.draft.",
     tab: "fieldcal.window",
@@ -85,6 +87,8 @@ if (!document.currentScript?.dataset.expired) {
     private: "자동 분류",
     data: "데이터 관리",
     fx: "수동 환율",
+    usage: "앱 사용 분석",
+    family: "가족 자동 공유",
   };
   const prefLabels = {
     method: "기본 결제 수단",

@@ -342,6 +342,7 @@ if (!document.currentScript?.dataset.expired) {
       ${opt("quickMethod", "결제 수단", methods, fP.paymethod.value)}
       ${opt("quickUse", "용도", Object.entries(window.FieldLabels.purposeLabels), fP.biz.value)}
       <label class="quick-receipt" hidden><span>영수증 보관</span><span id="quickReceipt"></span></label>
+      <button type="button" class="btn tint quick-done" data-close-fields>금액 입력으로 돌아가기</button>
     </div>
     <p id="bankNote" class="sub-hint">연말에 통장과 연결한 뒤 업무비에 넣어요.</p>
     <p id="quickError" class="err" role="alert"></p>
@@ -437,13 +438,25 @@ if (!document.currentScript?.dataset.expired) {
         return;
       }
       if (b.dataset.digit) return digit(b.dataset.digit);
+      if (b.hasAttribute("data-close-fields")) {
+        $("quickAdjust").click();
+        $("quickAdjust").focus({ preventScroll: true });
+        return;
+      }
       if (b.id === "quickAdjust") {
         const expand = b.getAttribute("aria-expanded") !== "true";
         b.setAttribute("aria-expanded", String(expand));
         const types = quick.querySelector(".transport-types");
         if (types) types.hidden = expand;
         $("changeLabel").textContent = expand ? "접기" : "결제 정보 변경";
-        if (expand) ui.motion.enter($("quickFields"));
+        if (expand) {
+          ui.motion.enter($("quickFields"));
+          $("quickFields").scrollIntoView({ block: "nearest", behavior: "instant" });
+        } else {
+          const pad = quick.querySelector(".quick-pad");
+          if (pad.getBoundingClientRect().top < 0 || $("quickSave").getBoundingClientRect().bottom > innerHeight)
+            $("quickSave").scrollIntoView({ block: "nearest", behavior: "instant" });
+        }
         return;
       }
       if (b.hasAttribute("data-full")) return toFull();
@@ -652,6 +665,7 @@ if (!document.currentScript?.dataset.expired) {
     function tripStage(n) {
       const prev = stage;
       stage = n;
+      window.FieldUsage.note("trip_" + n);
       fS.dataset.phase = String(n);
       extra.hidden = n !== 1;
       if (n === 1 && (fS.city.value.trim() || fS.client.value.trim())) {

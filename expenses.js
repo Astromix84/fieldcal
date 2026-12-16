@@ -67,16 +67,29 @@ if (!document.currentScript?.dataset.expired) {
       separate.className = "btn small";
       separate.textContent = "다른 결제로 추가";
       separate.onclick = () => {
+        window.FieldUsage.note("duplicate_add");
         lodgingOverride = key;
         fP.requestSubmit();
       };
-      block.append(separate);
+      // 새 결제는 위쪽에, 처음 저장을 누른 자리는 기존 결제 확인 또는 취소로 둬요.
+      block.insertBefore(separate, title.nextElementSibling);
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn small";
+      cancel.textContent = "금액 다시 적기";
+      cancel.onclick = () => {
+        clearLodgingMatch();
+        if (app.entry.fast) $("quickSave").focus({ preventScroll: true });
+        else { fP.amount.focus(); fP.amount.select(); }
+      };
+      block.append(cancel);
+      window.FieldUsage?.note("duplicate_prompt");
       if (app.entry.fast) {
         $("quickSave").disabled = false;
         $("quickSave").before(block);
       } else fP.querySelector(".saveRow").before(block);
       block.scrollIntoView({ block: "center" });
-      block.querySelector("button").focus({ preventScroll: true });
+      cancel.focus({ preventScroll: true });
       return true;
     }
     const { purposeLabels, purposeQuestion, category } = window.FieldLabels;
@@ -201,6 +214,7 @@ if (!document.currentScript?.dataset.expired) {
       const selected = fP.cat.value, toggle = $("payOtherCat");
       const existing = new Map([...fP.querySelectorAll("[data-pay-cat]")].map((b) => [b.dataset.payCat,b]));
       for (const option of fP.cat.options) {
+        if (!option.value) continue;
         let b = existing.get(option.value);
         if (!b) {
           b = document.createElement("button");
@@ -225,6 +239,7 @@ if (!document.currentScript?.dataset.expired) {
       if (!button) return;
       if (button.id === "payOtherCat") otherCatExpanded = !otherCatExpanded;
       else {
+        if (fP.querySelector(".pay-cats[aria-errormessage]")) clearPayError();
         const prior = fP.cat.value;
         fP.cat.value = button.dataset.payCat;
         if (prior !== fP.cat.value) {
@@ -348,17 +363,19 @@ if (!document.currentScript?.dataset.expired) {
       fP.querySelector(".saveRow").before(error);
     }
     function showPayError(field, message) {
+      window.FieldUsage.note("pay_invalid");
       if (app.entry.fast) {
         app.entry.quickFailed(message);
         return;
       }
       const error = $("payErr");
       if (field === $("pInvoiceDate")) $("payMoreDetails").open = true;
-      field.after(error);
+      if (field.closest(".pay-cats")) field.closest(".pay-cats").before(error);
+      else field.after(error);
       field.setAttribute("aria-invalid", "true");
       field.setAttribute("aria-errormessage", "payErr");
       error.textContent = message;
-      field.focus({ preventScroll: true });
+      (field.querySelector("[data-pay-cat]") || field).focus({ preventScroll: true });
       field.scrollIntoView({ block: "center" });
     }
     fP.addEventListener("input", (e) => {
@@ -452,8 +469,9 @@ if (!document.currentScript?.dataset.expired) {
         const picker = document.createElement("dialog");
         picker.className = "backupCompare";
         picker.id = "amountChoice";
+        picker.setAttribute("aria-labelledby", "amountQuestion");
         picker.innerHTML =
-          '<form method="dialog"><h2>어느 금액인가요?</h2><p>' +
+          '<form method="dialog"><h2 id="amountQuestion">어느 금액인가요?</h2><p>' +
           esc(raw + " " + payCurrency()) +
           '</p><div class="row">' +
           [decimal, whole]
@@ -470,10 +488,15 @@ if (!document.currentScript?.dataset.expired) {
             .join("") +
           '<button value="" class="btn" autofocus>다시 적기</button></div></form>';
         document.body.append(picker);
+        window.FieldUsage.note("amount_choice");
         picker.showModal();
         await new Promise((resolve) => (picker.onclose = resolve));
         picker.remove();
-        if (!picker.returnValue) return;
+        if (!picker.returnValue) {
+          fP.amount.focus();
+          fP.amount.select();
+          return;
+        }
         amt = Number(picker.returnValue);
         fP.amount.value = String(amt);
         amountPreview();
@@ -512,6 +535,8 @@ if (!document.currentScript?.dataset.expired) {
           fP.merchant,
           payKind() === "환불" ? "무엇을 환불받았는지 적어 주세요." : "가게 이름이나 쓴 곳을 적어 주세요.",
         );
+      if (payKind() !== "개인" && !fP.cat.value)
+        return showPayError(fP.querySelector(".pay-cats"), "비용 항목을 하나 골라 주세요.");
       const wasEdit = !!S.editPay;
       if (wasEdit && editingOriginal.pays?.id !== S.editPay) {
         $("payErr").textContent = "편집할 결제를 다시 열어 주세요.";
@@ -575,8 +600,11 @@ if (!document.currentScript?.dataset.expired) {
       if (rapid) $("quickEntry").inert = true;
       try {
         const expected = editingOriginal.pays;
+        const started = performance.now();
         if (o.photos) await app.photos.verify(o.photos);
         await put("pays", o, { expected, expectNew: !wasEdit });
+        window.FieldUsage.note(wasEdit ? "pay_edited" : "pay_saved");
+        if (performance.now() - started > 1000) window.FieldUsage.note("slow_save");
         try {
           localStorage.setItem(window.FieldKeys.lastMethod, o.method);
         } catch {}
@@ -636,6 +664,7 @@ if (!document.currentScript?.dataset.expired) {
           syncPayDetails();
         }
       } catch (error) {
+        window.FieldUsage.note("pay_failed");
         $("payErr").textContent = error.message + (wasEdit && !S.editPay ? "" : " 입력 내용은 그대로예요.");
       } finally {
         fP.inert = false;
@@ -670,6 +699,7 @@ if (!document.currentScript?.dataset.expired) {
             app.entry.endQuick();
             showTab("today");
           }
+          window.FieldUsage.note("pay_undo");
           toast("방금 저장을 되돌렸어요");
         } catch (err) {
           toast(err.message);
@@ -723,6 +753,7 @@ if (!document.currentScript?.dataset.expired) {
             else app.ui.motion.collapse($("todayBox").querySelector(".rides"), oldHeight);
           }
         }
+        window.FieldUsage.note("pay_undo");
         toast(previous ? "수정 전 금액과 내용으로 되돌렸어요" : "방금 적은 지출을 되돌렸어요");
         $("todayBox").querySelector("[data-fast]")?.focus({ preventScroll: true });
       } catch (error) {
@@ -786,7 +817,7 @@ if (!document.currentScript?.dataset.expired) {
       fP.merchant.value = o.merchant;
       delete fP.merchant.dataset.quickName;
       fP.biz.value = o.biz === "개인" ? "개인" : "업무";
-      fP.cat.value = o.cat || "교통";
+      fP.cat.value = o.cat || "";
       $("pTransport").value = o.transport ||
         (o.cat === "교통" && transportTypes.includes(o.merchant) ? o.merchant : "");
       fP.paymethod.value = o.method;

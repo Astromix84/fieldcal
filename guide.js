@@ -300,7 +300,7 @@ if (!document.currentScript?.dataset.expired) {
         ${q.available.length ? action(String(progress.size), "다음 " + Math.min(progress.size, q.available.length) + "건 보기", "main") : ""}
         ${q.parked ? action("later", "미룬 거래 다시 보기", "tint") : ""}
         ${action("return", "단계별 정리로", q.available.length ? "" : "main")}
-        ${last ? action("undo", "방금 한 작업 취소") : ""}<p id="roundIssue" class="err" role="alert"></p></section>`;
+        ${last ? action("undo", "방금 한 작업 되돌리기") : ""}<p id="roundIssue" class="err" role="alert"></p></section>`;
         ui.motion.progress(host.querySelector("progress"), previous);
         ui.motion.enter(host.querySelector("h2"));
         return;
@@ -322,14 +322,14 @@ if (!document.currentScript?.dataset.expired) {
       const settle = (biz, label, cls = "") =>
         `<button class="btn ${cls}" data-answer="${biz}">${label}</button>`;
       const choices = tax
-        ? settle("부가세", "부가세 납부", "main") + settle("개인", "소득세·기타")
+        ? settle("부가세", "부가세 납부") + settle("개인", "소득세·기타")
         : income
           ? (t.refundHint ? settle("환불", "일할 때 쓴 돈을 돌려받았어요", "main") : "") +
-            settle("수입", "매출이에요", t.refundHint ? "" : "main") +
+            settle("수입", "매출이에요") +
             settle("기타수입", "기타 사업수입") +
             (t.refundHint ? "" : settle("환불", "일할 때 쓴 돈을 돌려받았어요")) +
             settle("개인", "개인 입금")
-          : settle("업무", "업무에 썼어요", "main") + settle("개인", "개인 지출이에요");
+          : settle("업무", "업무에 썼어요") + settle("개인", "개인 지출이에요");
       host.innerHTML = `<section class="panel">${meta}<div class="round-hero">
       <div class="date-line"><b>${esc(t.when)} · ${esc(t.source)}</b><span class="tagline">${income ? "입금" : "출금"}</span></div>
       <h2>${esc(t.party || t.text || "이름 없는 거래")}</h2>
@@ -339,7 +339,7 @@ if (!document.currentScript?.dataset.expired) {
       ${category ? '<select id="roundCat" aria-label="비용 분류"><option value="">비용 항목을 골라 주세요</option>' + opts + '</select><button class="btn main" data-answer="confirm" disabled>분류 저장</button>' + action("back", "다시 고르기") : choices + (tax ? "" : settle("이동", "내 계좌끼리 이체"))}
       ${action("skip", "이 거래 미루기", "tint")}</div>
       <p id="roundIssue" class="err" role="alert"></p>
-      <div class="line-title">${last ? '<button class="text-link" data-guide="undo">이전 작업 취소</button>' : ""}<button class="text-link" data-guide="list">전체 목록 보기</button></div>
+      <div class="line-title">${last ? `<button class="text-link" data-guide="undo">${last.memo ? esc(last.memo.merchant) + " · " : ""}되돌리기</button>` : ""}<button class="text-link" data-guide="list">전체 목록 보기</button></div>
       <p class="fineprint">${skipped ? "이번 묶음에서 미룬 거래 " + skipped + "건 · " : ""}미분류 총 ${A.out.chk.length}건</p>
     </section>`;
       if (earlier && ui.active === "round") {
@@ -400,6 +400,7 @@ if (!document.currentScript?.dataset.expired) {
       await commit(async () => {
         await FC.addPay(memo, { keepAnnual: true, expected: previous, expectNew: !previous });
         last = { id, memo, previous };
+        window.FieldUsage.note("step_saved");
       });
     }
     async function commit(task) {
@@ -439,6 +440,7 @@ if (!document.currentScript?.dataset.expired) {
         if (h.previous) await FC.addPay(h.previous, { keepAnnual: true, expected: h.memo });
         else await FC.delPay(h.memo.id, { keepAnnual: true, quiet: true, expected: h.memo });
         last = null;
+        window.FieldUsage.note("review_undo");
       });
     }
     function pause() {
