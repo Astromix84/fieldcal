@@ -1485,6 +1485,62 @@ if (!document.currentScript?.dataset.expired) {
         <div class="strip">${cells}</div>
       </section>`;
     }
+    const box = $("todayBox"), main = box.closest("main"), nav = document.querySelector("nav.tabs");
+    // 각 화면에서 필요한 만큼만 여백을 좁혀요. 직접 펼친 내역과 저장 직후의 확인·되돌리기는 계속 보여요.
+    const levels = ["", "close", "compact", "short"];
+    function fitToday() {
+      if (route.active !== "today" || !box.offsetHeight) return;
+      const top = box.getBoundingClientRect().top + window.scrollY;
+      const room = Math.floor(window.innerHeight - top - parseFloat(getComputedStyle(main).paddingBottom));
+      const more = $("todayBillToggle"), bills = $("todayBillList");
+      if (room <= 0 || more?.getAttribute("aria-expanded") === "true") return;
+      const focused = more && document.activeElement === more;
+      box.style.removeProperty("--home-extra");
+      box.removeAttribute("data-inline");
+      if (more) {
+        more.hidden = true;
+        bills.hidden = false;
+      }
+      const fit = () => {
+        for (const level of levels) {
+          if (level) box.dataset.fit = level;
+          else box.removeAttribute("data-fit");
+          const spare = room - box.getBoundingClientRect().height;
+          if (spare >= 0) {
+            // 단계가 바뀔 때 남는 공간은 카드 두 장의 위아래와 카드 사이 두 곳에 나눠요.
+            if (level && spare >= 6) box.style.setProperty("--home-extra", Math.min(6, Math.floor(spare / 6)) + "px");
+            return true;
+          }
+        }
+        return false;
+      };
+      if (fit()) return;
+      if (more) {
+        bills.hidden = true;
+        more.hidden = false;
+        if (focused) more.focus({ preventScroll: true });
+        if (fit()) return;
+      }
+      box.setAttribute("data-inline", "");
+    }
+    let fitFrame = 0;
+    function queueFit() {
+      if (!fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; fitToday(); });
+    }
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(queueFit);
+      for (const node of [box, nav, document.querySelector("header.top"), $("inappWarn"), $("monthlySendReminder")])
+        observer.observe(node);
+    }
+    window.addEventListener("resize", queueFit);
+    box.addEventListener("click", (e) => {
+      const toggle = e.target.closest("#todayBillToggle");
+      if (!toggle) return;
+      const list = $("todayBillList");
+      list.hidden = !list.hidden;
+      toggle.setAttribute("aria-expanded", String(!list.hidden));
+      if (list.hidden) fitToday();
+    });
     function home() {
       const now = today(),
         rows = S.stays.filter((o) => o.start <= now && o.end >= now);
@@ -1527,7 +1583,7 @@ if (!document.currentScript?.dataset.expired) {
           : transfer
             ? "오늘은 현장을<br>옮기는 날이에요"
             : trip
-              ? esc(current.site) + "<br>출장 중이에요"
+              ? esc(current.site) + ' <br class="trip-break">출장 중이에요'
               : current.kind === "재택"
                 ? "오늘은 재택근무예요"
                 : "오늘은 쉬는 날이에요";
@@ -1552,35 +1608,40 @@ if (!document.currentScript?.dataset.expired) {
         `<button type="button" ${title === "기타" ? "data-today-pay" : 'data-fast="' + title + '"'}>
           <span class="ride ${rideIcon(title)}">${art(rideIcon(title), 30)}</span>
           <span>${title === "기타" ? "기타 지출" : rideText(title)}</span></button>`).join("")}</div>`;
-      const list = todayBills
-        .map((p) => {
-          const just = p === latest;
-          const sub = [
-            p.method,
-            p.transport && p.transport !== p.merchant && p.transport,
-            purpose(p, true),
-            p.photos?.length && "사진 " + p.photos.length + "장",
-            p.separatePayment ? "별도 지출" : p.linkedManual ? "통장 연결" : "",
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          const note =
-            just && ["N26", "Wise"].includes(p.method) && p.biz !== "개인" && p.cat!=="본인 식사"
-              ? '<p class="fineprint">연말에 통장 거래와 연결해 주세요.</p>'
-              : "";
-          return `<div class="line-item${just ? " just" : ""}">
+      const lines = todayBills.map((p) => {
+        const just = p === latest;
+        const sub = [
+          p.method,
+          p.transport && p.transport !== p.merchant && p.transport,
+          purpose(p, true),
+          p.photos?.length && "사진 " + p.photos.length + "장",
+          p.separatePayment ? "별도 지출" : p.linkedManual ? "통장 연결" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const note =
+          just && ["N26", "Wise"].includes(p.method) && p.biz !== "개인" && p.cat!=="본인 식사"
+            ? '<p class="fineprint">연말에 통장 거래와 연결해 주세요.</p>'
+            : "";
+        return `<div class="line-item${just ? " just" : ""}">
       ${just ? '<div class="save-note"><span>' + icon("CircleCheck", 20) + (S.previousPay ? "수정했어요" : "저장했어요") + '</span><button type="button" data-undo-fast="' + esc(p.id) + '">' + (S.previousPay ? "수정 전으로" : "되돌리기") + "</button></div>" : ""}
       <button type="button" ${just ? "data-fast-fix" : "data-bill-id"}="${esc(p.id)}" class="bill-edit" aria-label="${esc(rideText(p.merchant) + " " + money(p.amount, p.currency) + " " + sub + " 수정")}">
-        <span class="ride ${rideIcon(p.transport || p.merchant)}">${art(rideIcon(p.transport || p.merchant), 24)}</span>
-        <span><b>${esc(rideText(p.merchant))}</b><small>${esc(sub)}</small></span>
-        <strong>${p.biz === "환불" ? "환불 " : ""}${esc(money(p.amount, p.currency))}</strong>${icon("ChevronRight", 18)}
+      <span class="ride ${rideIcon(p.transport || p.merchant)}">${art(rideIcon(p.transport || p.merchant), 24)}</span>
+      <span><b>${esc(rideText(p.merchant))}</b><small>${esc(sub)}</small></span>
+      <strong>${p.biz === "환불" ? "환불 " : ""}${esc(money(p.amount, p.currency))}</strong>${icon("ChevronRight", 18)}
       </button>${note}</div>`;
-        })
-        .join("");
-      $("todayBox").innerHTML =
+      });
+      const saved = latest ? lines.splice(todayBills.indexOf(latest), 1)[0] : "";
+      const toggle = lines.length
+        ? `<button type="button" id="todayBillToggle" hidden aria-expanded="false" aria-controls="todayBillList"
+            aria-label="${saved ? "이전" : "오늘"} 지출 내역 ${lines.length}건">${saved ? "외 " : ""}${lines.length}건 ${icon("ChevronDown", 16)}</button>`
+        : "";
+      const list = lines.length ? `<div id="todayBillList">${lines.join("")}</div>` : "";
+      box.innerHTML =
         `<section class="sheet work-box" ${conflict ? "data-conflict" : ""}><div class="work-head"><div><div class="today-label">${head}${ongoing && rows.length === 1 ? "<span>출장 " + (dnum(now) - dnum(current.start) + 1) + "일째</span>" : ""}</div><h2>${heading}</h2></div>${homeArt(pic)}</div>${draftLink("stays", "cal", "일정")}${schedule}</section>
-  <section class="sheet cost-box"><div class="cost-head"><h3>${todayBills.length ? expense.label : "지출 적기"}</h3>${todayBills.length ? "<b>" + esc(expense.value) + "</b>" : ""}</div>${expense.detail ? '<p class="expense-math">' + esc(expense.detail) + "</p>" : ""}${draftLink("pays", "pay", "지출")}${quick}${list}</section>${weekStrip(now)}`;
+  <section class="sheet cost-box"><div class="cost-head"><h3>${todayBills.length ? expense.label : "지출 적기"}</h3>${toggle}${todayBills.length ? "<b>" + esc(expense.value) + "</b>" : ""}</div>${expense.detail ? '<p class="expense-math">' + esc(expense.detail) + "</p>" : ""}${draftLink("pays", "pay", "지출")}${quick}${saved}${list}</section>${weekStrip(now)}`;
       if (existingArt?.dataset.scene === pic) $("todayBox").querySelector(".work-art").replaceWith(existingArt);
+      fitToday();
       if (route.active === "today") motion.amount("today", now, $("todayBox").querySelector(".cost-head>b"));
     }
 
