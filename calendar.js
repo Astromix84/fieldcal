@@ -93,6 +93,8 @@ if (!document.currentScript?.dataset.expired) {
     // Only exceptions to the common answers are stored, keyed by the actual calendar date.
     // The hidden form fields participate in the same tab's draft snapshot, including off-page dates.
     function loadDayAnswers(stay) {
+      $("mealPicker").open = false;
+      $("mealHelp").open = false;
       const days = stay?.byDay || {};
       $("stayDays").value = JSON.stringify(days);
       $("stayDaysStart").value = stay?.start || "";
@@ -187,6 +189,39 @@ if (!document.currentScript?.dataset.expired) {
         );
       box.innerHTML = rows.join("");
     }
+    function syncMealSummary(days=dayAnswers()) {
+      const from=fS.start.value,end=fS.end.value||from;
+      const count=validDate(from)&&validDate(end)&&end>=from ? dnum(end)-dnum(from)+1 : 0;
+      const exceptions=$("dailyMealsToggle").checked
+        ? Object.entries(days).filter(([date])=>date>=from&&date<=end).map(([,row])=>row) : [];
+      const selected=[];
+      for(const [key,name] of Object.entries(mealNames)){
+        const common=fS[key].checked;
+        const total=exceptions.reduce((n,row)=>n+Number(row[key]??common)-Number(common),common?count:0);
+        if(total>0)selected.push(count>1?name+" "+total+"회":name);
+      }
+      $("mealPrompt").textContent=selected.length?"포함된 식사":"식사를 제공받으셨나요?";
+      $("mealSummary").textContent=selected.join(" · ");
+      $("clearMeals").hidden=!selected.length && !$("dailyMealsToggle").checked;
+    }
+    $("clearMeals").onclick=()=>{
+      const days=dayAnswers();
+      for(const key of Object.keys(mealNames)) fS[key].checked=false;
+      for(const [day,row] of Object.entries(days)){
+        for(const key of Object.keys(mealNames))delete row[key];
+        if(!Object.keys(row).length)delete days[day];
+      }
+      $("stayDays").value=JSON.stringify(days);
+      $("dailyMealsToggle").checked=false;
+      $("dailyMeals").dataset.offset="0";
+      syncKind();
+      $("mealPicker").open=false;
+      drafts.rememberEntry("stays");
+      $("mealPicker").querySelector("summary").focus({preventScroll:true});
+    };
+    $("mealPicker").addEventListener("toggle", () => {
+      if (dirty.has("stays") && app.ui.active === "cal") drafts.rememberEntry("stays");
+    });
     function syncDailyControls() {
       const start = fS.start.value,
         end = fS.end.value || start;
@@ -197,8 +232,9 @@ if (!document.currentScript?.dataset.expired) {
       renderDayRows("Meals", enabled, start, count, days);
       const byDate = count > 1 && $("dailyMealsToggle").checked;
       $("mealLabel").textContent = byDate
-        ? "날마다 포함된 식사를 골라 주세요"
-        : "숙박비나 출장비에 어떤 식사가 포함됐나요?";
+        ? "날짜별로 숙박비나 출장비에 포함된 식사를 골라 주세요."
+        : "숙박비나 출장비에 포함된 식사만 골라 주세요.";
+      syncMealSummary(days);
       $("mealScope").hidden = byDate || count <= 1;
       $("mealScope").textContent = byDate || count <= 1 ? "" : `선택한 ${count}일에 모두 적용돼요.`;
     }
@@ -335,6 +371,7 @@ if (!document.currentScript?.dataset.expired) {
       const days = dayAnswers();
       (days[stayDay] ??= {})[stayField] = el.type === "checkbox" ? el.checked : el.value;
       $("stayDays").value = JSON.stringify(days);
+      syncMealSummary(days);
       dateNotice();
     });
     $("dateQuick").addEventListener("click", (e) => {
@@ -992,8 +1029,9 @@ if (!document.currentScript?.dataset.expired) {
       <summary><span class="item-head"><span class="item-meta"><span class="pill ${bizPill}">${esc(app.ui.purpose(o))}</span>${rcPill}${o.separatePayment ? '<span class="pill gray">별도 결제</span>' : ""}${o.linkedManual ? '<span class="pill gray">통장 연결</span>' : ""}</span>
       <span class="when">${fmt(o.date)}</span></span>
       <span class="payment-figures"><span class="what"><b>${esc(manual ? app.ui.payName(o.merchant) : o.merchant)}</b></span><span class="amt">${esc(manual ? app.ui.money(o.amount, o.currency) : app.ui.recordFlow(o))}</span></span>
-      <span class="sub">${esc([app.ui.category(o.cat), o.method].filter(Boolean).join(" · "))}</span></summary>
+      <span class="sub">${esc([app.ui.category(o.cat), o.transport && o.transport !== o.merchant ? o.transport : "", o.method, o.repeatKey ? "반복 결제 허용" : ""].filter(Boolean).join(" · "))}</span></summary>
       <span class="sub record-meta">${payCardMeta(o)}</span>
+      ${!manual && o.repeatKey ? '<button class="btn small tint" data-act="stopRepeat">다음 결제 자동 확정 끄기</button>' : ""}
       ${o.photos?.length ? '<button type="button" class="btn tint photo-link" data-act="viewPhotos">영수증 사진 ' + o.photos.length + "장 보기</button>" : ""}
       ${!manual && (["업무", "환불"].includes(o.biz) || o.photos?.length) ? '<button type="button" class="btn photo-link" data-act="bankPhotos">영수증 사진 ' + (o.photos?.length ? "수정" : "추가") + "</button>" : ""}
       <div class="acts">${!manual ? '<button class="btn small danger" data-act="del">분류 취소</button>' : '<button class="btn small tint" data-act="edit">지출 수정</button><button class="btn small danger" data-act="del" aria-label="지출 기록 삭제">지출 삭제</button>'}</div></details>`;
@@ -1032,6 +1070,18 @@ if (!document.currentScript?.dataset.expired) {
       const it = b.closest(".item"),
         id = it.dataset.id,
         act = b.dataset.act;
+      if (col === "pays" && act === "stopRepeat") {
+        const row = S.pays.find((o) => o.id === id);
+        if (!row?.repeatKey) return;
+        const updated = { ...row, saved: new Date().toISOString() };
+        delete updated.repeatKey;
+        delete updated.repeatAfter;
+        b.disabled = true;
+        store.put("pays", updated, { expected: row })
+          .then(() => toast("이 결제는 그대로 두고 다음 결제부터 직접 확인해요."))
+          .catch((error) => { b.disabled = false; toast(error.message); });
+        return;
+      }
       if (col === "pays" && (act === "viewPhotos" || act === "bankPhotos")) {
         const row = S.pays.find((o) => o.id === id);
         if (row) act === "viewPhotos" ? photos.open(row) : photos.editBank(row);
@@ -1240,7 +1290,7 @@ if (!document.currentScript?.dataset.expired) {
     syncLocalRecords,
     extraFields: (col) =>
       col === "stays"
-        ? { mode: calendar.dateMode, stage: entry.stage }
+        ? { mode: calendar.dateMode, stage: entry.stage, mealsOpen: $("mealPicker").open }
         : {
             returnDate: expenses.returnDate,
             detailsOpen: $("payMoreDetails").open,
@@ -1455,6 +1505,7 @@ if (!document.currentScript?.dataset.expired) {
     }
     if (stay) {
       restoreStayDraft(d);
+      $("mealPicker").open = !!d.mealsOpen;
     } else expenses.restoreFields(d, (id) => d.fields.find((r) => r[0] === id)?.[2]);
     entry.restore(stay ? { stage: d.stage } : { quick: d.quick });
     return true;

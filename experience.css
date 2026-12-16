@@ -1633,14 +1633,26 @@ body:has(#daySheet[open]) {
 .ride.taxi {
   background: light-dark(#fff3d8, #483716);
 }
-.ride.train {
+.ride.train,
+.ride.meal,
+.ride.plane {
   background: var(--blue-bg);
 }
-.ride.park {
+.ride.park,
+.ride.bed {
   background: light-dark(#dcf7ef, #163e38);
 }
 .ride.add {
   background: light-dark(#eff1f4, #313743);
+}
+.rides button > span:last-child {
+  max-width: 100%;
+  font-size: min(1em, 4.8vw);
+  white-space: nowrap;
+}
+@media (max-width: 365px) {
+  #todayBox .rides { margin-inline: -13px; }
+  #todayBox .rides button > span:last-child { letter-spacing: -0.045em; }
 }
 #todayBox .week-box {
   padding-block: calc(var(--inside) - 9px) calc(var(--inside) - 7px);
@@ -3646,6 +3658,61 @@ nav.tabs button {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+#fStay #mealPicker {
+  background: var(--subtle);
+  border-radius: var(--radius-field);
+  padding: 0 14px;
+  min-width: 0;
+}
+#fStay #mealPicker[open] { padding-bottom: 12px; }
+#fStay #mealPicker > summary {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 12px;
+  gap: 2px 8px;
+  align-content: center;
+  min-height: 54px;
+  padding-block: 10px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--ink);
+  word-break: keep-all;
+}
+#mealPicker > summary::-webkit-details-marker { display: none; }
+#fStay #mealPicker > summary::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  color: var(--mute);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+#fStay #mealPicker[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+#mealSummary {
+  grid-column: 1;
+  color: var(--blue-ink);
+  font-size: 0.92rem;
+  font-weight: 630;
+}
+#mealSummary:empty { display: none; }
+#fStay #mealPicker #mealLabel {
+  display: block;
+  color: var(--ink2);
+  font-size: 0.95rem;
+  font-weight: 540;
+  line-height: 1.5;
+  margin: 0 0 8px;
+}
+#mealPicker #clearMeals {
+  min-height: var(--target);
+  margin-top: 6px;
+  color: var(--blue-ink);
+}
 
 /* styles/screens/expenses.css */
 /* 지출 입력과 빠른 금액 입력 */
@@ -3693,14 +3760,10 @@ nav.tabs button {
   font-weight: 700;
   cursor: pointer;
 }
-.pay-cat[aria-pressed="true"],
-.pay-cat.selected {
+.pay-cat[aria-pressed="true"] {
   background: var(--blue);
   color: #fff;
   box-shadow: none;
-}
-#p6:not([hidden]) {
-  margin-top: 0.375rem;
 }
 #fPay #payMoreDetails summary {
   min-height: 2.875rem;
@@ -4078,6 +4141,71 @@ nav.tabs button {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+#transportField { margin-top: 12px; }
+#lodgingMatch {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  padding: 16px;
+  margin: 10px 0;
+  border-radius: var(--radius-field);
+  background: var(--subtle);
+  overflow-wrap: anywhere;
+}
+#lodgingMatch button { min-height: var(--target); }
+#quickEntry:has(#lodgingMatch) #quickSave,
+#fPay:has(#lodgingMatch) .saveRow [type="submit"] { display: none; }
+#quickEntry .transport-types:not([hidden]) {
+  margin: 0 0 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.transport-types button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink2);
+  background: var(--subtle);
+  font: inherit;
+  font-size: min(1rem, 5.05vw);
+  font-weight: 610;
+  min-height: var(--target);
+  border: 0;
+  padding: 3px 0;
+  border-radius: 13px;
+  cursor: pointer;
+}
+.transport-types button[aria-pressed="true"] {
+  color: var(--blue-ink);
+  background: var(--blue-bg);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+@media (max-height: 810px), (min-width: 720px) and (max-height: 900px) {
+  #quickEntry:has(.transport-types) .quick-head { padding-top: 0; }
+  #quickEntry:has(.transport-types) h2 { margin: 2px 0 10px; font-size: 1.3rem; }
+  #quickEntry:has(.transport-types) #quickAmount { margin: 0; font-size: 2.1rem; }
+  #quickEntry:has(.transport-types) .quick-pad { padding-top: 3px; gap: 1px; margin-bottom: 7px; }
+  #quickEntry:has(.transport-types) .quick-pad button { min-height: clamp(44px, 6.9svh, 56px); }
+}
+@media (max-height: 680px) and (max-width: 599px) {
+  #quickEntry:has(.transport-types:not([hidden])) h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #quickEntry .transport-types { gap: 4px; margin: 3px 0; }
+  #quickEntry:has(.transport-types) #quickAmount { font-size: 1.85rem; }
+  #quickEntry:has(.transport-types) #bankNote {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .q-top .text-link {
   font-size: 0.94rem;
@@ -5244,6 +5372,33 @@ nav.tabs button {
   }
 }
 
+.audit-row {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+#aSum .audit-row > p {
+  margin: 5px 0 8px;
+  color: var(--ink2);
+}
+#aApproveGroups .repeat-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink2);
+  font-size: 0.96rem;
+  line-height: 1.45;
+  margin: 6px 0 12px;
+  min-height: var(--target);
+  cursor: pointer;
+}
+#aApproveGroups .repeat-choice input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  accent-color: var(--blue);
+}
 #aSum .annual-advice {
   padding: 10px 12px 10px 26px;
   margin: 12px 0 0;

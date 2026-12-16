@@ -88,7 +88,7 @@ if (!document.currentScript?.dataset.expired) {
       }
       return pairs;
     }
-    const eligible = (t) => !!(t.txKey && t.c && !t.memoConflict && !t.bankCandidates);
+    const eligible = (t) => !!(t.txKey && t.c && !t.memoConflict && !t.bankCandidates && !t.linkPending);
     const todo = () => A.out?.chk.filter(eligible) || [];
     function restore(out, ids) {
       keys = ids;
@@ -235,7 +235,7 @@ if (!document.currentScript?.dataset.expired) {
       } else if (waiting)
         head = `<h3>직접 확인할 거래가 ${waiting}건 있어요</h3>${action("list", "목록에서 비교하기", "main")}`;
       else if (out.pending.length)
-        head = `<h3>추천 비용 ${out.pending.length}건을 확인해 주세요</h3><p class="fineprint">직접 확정한 거래만 장부 파일에 들어가요.</p>${action("추천", "추천 비용 검토하기", "main")}`;
+        head = `<h3>추천 비용 ${out.pending.length}건을 확인해 주세요</h3><p class="fineprint">추천 비용은 확인한 뒤에만 장부 파일에 들어가요.</p>${action("추천", "추천 비용 검토하기", "main")}`;
       else
         head = `<h3>${issues ? "빠진 기록을 확인해 주세요" : s.dupes ? "장부와 겹칠 수 있는 거래가 있어요" : "금액을 확인하고 파일을 받으세요"}</h3>
       ${backup ? "" : '<p class="fineprint">이미 올린 거래가 있으면 장부 ZIP으로 중복을 확인해 주세요.</p>'}${action(steps[target][0], steps[target][1], "main")}`;
@@ -324,16 +324,17 @@ if (!document.currentScript?.dataset.expired) {
       const choices = tax
         ? settle("부가세", "부가세 납부", "main") + settle("개인", "소득세·기타")
         : income
-          ? settle("수입", "매출이에요", "main") +
+          ? (t.refundHint ? settle("환불", "일할 때 쓴 돈을 돌려받았어요", "main") : "") +
+            settle("수입", "매출이에요", t.refundHint ? "" : "main") +
             settle("기타수입", "기타 사업수입") +
-            settle("환불", "일할 때 쓴 돈을 돌려받았어요") +
+            (t.refundHint ? "" : settle("환불", "일할 때 쓴 돈을 돌려받았어요")) +
             settle("개인", "개인 입금")
           : settle("업무", "업무에 썼어요", "main") + settle("개인", "개인 지출이에요");
       host.innerHTML = `<section class="panel">${meta}<div class="round-hero">
       <div class="date-line"><b>${esc(t.when)} · ${esc(t.source)}</b><span class="tagline">${income ? "입금" : "출금"}</span></div>
       <h2>${esc(t.party || t.text || "이름 없는 거래")}</h2>
       <strong class="figure">${esc(!t.c && t.orig ? FC.ui.flow(t.orig, t.cur) : FC.ui.flow(t.c / 100))}</strong>
-      <p class="fineprint">${esc([t.cur !== "EUR" && t.orig != null && t.c ? FC.ui.flow(t.orig, t.cur) : "", reviewLabel(t), context].filter(Boolean).join(" · "))}</p></div>
+      <p class="fineprint">${esc([t.cur !== "EUR" && t.orig != null && t.c ? FC.ui.flow(t.orig, t.cur) : "", reviewLabel(t), t.note, context].filter(Boolean).join(" · "))}</p></div>
       <h3>${asking === "환불" ? "어떤 비용을 돌려받았나요?" : category ? "어떤 비용인가요?" : label}</h3><div class="round-actions">
       ${category ? '<select id="roundCat" aria-label="비용 분류"><option value="">비용 항목을 골라 주세요</option>' + opts + '</select><button class="btn main" data-answer="confirm" disabled>분류 저장</button>' + action("back", "다시 고르기") : choices + (tax ? "" : settle("이동", "내 계좌끼리 이체"))}
       ${action("skip", "이 거래 미루기", "tint")}</div>
@@ -364,6 +365,10 @@ if (!document.currentScript?.dataset.expired) {
             ? ui.category(e.target.value) + (asking === "환불" ? " 환불 저장" : " 저장")
             : "분류 저장";
         };
+      if (category && categories.includes(t.suggested)) {
+        $("roundCat").value = t.suggested;
+        $("roundCat").dispatchEvent(new Event("change"));
+      }
     }
 
     async function decide(biz) {

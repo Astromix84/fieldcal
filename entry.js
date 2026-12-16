@@ -19,7 +19,8 @@ if (!document.currentScript?.dataset.expired) {
         const value = getValue(key);
         let label;
         if (key === "quickReceipt") {
-          button.closest("label").hidden = fP.biz.value === "개인" || fP.hasAttribute("data-attached");
+          button.closest("label").hidden = fP.biz.value === "개인" || fP.cat.value === "본인 식사" ||
+            fP.hasAttribute("data-attached");
           label = value || "아직 몰라요";
         } else {
           const source = $(key);
@@ -214,7 +215,7 @@ if (!document.currentScript?.dataset.expired) {
 
 ;
 /* screens/quick-entry.js */
-// 택시·기차·주차 간편 입력과 일반 입력 전환.
+// 오늘 바로가기와 일반 지출 입력은 같은 양식을 사용해요.
 if (!document.currentScript?.dataset.expired) {
   document.currentScript.dataset.started = "true";
   window.createQuickExpense = function ({
@@ -239,6 +240,7 @@ if (!document.currentScript?.dataset.expired) {
     navigate,
   }) {
     let fast = "";
+    const { transportTypes, rideIcon } = window.FieldLabels;
     const quick = $("quickEntry"),
       pay = $("tab-pay");
     const { useChoices, syncChoices, dismiss } = window.createFieldChoices({
@@ -260,6 +262,7 @@ if (!document.currentScript?.dataset.expired) {
       ui.syncHeader();
     }
     function amountLabel(typed = false) {
+      $("lodgingMatch")?.remove();
       const s = fP.amount.value;
       const [left, right] = s.split(".");
       const cur = payCurrency();
@@ -287,12 +290,15 @@ if (!document.currentScript?.dataset.expired) {
       $("quickSave").textContent =
         (n && !bad ? money(n, cur) + " " : "") + (S.editPay ? "수정하기" : "저장하기");
       quick.querySelector('[data-digit="."]').disabled = !places || s.includes(".");
-      $("bankNote").hidden = fP.biz.value === "개인" || !["Wise", "N26"].includes(fP.paymethod.value);
+      const own = fP.cat.value === "본인 식사";
+      $("bankNote").hidden = fP.biz.value === "개인" || (!own && !["Wise", "N26"].includes(fP.paymethod.value));
+      $("bankNote").textContent = own ? "내 식사비는 기록만 하고 업무비에 따로 더하지 않아요."
+        : "통장 거래와 연결하면 한 번만 반영돼요.";
       $("quickInfo").textContent = [
         fP.date.value === today() ? "오늘" : fmt(fP.date.value),
         { EUR: "유로", KRW: "원", GBP: "파운드", USD: "달러" }[cur] || cur,
         fP.paymethod.value,
-        ui.purpose({ biz: fP.biz.value }),
+        ui.purpose({ biz: fP.biz.value, cat: fP.cat.value }),
         fP.hasAttribute("data-attached")
           ? "영수증 사진"
           : fP.biz.value !== "개인" && fP.receipt.value && "영수증 " + fP.receipt.value,
@@ -306,6 +312,7 @@ if (!document.currentScript?.dataset.expired) {
     function showQuick(name, origin) {
       if (!Object.hasOwn(expenses, name)) return;
       fast = name;
+      fP.merchant.dataset.quickName = name;
       pay.classList.add("quick-mode");
       ui.syncHeader();
       fP.hidden = true;
@@ -315,11 +322,16 @@ if (!document.currentScript?.dataset.expired) {
         (x) => /^[A-Z]{3}$/.test(x),
       );
       const methods = [...fP.paymethod.options].map((o) => [o.value, o.text]);
-      const ride = { 택시: "taxi", 기차: "train", 주차: "park" }[name];
+      const ride = rideIcon(name);
+      const transport = expenses[name][1] === "교통";
+      if (transport) $("pTransport").value = transportTypes.includes(name) ? name : "";
+      const types = transport ? `<div class="transport-types" role="group" aria-label="교통수단 선택">
+        ${transportTypes.map((mode) => `<button type="button" data-fast="${mode}" aria-pressed="${mode === name}">${mode}</button>`).join("")}</div>` : "";
       quick.innerHTML = `<div class="quick-head">
     <div class="q-top"><span class="ride ${ride}"><img src="${window.FcArt[ride]}" width="32" height="32" alt=""></span>
     <button type="button" class="text-link" data-full>사진·상세 입력 ${icon("ChevronRight", 16)}</button></div>
     <h2 id="quickTitle">${expenses[name][0]}, 얼마였어요?</h2>
+    ${types}
     <output id="quickAmount" aria-label="금액"></output></div>
     <button type="button" id="quickAdjust" aria-expanded="false" aria-controls="quickFields"><span id="quickInfo"></span><b id="changeLabel">결제 정보 변경</b></button>
 
@@ -408,10 +420,28 @@ if (!document.currentScript?.dataset.expired) {
     quick.onclick = (e) => {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
+      if (transportTypes.includes(b.dataset.fast)) {
+        const next = fast === b.dataset.fast ? "교통" : b.dataset.fast;
+        if (!fP.merchant.value || fP.merchant.value === fast) fP.merchant.value = next;
+        fast = next;
+        fP.merchant.dataset.quickName = next;
+        $("pTransport").value = next === "교통" ? "" : next;
+        for (const el of quick.querySelectorAll("[data-fast]"))
+          el.setAttribute("aria-pressed", String(el.dataset.fast === next));
+        $("quickTitle").textContent = expenses[next][0] + ", 얼마였어요?";
+        const ride = rideIcon(next);
+        quick.querySelector(".ride").className = "ride " + ride;
+        quick.querySelector(".ride img").src = window.FcArt[ride];
+        ui.motion.enter(quick.querySelector(".ride"));
+        if (fP.amount.value || S.editPay) remember("pays");
+        return;
+      }
       if (b.dataset.digit) return digit(b.dataset.digit);
       if (b.id === "quickAdjust") {
         const expand = b.getAttribute("aria-expanded") !== "true";
         b.setAttribute("aria-expanded", String(expand));
+        const types = quick.querySelector(".transport-types");
+        if (types) types.hidden = expand;
         $("changeLabel").textContent = expand ? "접기" : "결제 정보 변경";
         if (expand) ui.motion.enter($("quickFields"));
         return;
@@ -518,7 +548,8 @@ if (!document.currentScript?.dataset.expired) {
     let stage = 0,
       startedInCalendar = false;
     const expenses = Object.fromEntries(
-      Object.entries(window.FieldLabels.rideLabels).map(([name, label]) => [name, [label, "교통"]]),
+      Object.entries(window.FieldLabels.rideLabels).map(([name, label]) =>
+        [name, [label, window.FieldLabels.quickCats[name] || "교통"]]),
     );
     const actions = window.createQuickExpense({
       $,
@@ -549,7 +580,7 @@ if (!document.currentScript?.dataset.expired) {
     const groups = [
       [$("recentWrap"), ...["site", "cc", "city", "client"].map((k) => $(k).parentElement)],
       [$("s1").parentElement, $("s2").parentElement, $("rangeInfo").parentElement],
-      [$("lodge").parentElement, $("dayHoursField"), $("mealLabel").parentElement, $("m1").parentElement],
+      [$("lodge").parentElement, $("dayHoursField"), $("mealPicker"), $("m1").parentElement],
       [review],
     ];
     const common = [fS.querySelector('[aria-label="종류"]'), $("changeDates"), $("dayHelp")];
@@ -583,20 +614,12 @@ if (!document.currentScript?.dataset.expired) {
         end = fS.end.value || from;
       const count = dnum(end) - dnum(from) + 1;
       const dates = dateCaption(from, end);
-      const line = (title, value, step) =>
-        `<button type="button" class="summary-line" data-stage="${step}"><span>${title}</span><b>${esc(value)}</b>${icon("ChevronRight", 17)}</button>`;
+      const line = (title, value, step, editMeals=false) =>
+        `<button type="button" class="summary-line" data-stage="${step}" ${editMeals ? "data-edit-meals" : ""}><span>${title}</span><b>${esc(value)}</b>${icon("ChevronRight", 17)}</button>`;
       const daily = Object.entries(JSON.parse($("stayDays").value || "{}"))
         .filter(([d]) => d >= from && d <= end)
         .map(([, answers]) => answers);
-      const meals = ["b", "l", "d"]
-        .map((k, n) => {
-          const name = ["아침", "점심", "저녁"][n];
-          const same = fS[k].checked;
-          if (!$("dailyMealsToggle").checked) return same ? name : "";
-          const total = daily.reduce((sum, d) => sum + Number(d[k] ?? same) - Number(same), same ? count : 0);
-          return total ? name + " " + total + "회" : "";
-        })
-        .filter(Boolean);
+      const meals = $("mealSummary").textContent;
       const hours = fS.lodging.value === "숙박없음" || count === 1;
       const hourNames = { over8: "8시간 초과", upTo8: "8시간 이하", unknown: "아직 모름" };
       const base = fS.dayHours.value || "unknown";
@@ -623,7 +646,7 @@ if (!document.currentScript?.dataset.expired) {
         line("기간", dates + " (" + count + "일)", 2) +
         (count > 1 ? line("숙소", fS.lodging.selectedOptions[0].textContent, 3) : "") +
         (hours ? line("외출 시간", duration, 3) : "") +
-        line("포함된 식사", meals.join(" · ") || "선택 없음", 3) +
+        (meals ? line("포함된 식사", meals, 3, true) : "") +
         (fS.memo.value ? line("메모", fS.memo.value, 3) : "");
     }
     function tripStage(n) {
@@ -644,11 +667,11 @@ if (!document.currentScript?.dataset.expired) {
         "",
         "어느 현장에 가세요?",
         "언제부터 언제까지인가요?",
-        "숙소와 식사를 확인해 주세요",
+        "숙소를 알려 주세요",
         "출장 내용을 확인해 주세요",
       ][n];
       const single = fS.start.value === (fS.end.value || fS.start.value);
-      if (n === 3 && single) $("stayTitle").textContent = "외출 시간과 식사를 알려 주세요";
+      if (n === 3 && single) $("stayTitle").textContent = "외출 시간을 알려 주세요";
       progress.innerHTML = `<div class="line-title"><b>출장 ${n} / 4</b><button type="button" class="text-link" data-direct>한 화면에서 입력</button></div><progress value="${n}" max="4" aria-label="출장 입력 단계"></progress>`;
       for (const el of common) el.classList.add("offstage");
       for (const [i, group] of groups.entries())
@@ -807,7 +830,10 @@ if (!document.currentScript?.dataset.expired) {
       if (!b) return;
       if (b.dataset.kind) startDay(b.dataset.kind);
       if (b.dataset.fast) startQuick(b.dataset.fast, b);
-      if (b.hasAttribute("data-today-pay")) openPayForDate(today());
+      if (b.hasAttribute("data-today-pay") && openPayForDate(today())) {
+        fP.cat.value = "기타";
+        syncPayDetails();
+      }
     };
     fS.addEventListener("click", (e) => {
       const b = e.target.closest("button");
@@ -824,6 +850,12 @@ if (!document.currentScript?.dataset.expired) {
           }
         } else {
           tripStage(n);
+          if (b.hasAttribute("data-edit-meals")) {
+            $("mealPicker").open = true;
+            const summary = $("mealPicker").querySelector("summary");
+            summary.focus({preventScroll:true});
+            summary.scrollIntoView({block:"center"});
+          }
           remember("stays");
         }
       }

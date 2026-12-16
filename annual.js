@@ -1,89 +1,235 @@
+/* annual/merchant.js */
+// 가맹점·거래 적요로 종류를 찾고, 용도까지 확인된 경우만 자동 확정해요.
+// 패턴과 허용 목록은 PC 정리 도구와 같은 연간정리_규칙.json을 사용해요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.FieldMerchant = (() => {
+    const clean = (x) => String(x || "").normalize("NFKC").trim().replace(/\s+/g, " ").toUpperCase();
+    // 은행의 원래 상대명, 적요, 거래 키는 바꾸지 않아요.
+    const identity = (x) => clean(x).replace(/^(?:PAYPAL|SUMUP|ZETTLE|SQUARE|STRIPE|ADYEN)\s*[*:/-]\s*/, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    function hold(t, reason, conflict = false) {
+      t.kind = "확인필요";
+      t.stage = conflict ? "충돌" : "확인 필요";
+      t.note = [t.note, reason].filter(Boolean).join(" · ");
+      t.autoRule = "";
+      if (conflict) t.single = true;
+    }
+    function classify(rows, R, schedule) {
+      const policy = R["판정"];
+      const re = (s) => new RegExp(s || "(?!)", "i");
+      const is = Object.fromEntries(Object.entries(policy).filter(([,v]) => typeof v === "string")
+        .map(([k,v]) => [k, re(v)]));
+      const clients = re(R["고객"].split("|").filter((p) => !["INVOICE NO", "\\bINVOICE\\s*NO\\b"].includes(p)).join("|"));
+      const self = re(R["본인_이름"]), invoice = re(R["송장번호"]);
+      const compile = (list) => list.map((rule) => ({ ...rule, regex: re(rule["패턴"]) }));
+      const incoming = compile(R["입금"]), outgoing = compile(R["출금"]);
+      for (const t of rows) {
+        t.stage = "확인 필요";
+        if (t.note === "환율 없음" || !t.c) continue;
+        const party = clean(t.party), full = clean(party + " " + (t.text || ""));
+        const agency = is.예약처.test(party);
+        const merchant = !party || agency || is.결제대행.test(party) ? full : party;
+        const credit = t.c > 0, known = clients.test(merchant), numbered = invoice.test(full);
+        const customer = credit && (known || numbered), owner = self.test(party);
+        const matches = (rules) => rules.filter((r) => r.regex.test(r.범위 === "전체" ? full : merchant));
+        let hits = matches(credit ? incoming : outgoing);
+        const refund = credit && !hits.length && !customer && !owner;
+        if (refund) hits = matches(outgoing);
+        if (owner && customer) {
+          t.label = "본인 이체·매출 표시 겹침";
+          hold(t, "고객 입금과 내 계좌 이체 표시가 함께 있어요. 보낸 곳을 확인해 주세요.", true);
+          continue;
+        }
+        const parents = new Set(hits.map((r) => r.상위분류).filter(Boolean));
+        hits = hits.filter((r) => !parents.has(r.분류));
+        if (owner) hits.unshift({ 구분: "이동", 분류: "본인 계좌 이동", reason: "본인 이름 일치" });
+        if (customer) hits.unshift({ 구분: "수입", 분류: "고객 입금", reason: known ? "등록 거래처 일치" : "송장번호 일치" });
+        // 소프트웨어 이름과 같은 단어가 포함된 식당, 대행사 뒤의 자유 문구는 단독 근거로 쓰지 않아요.
+        if (is.상호한정.test(merchant)) {
+          t.label = "상호 일부 일치";
+          hold(t, "상호의 일부만 서비스 이름과 같아요. 결제 항목을 확인해 주세요.");
+          continue;
+        }
+        const hit = hits[0];
+        if (!hit) {
+          if (agency || is.예약처.test(merchant)) {
+            t.label = "예약 내역 확인";
+            t.single = true;
+            hold(t, "예약처 이름만 있어요. 항공권·숙소·기차·렌터카 중 실제 결제한 항목을 확인해 주세요.");
+          } else if (is.약한단서.test(merchant)) {
+            t.label = "상호 일부 일치";
+            hold(t, "짧은 단어만으로 결제 종류를 알기 어려워요. 영수증을 확인해 주세요.");
+          } else {
+            t.label = credit ? "입금(고객 목록에 없음)" : "처음 보는 가맹점";
+          }
+          continue;
+        }
+        if (hits.some((r) => r.구분 !== hit.구분 || (r.Sorted || "") !== (hit.Sorted || "") ||
+            (r.분류 !== hit.분류 && (r.Sorted === "Transportation" || credit)))) {
+          t.label = "규칙 겹침 · 확인 필요";
+          hold(t, "후보 " + [...new Set(hits.map((r) => r.분류))].join(" / ") + " · 실제 용도를 확인해 주세요.", true);
+          continue;
+        }
+        const label = hit.분류;
+        t.kind = hit.구분;
+        t.label = label + (refund ? " 환불" : "");
+        t.sorted = hit.Sorted || "";
+        t.transport = policy.수단[label] || "";
+        t.suggested = Object.keys(R["아빠_분류_Sorted"]).find((k) =>
+          t.sorted && R["아빠_분류_Sorted"][k] === t.sorted) || "";
+        const reason = hit.reason || (hit.regex.test(party) ? "가맹점 일치" : "거래 적요 일치");
+        t.matchReason = reason + " · " + label;
+        const travel = ["Transportation", "Business trip accommodation"].includes(t.sorted);
+        const rest = schedule?.get(t.when)?.rest;
+        const blocked = is.비업무.test(full) || is.거주.test(full) || is.수하물.test(full);
+        if (refund) {
+          t.refundCandidate = true;
+          t.single = true;
+          hold(t, "환불인지 원래 결제와 비교해 주세요.");
+        } else if (travel && rest && t.kind === "업무") {
+          t.label += " (휴무·개인 기간)";
+          hold(t, "결제일이 휴무·개인 일정과 겹쳐요. 실제 이용일과 출장 목적을 확인해 주세요.", true);
+        } else if (blocked && (travel || customer || t.kind === "업무")) {
+          hold(t, is.거주.test(full) ? "거주비나 보증금일 수 있어요. 숙박 영수증을 확인해 주세요."
+            : is.수하물.test(full) ? "짐을 부친 비용이에요. 출장용인지 확인해 주세요."
+              : "개인 용도를 나타내는 문구가 있어요. 실제 사용 목적을 확인해 주세요.", true);
+        } else if (is.취소.test(full) && !is.세무서.test(party) && (t.kind === "업무" || customer)) {
+          hold(t, "취소·반환 단서가 있어요. 원래 거래를 확인해 주세요.", true);
+        } else if (policy.자동구분[label] && !blocked && (
+          (label === "고객 입금" && known && numbered && !agency && party && !is.결제대행.test(party)) ||
+          (label === "부가세 환급" && is.세무서.test(party) && !/\b(?:EST|EINKOMMEN|SOLI)/i.test(full)) ||
+          (label === "현금 인출" && t.source === "N26" && (is.인출확인.test(full) || /\bATM$/.test(party)))
+        )) {
+          t.stage = "자동 확정";
+          t.autoRule = label;
+          t.matchReason = policy.자동구분[label];
+          if (label === "현금 인출") t.note = "인출한 현금의 사용처는 별도 지출로 확인해요.";
+        } else if (t.kind === "업무") {
+          t.stage = "추천";
+          t.single = agency;
+          t.canRemember = !agency && !rest && policy.반복허용.includes(label) &&
+            identity(party).length >= 4 && !is.결제대행.test(party);
+          t.matchReason += travel ? " · 출장용인지 확인" : " · 업무용인지 확인";
+          t.note = hit.메모 || "";
+        } else if (t.kind !== "확인필요") {
+          t.suggestedKind = t.kind;
+          t.kind = "확인필요";
+          t.stage = "추천";
+          t.single = credit || owner || label === "Wise 충전";
+          t.note = label === "카드 캐시백" ? "카드 리워드예요. 원래 결제 용도를 확인해 주세요."
+            : label === "식비" ? "내 식사인지 거래처와 함께한 식사인지 확인해 주세요."
+            : customer ? "거래처와 청구번호를 함께 확인해 주세요."
+            : t.suggestedKind === "이동" ? "내 계좌 사이에서 옮긴 돈인지 확인해 주세요."
+            : "가맹점 이름만으로 개인 지출을 확정하지 않아요.";
+        } else t.note = hit.메모 || "";
+      }
+    }
+    return { classify, identity, hold };
+  })();
+}
+
+;
+/* annual/decisions.js */
+// 검토를 마친 뒤에도 최초 자동 판정을 바꾸지 않아요. 장부·영수증은 따로 보관해요.
+if (!document.currentScript?.dataset.expired) {
+  document.currentScript.dataset.started = "true";
+  window.createDecisionHistory = function () {
+    const prefix = window.FieldKeys.decisionPrefix;
+    const cache = new Map();
+    const codes = ["자동 확정", "추천", "확인 필요", "충돌", "직접 확인", "직접 기록"];
+    const valid = (s) => /^[0-9a-f]{40}$/.test(s);
+    function read(year) {
+      const values = cache.get(year) || {};
+      try {
+        const raw = JSON.parse(localStorage.getItem(prefix + year) || "{}");
+        for (const [id, value] of Object.entries(raw)) {
+          if (valid(id) && Array.isArray(value) && codes[value[0]] &&
+            typeof value[1] === "string" && value[1].length < 128) values[id] = value;
+        }
+      } catch {}
+      cache.set(year, values);
+      return values;
+    }
+    function write(year, values) {
+      if (!globalThis.crypto?.subtle) return false;
+      try {
+        localStorage.setItem(prefix + year, JSON.stringify(values));
+        return true;
+      } catch { return false; }
+    }
+    // 저장한 사용자 선택이 최우선이에요. 다시 분류 중인 거래는 합계에서 빼요.
+    function prepare(year, rows, keys) {
+      const values = read(year);
+      for (const t of rows) {
+        const id = keys.get(t.txKey);
+        if (!id) continue;
+        t.decisionId = id;
+        if (values[id]?.[2] !== 2 || t.memoRef || t.linkPending || !t.c) continue;
+        window.FieldMerchant.hold(t, "자동 분류를 다시 확인하는 중이에요. 실제 용도를 골라 주세요.");
+        t.single = true;
+        t.recheck = true;
+      }
+    }
+    function record(year, rows, sum) {
+      const values = read(year);
+      let changed = false;
+      const info = { auto: [], first: {}, reviewed: 0, corrections: 0, unverified: 0, stored: true };
+      for (const t of rows) {
+        if (!t.decisionId || t.source === "결제 메모") continue;
+        const key = t.decisionId;
+        const stage = codes.indexOf(t.stage);
+        // 유형·판정 상태 이외에 금액, 고객 이름, 적요, 거래 원문을 저장하지 않아요.
+        const mark = [t.kind, t.sorted || t.label, t.transport || ""].join("|");
+        let first = values[key];
+        if (!first) {
+          first = [stage < 0 ? 2 : stage, stage === 0 ? mark : "", 0];
+          if (valid(key)) { values[key] = first; changed = true; }
+        }
+        const name = codes[first[0]];
+        // 기기 간 복원은 이전 표시만 복구하고 새 자동 확정이나 검산 실적으로 넣지 않아요.
+        t.initialStage = name === "직접 확인" && codes.includes(t.memoRef?.originStage)
+          ? t.memoRef.originStage : name;
+        info.first[name] = (info.first[name] || 0) + 1;
+        if (name !== "자동 확정") continue;
+        info.auto.push(t);
+        if (t.memoRef && !t.autoLink && t.kind !== "확인필요" && first[1] !== mark && first[2] !== 3) {
+          first[2] = 3;
+          changed = true;
+        }
+        if (first[2] === 3) { t.auditState = "수정"; info.corrections++; }
+        else if (first[2] === 1 && first[1] === mark && !t.recheck) {
+          t.auditState = "직접 대조"; info.reviewed++;
+        } else { t.auditState = "미확인"; info.unverified++; }
+      }
+      if (changed) info.stored = write(year, values);
+      if (!globalThis.crypto?.subtle) info.stored = false;
+      const total = info.auto.length;
+      if (rows.some((t) => t.decisionId))
+        sum.push(["최초 자동 확정", "", total + "건 · 직접 대조 " + info.reviewed + "건 · 수정 " +
+          info.corrections + "건 · 미확인 " + info.unverified + "건"]);
+      return info;
+    }
+    function check(year, t, mode) {
+      const state = read(year), first = state[t.decisionId];
+      if (!first || first[0] !== 0) return false;
+      if (mode === "correct" && (first[2] === 3 || first[1] !== [t.kind,t.sorted || t.label,t.transport || ""].join("|")))
+        return false;
+      first[2] = mode === "correct" ? 1 : mode === "review" ? 2 : 0;
+      return write(year, state);
+    }
+    return { prepare, record, check };
+  };
+}
+
+;
 /* annual/classification.js */
 // 통장 거래의 분류와 직접 입력한 지출의 연결.
 if (!document.currentScript?.dataset.expired) {
   document.currentScript.dataset.started = "true";
   window.createAnnualClassification = function ({ A, MATCH }) {
     const { cents, nativeMoney, dn, tx } = window.FieldCalFiles;
-    function classify(rows, R, schedule) {
-      const oldInvoiceRules = ["INVOICE NO", "\\bINVOICE\\s*NO\\b"];
-      const clientPattern = R["고객"]
-        .split("|")
-        .filter((p) => !oldInvoiceRules.includes(p))
-        .join("|");
-      const client = new RegExp(clientPattern || "(?!)", "i"),
-        self = new RegExp(R["본인_이름"] || "(?!)", "i");
-      const invoice = new RegExp(
-        R["송장번호"] || "\\bINVOICE\\s*NO(?:\\b|(?=\\d))\\.?\\s*#?\\s*[A-Z0-9-]*\\d",
-        "i",
-      );
-      const processor =
-        /^(?:PAYPAL|SUMUP|SQUARE|ZETTLE|STRIPE|ADYEN|KLARNA)(?:$|\s*[*:/-]|(?:\s+|\s*[(,]\s*)(?:EUROPE|PAYMENTS?|LIMITED|LTD|INC|LLC|PLC|BANK|GMBH|AB|N\.?V|B\.?V|PTE|BY\s+PAYPAL)\b)/i;
-      const compile = (list) => list.map((rule) => ({ ...rule, regex: new RegExp(rule["패턴"], "i") }));
-      const incoming = compile(R["입금"]),
-        outgoing = compile(R["출금"]);
-      for (const t of rows) {
-        if (t.note === "환율 없음") continue;
-        const party = (t.party || "").trim(),
-          full = (party + " " + t.text).trim();
-        const merchantText = !party || processor.test(party) ? full : party;
-        const matches = (rules) =>
-          rules.filter((r) => r.regex.test(r["범위"] === "전체" ? full : merchantText));
-        const credit = t.c > 0,
-          isClient = credit && (client.test(merchantText) || invoice.test(full)),
-          isSelf = self.test(party);
-        if (isSelf && isClient) {
-          t.kind = "확인필요";
-          t.label = "본인 이체·매출 표시 겹침";
-          t.note =
-            "본인 계좌 입금에 고객·청구 문구가 함께 있어요. 매출인지 내 계좌끼리 이체한 돈인지 확인해 주세요.";
-          continue;
-        }
-        let hits = matches(credit ? incoming : outgoing);
-        const refund = credit && !hits.length && !isClient && !isSelf;
-        if (refund) hits = matches(outgoing);
-        // 세목이 명확하면 '세무서 입금/출금' 기본 규칙은 같은 근거의 중복 후보예요.
-        const parents = new Set(hits.map((r) => r["상위분류"]).filter(Boolean));
-        hits = hits.filter((r) => !parents.has(r["분류"]));
-        if (isSelf) hits.unshift({ 구분: "이동", 분류: "본인 계좌 이동", reason: "본인 이름 일치" });
-        if (isClient)
-          hits.unshift({
-            구분: "수입",
-            분류: "고객 입금",
-            reason: client.test(merchantText) ? "등록 거래처 일치" : "송장번호 일치",
-          });
-        const hit = hits[0];
-        if (!hit) {
-          t.kind = "확인필요";
-          t.label = credit ? "입금(고객 목록에 없음)" : "처음 보는 가맹점";
-          continue;
-        }
-        if (hits.some((r) => r["구분"] !== hit["구분"] || (r.Sorted || "") !== (hit.Sorted || ""))) {
-          t.kind = "확인필요";
-          t.label = "규칙 겹침 · 확인 필요";
-          t.note =
-            "후보: " + [...new Set(hits.map((r) => r["분류"]))].join(" / ") + " — 실제 용도를 골라주세요";
-          continue;
-        }
-        t.kind = hit["구분"];
-        t.label = hit["분류"] + (refund ? " 환불" : "");
-        t.sorted = hit.Sorted || "";
-        const reason = hit.reason || (hit.regex.test(party) ? "가맹점 일치" : "거래 적요 일치");
-        t.matchReason = reason + " · " + hit["분류"];
-        t.note = [t.note, refund ? "환불은 같은 분류 비용에서 빼요" : hit["메모"]].filter(Boolean).join("; ");
-        if (
-          schedule &&
-          t.kind === "업무" &&
-          ["Transportation", "Business trip accommodation"].includes(t.sorted) &&
-          schedule.get(t.when)?.rest
-        ) {
-          t.kind = "확인필요";
-          t.label += " (휴무·개인 기간)";
-          t.note = [t.note, "현장 달력에 휴무·개인으로 적은 날 결제예요. 업무비면 아래에서 업무로 바꿔주세요"]
-            .filter(Boolean)
-            .join("; ");
-        }
-      }
-    }
+    const { classify, identity, hold } = window.FieldMerchant;
 
     function setDecision(t, m, categories) {
       if (t.note === "환율 없음" || t.memoConflict) return;
@@ -95,6 +241,8 @@ if (!document.currentScript?.dataset.expired) {
         (!t.memoRef.txKey || t.memoRef.linkedManual)
           ? t.kind
           : null;
+      const previousCat = t.memoRef?.cat || "";
+      if (review) t.autoLink = false;
       const cat = m.cat || "기타";
       if ((m.biz === "업무" && t.c < 0) || (m.biz === "환불" && t.c > 0)) {
         t.label = m.biz === "환불" ? cat + " 환불" : cat;
@@ -109,9 +257,13 @@ if (!document.currentScript?.dataset.expired) {
         t.label = t.kind === "이동" ? "본인 계좌 이동" : "개인";
         t.sorted = "";
       } else return;
-      if ((manualKind === "개인" && t.kind === "업무") || (manualKind === "업무" && t.kind === "개인")) {
+      if (manualKind && (manualKind !== t.kind || (manualKind === "업무" && previousCat && previousCat !== cat))) {
+        t.stage = "충돌";
+        t.single = true;
+        t.autoRule = "";
         t.memoConflict = true;
-        t.label = "직접 메모 " + manualKind + " · 연말 분류 " + t.kind + " 불일치";
+        t.label = "직접 메모 " + (manualKind === t.kind ? previousCat : manualKind) +
+          " · 연말 분류 " + (manualKind === t.kind ? cat : t.kind) + " 불일치";
         t.kind = "확인필요";
         t.sorted = "";
         t.note = [
@@ -123,6 +275,10 @@ if (!document.currentScript?.dataset.expired) {
         return;
       }
       if (!t.memoRef || m.memo !== "연말 정리에서 표시") t.memoRef = m;
+      t.autoRule = "";
+      t.stage = t.kind === "확인필요" ? "확인 필요" : review ? "직접 확인" : "직접 기록";
+      t.matchReason = review ? "저장한 분류" : "직접 적은 결제";
+      t.transport = t.memoRef.transport || (cat === "교통" ? t.transport : "");
       const notes = [t.memoRef.merchant, t.memoRef.memo];
       if (t.kind === "확인필요") notes.push("지출 기록에서 비용 분류를 확인해 주세요");
       if (cat === "본인 식사") notes.push("개별 식비 합산 제외 · 출장 일당은 일정에서 계산");
@@ -132,6 +288,110 @@ if (!document.currentScript?.dataset.expired) {
     function amountMatches(t, amount, currency) {
       if (currency === "EUR") return Math.abs(Math.abs(t.c) - cents(amount)) <= MATCH;
       return currency === t.cur && t.orig != null && Math.abs(Math.abs(t.orig) - amount) < 0.021;
+    }
+    // 먼저 양쪽 후보 수를 세야 입력 순서에 따라 한 거래를 먼저 차지하지 않아요.
+    function memoPlans(rows, memos, byKey, year) {
+      const plans = new Map(), counts = new Map();
+      for (const m of memos) {
+        if (!m.date?.startsWith(year) || m.memo === "연말 정리에서 표시" ||
+          (m.txKey && (!m.linkedManual || byKey.has(m.txKey)))) continue;
+        const amount = Math.abs(Number(m.amount)), currency = (m.currency || "EUR").toUpperCase();
+        if (!Number.isFinite(amount) || !amount) continue;
+        const sign = m.biz === "환불" ? 1 : -1, bankMemo = ["N26", "Wise"].includes(m.method);
+        const independent = bankMemo && m.separatePayment === true;
+        const candidates = independent || ["현금", "한국카드"].includes(m.method) ? [] :
+          rows.filter((t) => (!bankMemo || t.source === m.method) &&
+            Math.sign(nativeMoney(t).amount) === sign && Math.abs(dn(t.when) - dn(m.date)) <= 7 &&
+            amountMatches(t, amount, currency));
+        const merchant = identity(m.merchant);
+        const same = (t) => Boolean(merchant && merchant === identity(t.party));
+        const rank = (t) => (same(t) ? 100 : 0) + (t.transport && t.transport === (m.transport || m.merchant) ? 30 : 0) +
+          (t.suggested && t.suggested === m.cat ? 10 : 0) - Math.abs(dn(t.when) - dn(m.date));
+        candidates.sort((a,b) => rank(b) - rank(a));
+        const nearby = candidates.filter((t) => Math.abs(dn(t.when) - dn(m.date)) <= 3);
+        const hits = nearby.filter((t) => {
+          const native = nativeMoney(t);
+          return bankMemo && t.c && t.when === m.date && same(t) && merchant.length >= 3 &&
+            native.currency === currency && Math.abs(Math.abs(native.amount) - amount) < 1e-8 &&
+            !/^(?:교통|택시|기차|렌터카|주차|기타 교통|항공권|숙박비|내 식사비|TAXI|HOTEL|PAYPAL|SUMUP|STRIPE|SQUARE)$/.test(merchant) &&
+            t.stage !== "충돌" && !t.autoRule && (!t.transport || !m.transport || t.transport === m.transport);
+        });
+        for (const candidate of candidates) counts.set(candidate, (counts.get(candidate) || 0) + 1);
+        plans.set(m, { amount, currency, sign, bankMemo, independent, candidates, nearby, hits });
+      }
+      return { plans, counts };
+    }
+
+    // 환불은 금액과 통화가 맞아도 원래 결제가 확인되기 전에는 비용에서 빼지 않아요.
+    function refundHints(rows) {
+      const key = (t) => {
+        const name = identity(t.party).replace(/\b(?:REFUND|REVERSAL|ERSTATTUNG)\b/g, " ").trim();
+        return name.length >= 3 && !/^(?:PAYPAL|SUMUP|ADYEN|STRIPE|SQUARE|ZETTLE)$/.test(name)
+          ? JSON.stringify([t.source, name, nativeMoney(t).currency]) : "";
+      };
+      const paid = new Map(), claims = new Map();
+      for (const t of rows) {
+        const k = key(t);
+        if (!k || t.c >= 0) continue;
+        if (!paid.has(k)) paid.set(k, []);
+        paid.get(k).push(t);
+      }
+      for (const t of rows) {
+        if (t.c <= 0 || t.memoRef || t.stage === "충돌" || t.autoRule) continue;
+        const value = nativeMoney(t).amount;
+        const hits = (paid.get(key(t)) || []).filter((p) => p.when <= t.when && -nativeMoney(p).amount + 1e-8 >= value);
+        if (!hits.length) continue;
+        if (!t.refundCandidate && !/입금\(고객 목록에 없음\)/.test(t.label)) continue;
+        t.single = true;
+        t.refundCandidate = true;
+        if (hits.length > 1) {
+          hold(t, "원래 결제 후보가 " + hits.length + "건이에요. 영수증의 날짜와 금액을 확인해 주세요.", true);
+          continue;
+        }
+        const debit = hits[0];
+        if (!claims.has(debit)) claims.set(debit, []);
+        claims.get(debit).push(t);
+        const full = Math.abs(value + nativeMoney(debit).amount) < 1e-8;
+        t.refundHint = (full ? "전액" : "부분") + " 환불 후보 · " + debit.when + " 결제 " +
+          Math.abs(nativeMoney(debit).amount) + " " + nativeMoney(debit).currency;
+        t.suggested = debit.memoRef?.cat || debit.suggested || t.suggested;
+        t.matchReason = t.refundHint;
+        t.note = t.refundHint + " · 같은 거래인지 확인해 주세요.";
+        t.stage = "추천";
+      }
+      for (const [debit, items] of claims) {
+        if (items.reduce((n,t) => n + nativeMoney(t).amount, 0) > -nativeMoney(debit).amount + 1e-8)
+          for (const item of items) {
+            item.refundHint = "";
+            hold(item, "여러 입금의 합계가 원래 결제액보다 커요.", true);
+          }
+      }
+    }
+    function repeatKey(t) {
+      const { amount, currency } = nativeMoney(t);
+      return JSON.stringify([t.source, identity(t.party), identity(t.text), currency, String(amount), t.label]);
+    }
+    function repeatChoices(rows, memos, categories) {
+      const choices = memos.filter((m) => m.repeatKey && m.txKey && !m.linkedManual &&
+        m.memo === "연말 정리에서 표시" && m.biz === "업무");
+      if (!choices.length) return;
+      for (const t of rows) {
+        if (t.memoRef || !t.canRemember || t.stage !== "추천" || t.c >= 0) continue;
+        const prior = choices.filter((m) => m.date < t.when && m.repeatAfter && m.repeatAfter < t.when &&
+          m.repeatKey === repeatKey(t) &&
+          t.sorted === categories[m.cat] && identity(m.merchant) === identity(t.party) &&
+          m.method === t.source && m.currency === nativeMoney(t).currency &&
+          Math.abs(m.signedAmount - nativeMoney(t).amount) < 1e-8);
+        if (!prior.length) continue;
+        if (memos.some((m) => m.date < t.when && m.method === t.source &&
+            identity(m.merchant) === identity(t.party) && (m.biz !== "업무" || categories[m.cat] !== t.sorted))) {
+          hold(t, "이전에 다른 용도로 적은 거래가 있어요. 이번 용도를 확인해 주세요.", true);
+          continue;
+        }
+        t.stage = "자동 확정";
+        t.autoRule = "직접 허용한 반복 거래";
+        t.matchReason = "직접 허용한 가맹점·적요·계좌·통화·금액·종류가 모두 같아요.";
+      }
     }
     function applyMemos(rows, memos, R, year) {
       const categories = R["아빠_분류_Sorted"],
@@ -144,11 +404,7 @@ if (!document.currentScript?.dataset.expired) {
         memos.filter((m) => m.linkedManual && byKey.has(m.txKey)).map((m) => byKey.get(m.txKey)),
       );
       const hasWise = rows.some((t) => t.source === "Wise");
-      const normal = (s) =>
-        String(s || "")
-          .normalize("NFKC")
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N}]/gu, "");
+      const { plans, counts } = memoPlans(rows, memos, byKey, year);
       for (const m of memos) {
         // Explicitly linked manual notes are still visible for review if this
         // import no longer contains their bank row (e.g. a missing statement).
@@ -161,35 +417,16 @@ if (!document.currentScript?.dataset.expired) {
           legacy.push(m);
           continue;
         }
-        const amount = Math.abs(Number(m.amount)),
-          currency = (m.currency || "EUR").toUpperCase();
-        if (!Number.isFinite(amount) || amount === 0) continue;
-        const merchant = normal(m.merchant);
-        // 현금·한국카드 메모는 같은 날 다른 계좌에 같은 금액이 있어도 별도 결제예요.
-        const sign = m.biz === "환불" ? 1 : -1,
-          bankMemo = ["N26", "Wise"].includes(m.method);
-        const independent = bankMemo && m.separatePayment === true;
-        const candidates =
-          independent || ["현금", "한국카드"].includes(m.method)
-            ? []
-            : rows.filter(
-                (t) =>
-                  (!bankMemo || t.source === m.method) &&
-                  Math.sign(nativeMoney(t).amount) === sign &&
-                  Math.abs(dn(t.when) - dn(m.date)) <= 7 &&
-                  amountMatches(t, amount, currency),
-              );
-        const nearby = candidates.filter((t) => Math.abs(dn(t.when) - dn(m.date)) <= 3);
-        let matching = nearby.filter(
-          (t) => merchant && (normal(t.party) === merchant || normal(t.text) === merchant),
-        );
-        if (!matching.length && (merchant.length >= 3 || merchant === "db"))
-          matching = nearby.filter(
-            (t) => normal(t.party).includes(merchant) || normal(t.text).includes(merchant),
-          );
-        if (!m.txKey && matching.length === 1 && !used.has(matching[0])) {
-          used.add(matching[0]);
-          setDecision(matching[0], m, categories);
+        if (!plans.has(m)) continue;
+        const { amount, currency, sign, bankMemo, independent, candidates, nearby, hits } = plans.get(m);
+        if (!m.txKey && candidates.length === 1 && hits.length === 1 && counts.get(hits[0]) === 1 && !used.has(hits[0])) {
+          const t = hits[0];
+          used.add(t);
+          setDecision(t, m, categories);
+          if (t.kind !== "확인필요") {
+            t.autoLink = true;
+            t.matchReason = "직접 적은 계좌·결제일·가맹점·원통화·금액이 한 건과 일치해요.";
+          }
           continue;
         }
         const manual = Number(A.fx[currency]),
@@ -205,6 +442,7 @@ if (!document.currentScript?.dataset.expired) {
           sign * amount,
         );
         item.memoRef = m;
+        item.stage = "확인 필요";
         if (currency !== "EUR" && hasRate) item.fxInfo = `직접 입력 · 1 EUR = ${manual} ${currency}`;
         extra.push(item);
         if (!/^[A-Z]{3}$/.test(currency)) {
@@ -213,7 +451,13 @@ if (!document.currentScript?.dataset.expired) {
         } else if ((bankMemo && !independent && m.biz !== "개인") || nearby.length) {
           item.label = "메모와 통장 거래 연결 확인";
           item.note = "N26·Wise 통장 내역과 겹칠 수 있어 합계와 올릴 CSV에서 빼뒀어요.";
-          if (bankMemo) item.bankCandidates = candidates;
+          if (bankMemo) {
+            item.bankCandidates = candidates;
+            if (candidates.length > 1 || candidates.some((t) => counts.get(t) > 1)) {
+              item.stage = "충돌";
+              item.note += " 연결 후보가 여러 건이에요.";
+            }
+          }
         } else if (euro == null) {
           item.label = m.cat || "기타";
           item.note = "환율 없음";
@@ -228,10 +472,11 @@ if (!document.currentScript?.dataset.expired) {
             (t.party || t.text) === m.merchant &&
             amountMatches(t, Number(m.amount), m.currency || "EUR"),
         );
-        if (hits.length === 1) setDecision(hits[0], m, categories);
+        if (hits.length === 1 && !used.has(hits[0])) setDecision(hits[0], m, categories);
       }
       // 재분류는 같은 은행 거래의 원래 부호와 금액을 그대로 사용해요.
-      for (const m of linked.sort((a, b) => String(a.saved || "").localeCompare(String(b.saved || "")))) {
+      for (const m of linked.sort((a, b) => Number(!!b.linkedManual) - Number(!!a.linkedManual) ||
+          String(a.saved || "").localeCompare(String(b.saved || "")))) {
         const t = byKey.get(m.txKey);
         if (t) {
           used.add(t);
@@ -241,6 +486,11 @@ if (!document.currentScript?.dataset.expired) {
       for (const t of extra)
         if (t.bankCandidates) {
           t.bankCandidates = t.bankCandidates.filter((candidate) => !used.has(candidate));
+          for (const candidate of t.bankCandidates) {
+            if (candidate.memoRef || candidate.note === "환율 없음" || candidate.linkPending) continue;
+            candidate.linkPending = true;
+            hold(candidate, "직접 적은 지출과 금액이 같아요. 지출을 먼저 연결하거나 별도 결제인지 확인해 주세요.", true);
+          }
           if (t.memoRef.method === "Wise" && !hasWise) {
             t.note += " Wise 거래내역 CSV가 없어요. 파일을 불러오거나 통장에 없는 별도 지출인지 확인해 주세요.";
             continue;
@@ -249,10 +499,12 @@ if (!document.currentScript?.dataset.expired) {
             ? " 같은 거래를 연결하거나 별도 지출인지 확인해 주세요."
             : " 통장 파일을 불러오거나 통장에 없는 별도 지출인지 확인해 주세요.";
         }
+      repeatChoices(rows, memos, categories);
+      refundHints(rows);
       return rows.concat(extra);
     }
 
-    return { classify, applyMemos };
+    return { classify, applyMemos, repeatKey };
   };
 }
 
@@ -441,7 +693,8 @@ if (!document.currentScript?.dataset.expired) {
         ),
       );
       for (const t of context) {
-        if (t.kind !== "업무" || t.sorted !== "Business trip accommodation" || !t.c) continue;
+        const uncertain = t.label === "예약 내역 확인";
+        if (!t.c || (!uncertain && (t.kind !== "업무" || t.sorted !== "Business trip accommodation"))) continue;
         const date = dn(t.when),
           nearby = trips.filter((trip) => trip.from <= date && date <= trip.to);
         const text = " " + normalizedName([t.party, t.text, t.note].join(" ")) + " ";
@@ -454,7 +707,7 @@ if (!document.currentScript?.dataset.expired) {
               text.includes(" " + place + " "),
           ),
         );
-        if (matches.length === 1 && !["회사제공", "숙박없음"].includes(matches[0].stay.lodging)) {
+        if (!uncertain && matches.length === 1 && !["회사제공", "숙박없음"].includes(matches[0].stay.lodging)) {
           matches[0].linked.push(t);
         } else {
           const candidates = matches.length
@@ -936,8 +1189,14 @@ if (!document.currentScript?.dataset.expired) {
         biz = rows.filter((t) => t.kind === "업무"),
         chk = rows.filter((t) => t.kind === "확인필요"),
         per = rows.filter((t) => t.kind === "개인" || t.kind === "이동");
-      for (const t of biz)
-        t.confirmed = Boolean(t.memoRef || t.inSorted === "있음" || t.inSorted === "승인 대기");
+      for (const t of rows) {
+        if ((t.autoLink && t.kind !== "확인필요") || (!t.memoRef && t.kind === "업무" && t.inSorted === "있음")) {
+          t.stage = "자동 확정";
+          t.autoRule ||= t.autoLink ? "직접 기록 연결" : "기존 장부 일치";
+          if (!t.autoLink) t.matchReason = "금액·분류와 거래처 또는 참조번호가 기존 장부 한 건과 일치해요.";
+        }
+        t.confirmed = t.kind !== "확인필요" && Boolean(t.memoRef || t.autoRule);
+      }
       const uploadable = biz.filter(
         (t) =>
           (fresh || t.inSorted === "없음") &&
@@ -948,6 +1207,9 @@ if (!document.currentScript?.dataset.expired) {
           !manualReason(t),
       );
       const pending = uploadable.filter((t) => !t.confirmed);
+      // 세무서 납부도 사용자가 분류할 수 있게 두되 비용 업로드에는 넣지 않아요.
+      for (const t of biz) if (!t.confirmed && t.sorted === "vat payment to tax office" &&
+        (fresh || t.inSorted === "없음")) pending.push(t);
       const pendingC = pending.reduce((net, t) => net - t.c, 0);
       const confirmedC = biz.reduce((net, t) => (t.confirmed && !manualReason(t) ? net - t.c : net), 0);
       const manual = biz.filter((t) => manualReason(t));
@@ -957,7 +1219,7 @@ if (!document.currentScript?.dataset.expired) {
         );
       const byCat = {};
       for (const t of biz) {
-        if (manualReason(t)) continue;
+        if (!t.confirmed || manualReason(t)) continue;
         const k = t.label.replace(" 환불", "");
         byCat[k] = (byCat[k] || 0) - t.c;
       }
@@ -970,7 +1232,7 @@ if (!document.currentScript?.dataset.expired) {
         [
           "업무비용(통장·메모, 환불 차감)",
           bizC / 100,
-          `${biz.length - manual.length}건 · 수동 검토 ${manual.length}건 제외`,
+          `확정 ${biz.filter((t) => t.confirmed && !manualReason(t)).length}건 · 추천·수동 검토 제외`,
         ],
         ...Object.entries(byCat)
           .sort((a, b) => b[1] - a[1])
@@ -978,11 +1240,12 @@ if (!document.currentScript?.dataset.expired) {
         ["출장 일당", pdC / 100, `${pd.filter((r) => r.amt > 0).length}일`],
         ["재택 일당", hoC / 100, `${ho.length}일 (최대 ${HO_MAX}일)`],
         ["예상 이익(확인필요 제외)", (incC - cost) / 100, "확인필요가 업무로 바뀌면 줄어요"],
-        ["확인필요", chk.reduce((a, t) => a + Math.abs(t.c), 0) / 100, `${chk.length}건`],
+        ["확인필요", chk.reduce((a, t) => a + (t.bankCandidates?.length ? 0 : Math.abs(t.c)), 0) / 100,
+          `${chk.length}건 · 통장 후보가 있는 메모 금액은 제외`],
       ];
       sum.push(
-        ["확정 업무비용(통장·메모, 환불 차감)", confirmedC / 100, "수기 메모·분류 확정·장부 일치 및 승인 대기"],
-        ["미확정 추천 업무비용(업로드 후보)", pendingC / 100, `${pending.length}건`],
+        ["확정 업무비용(통장·메모, 환불 차감)", confirmedC / 100, "직접 기록·분류 확정·기존 장부 일치"],
+        ["미확정 추천 업무비용", pendingC / 100, `${pending.length}건 · 합계·업로드 제외`],
         [
           "확정 비용 반영 이익",
           (incC - confirmedC - pdC - hoC) / 100,
@@ -1078,6 +1341,11 @@ if (!document.currentScript?.dataset.expired) {
           "Sorted 분류",
           "Sorted에",
           "메모",
+          "판정",
+          "판정 근거",
+          "교통수단",
+          "최초 판정",
+          "직접 대조",
         ],
         T = (ts) =>
           ts.map((t) => [
@@ -1092,6 +1360,11 @@ if (!document.currentScript?.dataset.expired) {
             t.sorted,
             t.inSorted,
             [t.note, t.fxInfo].filter(Boolean).join(" · "),
+            t.stage || "",
+            t.matchReason || "",
+            t.transport || "",
+            t.initialStage || "",
+            t.auditState || "",
           ]);
       const expenseHeaders = [...H, "청구서일", "공급자 지역", "부가세율", "영수증", "Sorted 승인 시 확인"];
       const expenseRows = (ts) =>
@@ -1254,6 +1527,7 @@ if (!document.currentScript?.dataset.expired) {
 if (!document.currentScript?.dataset.expired) {
   document.currentScript.dataset.started = "true";
   window.createAnnualReview = function ({
+    repeatKey,
     $,
     A,
     esc,
@@ -1290,6 +1564,13 @@ if (!document.currentScript?.dataset.expired) {
       },
       tax: { right: ["업무", "부가세"], left: ["개인", "소득세·기타"], extra: [] },
     };
+    function cardChoice(c) {
+      if (!c.ts[0].refundHint) return CHOICE[c.type];
+      return {
+        right: ["환불", "환불"], left: CHOICE.in.left,
+        extra: [["수입", "매출"], ...CHOICE.in.extra.filter(([k]) => k !== "환불")],
+      };
+    }
     function reviewType(t) {
       if (t.c < 0 && /세무서/.test(t.label)) return "tax";
       return t.c > 0 ? "in" : "out";
@@ -1312,7 +1593,8 @@ if (!document.currentScript?.dataset.expired) {
       held: new Set(),
     };
     function reviewLabel(t) {
-      return t.label === "본인 이체·매출 표시 겹침" ? "내 계좌끼리 이체인지 매출인지 확인" : t.label;
+      const subject = t.label === "본인 이체·매출 표시 겹침" ? "내 계좌끼리 이체인지 매출인지 확인" : t.label;
+      return (t.stage === "충돌" ? "충돌 · " : t.stage === "추천" ? "추천 · " : "") + subject;
     }
     function manualReviewActions(t) {
       const file = t.memoRef.method === "Wise" ? "aWise" : "aN26";
@@ -1374,15 +1656,11 @@ if (!document.currentScript?.dataset.expired) {
         $("aOut").removeAttribute("aria-busy");
       }
     }
-    const normKey = (t) =>
-      (t.party || t.text || "")
-        .toUpperCase()
-        .replace(/[0-9*#/\\.,:;_-]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .split(" ")
-        .slice(0, 3)
-        .join(" ");
+    const normKey = (t) => {
+      const name = window.FieldMerchant.identity(t.party || t.text);
+      if (!name || /^(PAYPAL|SUMUP|SQUARE|STRIPE|ZETTLE|ADYEN)$/.test(name)) return t.txKey;
+      return JSON.stringify([t.source, name, t.cur, t.label, t.stage, Math.sign(t.c)]);
+    };
     function showApprovals(pending) {
       const panel = $("aApprove"),
         list = $("aApproveGroups");
@@ -1402,15 +1680,16 @@ if (!document.currentScript?.dataset.expired) {
       );
       const buckets = new Map();
       for (const t of pending) {
-        const key = JSON.stringify([normKey(t) || t.txKey, t.sorted]);
+        const key = JSON.stringify([t.single ? t.txKey : normKey(t), t.sorted]);
         if (!buckets.has(key)) buckets.set(key, []);
         buckets.get(key).push(t);
       }
       const groups = [...buckets.values()];
       // A held group does not add a second scope for "all".
       const multipleGroups = groups.filter((group) => group.some((t) => !D.held.has(t.txKey))).length > 1;
-      $("aApproveAll").hidden = !multipleGroups;
-      $("aApproveAll").disabled = !multipleGroups;
+      const allowAll = multipleGroups && !active.some((t) => t.single || t.stage === "충돌");
+      $("aApproveAll").hidden = !allowAll;
+      $("aApproveAll").disabled = !allowAll;
       const positions = new Map(pending.map((t, index) => [t, index]));
       list.innerHTML = groups
         .map((group, i) => {
@@ -1439,6 +1718,8 @@ if (!document.currentScript?.dataset.expired) {
             .join("");
           return `<div data-approve-group="${i}"><div class="approve-info"><strong>${esc(name)}</strong><span class="pill blue">${esc(cat)}</span></div>
       <p class="approve-meta">${group.length}건 · 순액 ${esc(eur(net))}€ · ${esc(reasons)}</p>
+      ${count === 1 && eligible[0].canRemember && repeatKey(eligible[0]).length <= 1024 ?
+        '<label class="repeat-choice"><input type="checkbox" data-repeat>다음부터 가맹점·계좌·적요·통화·금액이 모두 같으면 업무로 자동 확정</label>' : ""}
       ${count !== group.length ? `<p class="approve-meta">미룬 ${group.length - count}건은 묶음 처리에서 빠져요.</p>` : ""}
       <div class="approve-actions" ${count ? "" : "hidden"}><button class="btn small ${multipleGroups ? "tint" : "main"}" type="button" data-group-action="confirm">${confirmText}</button><button class="btn small" type="button" data-group-action="personal">${count}건 개인으로 저장</button></div>
       <details ${count !== group.length ? "open" : ""}><summary>거래별로 보기</summary>${dates}</details></div>`;
@@ -1473,7 +1754,14 @@ if (!document.currentScript?.dataset.expired) {
           const memos = selected.map((t) => {
             const cat = personal ? "개인" : byCategory.get(t.sorted);
             if (!cat) throw new Error("추천 분류를 찾지 못했어요. 분류 규칙을 확인해 주세요.");
-            return reviewMemo(t, null, personal ? "개인" : t.c > 0 ? "환불" : "업무", cat);
+            const memo = reviewMemo(t, null, personal ? "개인" : t.c > 0 ? "환불" : "업무", cat);
+            if (!personal && selected.length === 1 && t.canRemember &&
+              button.closest("[data-approve-group]")?.querySelector("[data-repeat]")?.checked) {
+              memo.repeatKey = repeatKey(t);
+              const now = new Date(memo.saved);
+              memo.repeatAfter = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+            }
+            return memo;
           });
           await FC.saveReviewPays(memos, () => current === session.revision);
           session.batch = memos;
@@ -1495,6 +1783,8 @@ if (!document.currentScript?.dataset.expired) {
         amount: Math.abs(amount),
         currency,
         merchant: t.party || t.text,
+        originStage: t.initialStage || t.stage,
+        ...(cat === "교통" && t.transport ? { transport: t.transport } : {}),
         biz,
         cat,
         method: t.source,
@@ -1510,11 +1800,11 @@ if (!document.currentScript?.dataset.expired) {
       D.remaining = chk.length;
       D.bank = chk.filter((t) => t.bankCandidates);
       for (const t of chk) {
-        if (!t.txKey || !t.c || t.memoConflict) {
+        if (!t.txKey || !t.c || t.memoConflict || t.linkPending) {
           D.skipped++;
           continue;
         }
-        const key = reviewType(t) + "|" + (normKey(t) || t.txKey);
+        const key = reviewType(t) + "|" + (t.single || t.stage === "충돌" ? t.txKey : normKey(t) || t.txKey);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(t);
       }
@@ -1527,7 +1817,7 @@ if (!document.currentScript?.dataset.expired) {
           const cat =
             type === "tax"
               ? "부가세 납부"
-              : GUESS[t.label.replace(" (휴무·개인 기간)", "")] ||
+              : t.suggested || GUESS[t.label.replace(" (휴무·개인 기간)", "")] ||
                 (t.c < 0 && /교통|택시|항공|기차/.test(t.label)
                   ? "교통"
                   : /숙박/.test(t.label)
@@ -1545,7 +1835,7 @@ if (!document.currentScript?.dataset.expired) {
       const t = c.ts[0],
         sum = c.ts.reduce((x, y) => x + y.c, 0),
         n = c.ts.length,
-        ch = CHOICE[c.type];
+        ch = cardChoice(c);
       const cats = reviewCategories(c.type);
       const mixed = new Set(c.ts.map((x) => x.party || x.text)).size > 1;
       const selectable = n > 1 || c.state.excluded.has(t.txKey);
@@ -1591,7 +1881,7 @@ if (!document.currentScript?.dataset.expired) {
       const box = $("aChk"),
         c = D.cards[0],
         nx = D.cards[1],
-        ch = c ? CHOICE[c.type] : CHOICE.out,
+        ch = c ? cardChoice(c) : CHOICE.out,
         left = D.cards.length;
       if (!left && !D.skipped && !D.later && !D.hist.length) {
         box.innerHTML = "";
@@ -1724,12 +2014,12 @@ if (!document.currentScript?.dataset.expired) {
     async function decide(dir, value, label) {
       if (D.busy || !A.out || !D.cards.length) return;
       const c = D.cards[0],
-        ch = CHOICE[c.type],
+        ch = cardChoice(c),
         el = document.querySelector("#deck .sw.top");
       if (!el) return;
-      if (value === "환불" && !el.querySelector(".refundCats").open) {
+      if ((value === "환불" || (dir === "right" && ch.right[0] === "환불")) && !el.querySelector(".refundCats").open) {
         el.querySelector(".refundCats").open = true;
-        FC.toast("비용 항목을 고르고 ‘돌려받은 돈’을 다시 눌러 주세요");
+        FC.toast("비용 항목을 고르고 ‘" + (dir === "right" ? "환불" : "돌려받은 돈") + "’을 다시 눌러 주세요");
         return;
       }
       const subset = c.ts.filter((t) => !c.state.excluded.has(t.txKey));
@@ -1878,7 +2168,7 @@ if (!document.currentScript?.dataset.expired) {
       // Linked notes already belong to one bank row. Only standalone notes form a second source.
       const totals = new Map();
       for (const t of rows) {
-        if (t.kind !== "업무" || manualReason(t)) continue;
+        if (t.kind !== "업무" || !t.confirmed || manualReason(t)) continue;
         const source = t.source === "결제 메모" ? "직접 적은" : t.source;
         if (!totals.has(source)) totals.set(source, { paid: 0, refund: 0 });
         const value = totals.get(source);
@@ -1892,6 +2182,30 @@ if (!document.currentScript?.dataset.expired) {
       );
       if (travel || home) lines.push(`출장 일당 ${eur(travel)}€ · 재택 일당 ${eur(home)}€`);
       return lines.length ? `<p class="note" id="aCostSources">${lines.join("<br>")}</p>` : "";
+    }
+    function decisionSummary(info) {
+      const { first, auto, reviewed, unverified, corrections } = info;
+      const count = Object.values(first).reduce((a, b) => a + b, 0);
+      if (!count) return "";
+      const types = ["추천", "확인 필요", "충돌", "직접 기록", "직접 확인"]
+        .filter((s) => first[s]).map((s) => s + " " + first[s] + "건").join(" · ");
+      const check = auto.length ? `<p>직접 대조 ${reviewed}건 · 수정 ${corrections}건 · 미확인 ${unverified}건</p>
+        <p class="note">영수증이나 입금 내역과 직접 비교한 뒤 표시해 주세요. 미확인 거래는 맞은 건으로 세지 않아요.</p>` : "";
+      return `<details id="decisionHistory" class="plain-help">
+        <summary>처음 분류한 결과 · 통장 ${count}건 중 자동 확정 ${auto.length}건</summary>
+        <p>${types}</p>${check}
+        ${info.stored ? "" : '<p class="err">이 기기에 최초 판정을 보관할 수 없어 이번 결과만 표시해요.</p>'}
+        ${auto.map((t,i) => `<div class="audit-row" data-audit="${i}">
+          <b>${esc(t.when)} · ${esc(t.party || t.text)} · ${esc(eur(t.c))}€</b>
+          <p>${esc(t.label)} · ${esc(t.matchReason)} · ${t.auditState}</p>
+          ${t.recheck ? '<span>분류할 거래에서 확인해 주세요.</span>' :
+            t.autoLink ? '<span>연결이 다르면 직접 적은 지출에서 바꿀 수 있어요.</span>' : ""}
+          ${t.stage !== "자동 확정" || !info.stored || t.auditState === "수정" ? "" :
+            `<div class="row">${t.auditState === "직접 대조" ? '<button type="button" class="btn small" data-decision="reset">대조 취소</button>'
+              : '<button type="button" class="btn small tint" data-decision="correct">분류가 맞아요</button>'}
+              ${t.autoLink ? "" : '<button type="button" class="btn small" data-decision="review">다시 분류</button>'}</div>`}
+        </div>`).join("")}
+      </details>`;
     }
     function show(sum, chk, fxMiss, { errors, warn, missingMonths }, rows, inputAudit, uploadable) {
       const receipts = FC.pays.filter(
@@ -1908,13 +2222,12 @@ if (!document.currentScript?.dataset.expired) {
         profit = g("예상 이익(확인필요 제외)")[1];
       const travel = cents(g("출장 일당")[1]),
         home = cents(g("재택 일당")[1]);
-      const cost = cents(g("업무비용(통장·메모, 환불 차감)")[1]) + travel + home;
       const confirmed = cents(g("확정 업무비용(통장·메모, 환불 차감)")[1]) + travel + home;
       const provisional = rows.some((t) => t.kind === "업무" && !t.confirmed && !manualReason(t));
       const stats = [
         ["수입", income, income > 0 ? "stat-pos" : ""],
-        [provisional ? "업무비용 (추천 포함)" : "업무비용", cost / 100, ""],
-        [provisional ? "예상 이익 (추천 포함)" : "예상 이익", profit, profit < 0 ? "stat-neg" : ""],
+        [provisional ? "확정 업무비용" : "업무비용", confirmed / 100, ""],
+        [provisional ? "확정 비용 반영 이익" : "예상 이익", profit, profit < 0 ? "stat-neg" : ""],
         ["분류할 거래", chk.length + "건", chk.length ? "stat-warn" : ""],
       ];
       const metrics = A.out.summary.empty
@@ -1935,13 +2248,14 @@ if (!document.currentScript?.dataset.expired) {
       $("aSum").innerHTML =
         metrics +
         (provisional
-          ? `<p class="note" id="aConfirmedCosts"><b>확정 업무비용 ${eur(confirmed)}€</b> · 확정 비용만 뺀 이익 ${eur(cents(income) - confirmed)}€` +
+          ? `<p class="note" id="aConfirmedCosts">추천 비용은 합계에서 뺐어요.` +
             (A.out.pending.length
-              ? `<br>업무비로 확정할 거래 ${A.out.pending.length}건 · ${eur(A.out.pendingC)}€<br>추천 거래는 확정해야 파일에 들어가요.`
+              ? `<br>업무비로 확정할 거래 ${A.out.pending.length}건 · ${eur(A.out.pendingC)}€`
               : "") +
             "</p>"
           : "") +
         costSources(rows, travel, home) +
+        decisionSummary(A.out.decisions) +
         A.out.allowanceNotes.map((text) => `<p class="note">${esc(text)}</p>`).join("") +
         (errors.length
           ? `<ul class="warn" aria-label="파일과 설정 오류">${errors.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`
@@ -1952,6 +2266,25 @@ if (!document.currentScript?.dataset.expired) {
         (warn.length
           ? `<ul class="annual-advice" aria-label="확인할 내용">${warn.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`
           : "");
+      if ($("decisionHistory")) $("decisionHistory").onclick = async (e) => {
+        const button = e.target.closest("[data-decision]");
+        if (!button || D.busy || !resultsCurrent()) return;
+        const index = button.closest("[data-audit]").dataset.audit;
+        const t = A.out.decisions.auto[index], mode = button.dataset.decision, year = A.out.year;
+        if (!t) return;
+        const done = await changeReview(async () => {
+          if (!session.decisions.check(year, t, mode))
+            throw new Error("처음 분류한 내역이 바뀌었거나 저장 공간이 부족해요.");
+        });
+        if (!done) return;
+        if (mode === "review") {
+          const current = A.out.rows.find((row) => row.txKey === t.txKey);
+          if (current) window.FieldCalAnnual.openRow(current);
+        } else if ($("decisionHistory")) {
+          $("decisionHistory").open = true;
+          $("decisionHistory").querySelector(`[data-audit="${index}"] button`)?.focus({ preventScroll: true });
+        }
+      };
       $("aSum")
         .querySelectorAll(".stat b")
         .forEach((el, i) => {
@@ -2046,11 +2379,12 @@ if (!document.currentScript?.dataset.expired) {
         };
       const reviewActions = (t) => {
         if (t.memoConflict) return "";
+        if (t.linkPending) return '<span class="note">직접 적은 지출에서 통장 거래를 먼저 선택해 주세요.</span>';
         if (t.bankCandidates) {
           const options = t.bankCandidates
             .map(
               (candidate, i) =>
-                `<option value="${i}">${esc(candidate.when)} · ${esc(candidate.party || candidate.text)} · ${esc(eur(candidate.c))}€</option>`,
+                `<option value="${i}">${i + 1}. ${esc(candidate.when)} · ${esc(candidate.party || candidate.text)} · ${esc(eur(candidate.c))}€${candidate.transport ? " · " + esc(candidate.transport) : ""}${candidate.cur !== "EUR" && candidate.orig != null ? " · " + esc(Math.abs(candidate.orig) + " " + candidate.cur) : ""}${candidate.bankId ? " · 끝 " + esc(candidate.bankId.slice(-4)) : ""}</option>`,
             )
             .join("");
           const link = options
@@ -2074,8 +2408,14 @@ if (!document.currentScript?.dataset.expired) {
                 ["이동", "내 계좌끼리 이체", ""],
               ];
         const label = t.c > 0 ? "어떤 비용을 돌려받았나요?" : "어떤 비용인가요?";
+        if (t.refundHint) {
+          choices[0][2] = "";
+          const [refund] = choices.splice(2, 1);
+          refund[2] = "tint";
+          choices.unshift(refund);
+        }
         const categories = reviewCategories(reviewType(t));
-        return `<span class="acts"><label ${t.c > 0 ? "hidden" : ""}>${label} <select aria-label="${label}">${categories.map((c) => `<option value="${esc(c)}">${esc(FC.ui.category(c))}</option>`).join("")}</select></label>${choices.map(([value, name, cls]) => `<button type="button" class="btn small${cls ? " " + cls : ""}" data-b="${value}">${name}</button>`).join("")}</span>`;
+        return `<span class="acts"><label ${t.c > 0 ? "hidden" : ""}>${label} <select aria-label="${label}">${categories.map((c) => `<option value="${esc(c)}" ${c === t.suggested ? "selected" : ""}>${esc(FC.ui.category(c))}</option>`).join("")}</select></label>${choices.map(([value, name, cls]) => `<button type="button" class="btn small${cls ? " " + cls : ""}" data-b="${value}">${name}</button>`).join("")}</span>`;
       };
       function renderReviewItems() {
         const q = (A.chkQuery || "").trim().toLowerCase();
@@ -2096,7 +2436,9 @@ if (!document.currentScript?.dataset.expired) {
             .filter(Boolean)
             .join(" · ");
           const pill = t.c > 0 ? '<span class="pill blue">입금</span>' : '<span class="pill warn">확인</span>';
-          return `<div class="item" data-i="${i}"><div class="item-head">${!t.memoConflict && t.txKey && t.c < 0 && reviewType(t) === "out" && !FC.pays.some((m) => m.txKey === t.txKey) ? `<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey) ? "checked" : ""} aria-label="${esc(t.when + " " + t.party + " 선택")}">` : ""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-", "/"))}</span></div><span class="amt${t.c > 0 ? " pos" : ""}">${esc(FC.ui.flow(t.c / 100))}</span></div><span class="what"><b>${esc(t.party || t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
+          const canBatch = !t.memoConflict && !t.single && t.stage !== "충돌" && t.txKey &&
+            t.c < 0 && reviewType(t) === "out" && !FC.pays.some((m) => m.txKey === t.txKey);
+          return `<div class="item" data-i="${i}"><div class="item-head">${canBatch ? `<input type="checkbox" data-check="${i}" ${D.checked.has(t.txKey) ? "checked" : ""} aria-label="${esc(t.when + " " + t.party + " 선택")}">` : ""}<div class="item-meta">${pill}<span class="when">${esc(t.when.slice(5).replace("-", "/"))}</span></div><span class="amt${t.c > 0 ? " pos" : ""}">${esc(FC.ui.flow(t.c / 100))}</span></div><span class="what"><b>${esc(t.party || t.text)}</b></span><span class="sub">${esc(details)}</span>${reviewActions(t)}</div>`;
         });
         const remaining = indexed.length - visible.length;
         const more = remaining
@@ -2559,7 +2901,8 @@ if (!document.currentScript?.dataset.expired) {
   }
 
   const { eur: reportEur, readTable, toCSV, loadN26, loadWise, xlsx } = window.FieldCalFiles;
-  const { classify, applyMemos } = window.createAnnualClassification({ A, MATCH });
+  const { classify, applyMemos, repeatKey } = window.createAnnualClassification({ A, MATCH });
+  session.decisions = window.createDecisionHistory();
   const {
     loadSorted,
     normalizedName,
@@ -2842,6 +3185,9 @@ if (!document.currentScript?.dataset.expired) {
     let rows = n26.concat(wise);
     classify(rows, R, schedule);
     rows = applyMemos(rows, FC.pays, R, year);
+    const keys = await session.guide.keysFor(rows);
+    if (current !== session.revision) return;
+    session.decisions.prepare(year, rows, keys);
     rows.sort((a, b) => a.when.localeCompare(b.when) || a.source.localeCompare(b.source));
     for (const row of rows) if (row.note === "환율 없음" && row.cur !== "EUR") fxMiss.add(row.cur);
     let missingMonths = [];
@@ -2943,6 +3289,7 @@ if (!document.currentScript?.dataset.expired) {
         bankIssues,
         extraOverlaps,
       });
+    const decisions = session.decisions.record(year, rows, sum);
     const { sheets, groups, pdRows } = exports.exportRows({
       year,
       sum,
@@ -2959,7 +3306,6 @@ if (!document.currentScript?.dataset.expired) {
       uploadable,
       fresh,
     });
-    const keys = await session.guide.keysFor(rows);
     if (current !== session.revision) return;
     const empty =
       !rows.length && !FC.stays.some((s) => s.start.slice(0, 4) <= year && s.end.slice(0, 4) >= year);
@@ -2975,6 +3321,7 @@ if (!document.currentScript?.dataset.expired) {
     };
     A.out = {
       year,
+      decisions,
       sheets,
       groups,
       compared,
@@ -3023,6 +3370,7 @@ if (!document.currentScript?.dataset.expired) {
   }
   const eur = (c) => FC.ui.amountNumber(c / 100);
   const review = window.createAnnualReview({
+    repeatKey,
     $,
     A,
     esc,

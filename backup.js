@@ -52,6 +52,10 @@ if (!document.currentScript?.dataset.expired) {
       "청구서일",
       "별도결제확인",
       "통장연결메모",
+      "교통수단",
+      "반복허용조건",
+      "최초판정",
+      "반복허용일",
     ];
     const stayFields = (o) => [
       o.start,
@@ -88,6 +92,16 @@ if (!document.currentScript?.dataset.expired) {
     ];
     const photos = window.FieldPhotoStore;
     function restorePayDetails(o, meta) {
+      if (o.txKey && ["자동 확정", "추천", "확인 필요", "충돌"].includes(meta.originStage))
+        o.originStage = meta.originStage;
+      if (o.txKey && o.biz === "업무" && o.memo === "연말 정리에서 표시" &&
+          validDate(meta.repeatAfter || "") &&
+          typeof meta.repeatKey === "string" && meta.repeatKey.startsWith("[") && meta.repeatKey.length <= 1024) {
+        o.repeatKey = meta.repeatKey;
+        o.repeatAfter = meta.repeatAfter;
+      }
+      if (window.FieldLabels.transportTypes.includes(meta.transport) && (o.cat === "교통" || o.biz === "개인"))
+        o.transport = meta.transport;
       if (meta.linkedManual === true && o.txKey) o.linkedManual = true;
       if (!["업무", "환불"].includes(o.biz)) return;
       o.region = supplierRegions.includes(meta.region) ? meta.region : "";
@@ -220,6 +234,10 @@ if (!document.currentScript?.dataset.expired) {
         invoiceDate: row["청구서일"],
         separatePayment: row["별도결제확인"] === "1",
         linkedManual: row["통장연결메모"] === "1",
+        transport: row["교통수단"],
+        repeatKey: row["반복허용조건"],
+        originStage: row["최초판정"],
+        repeatAfter: row["반복허용일"],
       });
     }
     function paymentTotals(records) {
@@ -1227,6 +1245,10 @@ if (!document.currentScript?.dataset.expired) {
             o.invoiceDate || "",
             o.separatePayment ? "1" : "",
             o.linkedManual ? "1" : "",
+            o.transport || "",
+            o.repeatKey || "",
+            o.originStage || "",
+            o.repeatAfter || "",
           ]
             .map(q)
             .join(",");

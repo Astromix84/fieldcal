@@ -29,6 +29,56 @@ if (!document.currentScript?.dataset.expired) {
       pendingPay = null;
     /* ── 결제 메모 ── */
     const fP = $("fPay");
+    let lodgingOverride = "";
+    function clearLodgingMatch() {
+      $("lodgingMatch")?.remove();
+      lodgingOverride = "";
+    }
+    // 일정의 ‘내가 냄’은 지출을 만들지 않아요. 같은 금액을 또 적을 때만 기존 기록을 보여 줘요.
+    function checkLodgingMatch(o) {
+      if (o.biz !== "업무" || o.cat !== "숙박" || S.editPay) return false;
+      const matches = S.pays.filter((p) => isManualPay(p) && p.cat === "숙박" && p.biz === o.biz &&
+        p.date === o.date && p.currency === o.currency && p.method === o.method && p.amount === o.amount);
+      if (!matches.length) return false;
+      const key = JSON.stringify([o.date, o.currency, o.method, o.amount, matches.map((m) => [m.id, m.saved])]);
+      if (key === lodgingOverride) { clearLodgingMatch(); return false; }
+      clearLodgingMatch();
+      const block = document.createElement("section");
+      block.id = "lodgingMatch";
+      block.className = "full";
+      block.setAttribute("role", "status");
+      const title = document.createElement("strong");
+      title.textContent = "같은 날 같은 금액의 숙박비가 있어요";
+      block.append(title);
+      for (const item of matches) {
+        const see = document.createElement("button");
+        see.type = "button";
+        see.className = "btn small tint";
+        see.textContent = item.merchant + " · " + app.ui.money(item.amount, item.currency) + " 보기";
+        see.onclick = () => {
+          if (!editPay(item.id, true)) return;
+          clearLodgingMatch();
+          fP.scrollIntoView({ block: "start" });
+        };
+        block.append(see);
+      }
+      const separate = document.createElement("button");
+      separate.type = "button";
+      separate.className = "btn small";
+      separate.textContent = "다른 결제로 추가";
+      separate.onclick = () => {
+        lodgingOverride = key;
+        fP.requestSubmit();
+      };
+      block.append(separate);
+      if (app.entry.fast) {
+        $("quickSave").disabled = false;
+        $("quickSave").before(block);
+      } else fP.querySelector(".saveRow").before(block);
+      block.scrollIntoView({ block: "center" });
+      block.querySelector("button").focus({ preventScroll: true });
+      return true;
+    }
     const { purposeLabels, purposeQuestion, category } = window.FieldLabels;
     $("purposeQuestion").textContent = purposeQuestion;
     for (const radio of fP.querySelectorAll('[name="biz"]'))
@@ -36,6 +86,8 @@ if (!document.currentScript?.dataset.expired) {
     for (const button of fP.querySelectorAll("[data-pay-cat]"))
       button.textContent = category(button.dataset.payCat);
     for (const option of fP.cat.options) option.textContent = category(option.value);
+    const { transportTypes } = window.FieldLabels;
+    for (const name of transportTypes) $("pTransport").add(new Option(name, name));
     const payKind = () => (fP.biz.value === "개인" ? "개인" : $("pRefund").checked ? "환불" : "업무");
     function updatePrompts(kind, taxDetails) {
       const personal = kind === "개인",
@@ -146,22 +198,41 @@ if (!document.currentScript?.dataset.expired) {
       $("payCurrencyHint").hidden = !suggested;
     }
     function syncPayCategory() {
-      const selected = fP.cat.value,
-        chips = $("fPay").querySelectorAll("[data-pay-cat]");
-      const other = ![...chips].some((b) => b.dataset.payCat === selected);
-      for (const b of chips) b.setAttribute("aria-pressed", String(b.dataset.payCat === selected));
-      const toggle = $("payOtherCat");
-      toggle.textContent = (other ? app.ui.category(selected) : "다른 항목") + " ▾";
-      toggle.classList.toggle("selected", other);
+      const selected = fP.cat.value, toggle = $("payOtherCat");
+      const existing = new Map([...fP.querySelectorAll("[data-pay-cat]")].map((b) => [b.dataset.payCat,b]));
+      for (const option of fP.cat.options) {
+        let b = existing.get(option.value);
+        if (!b) {
+          b = document.createElement("button");
+          b.type = "button";
+          b.className = "pay-cat";
+          b.dataset.payCat = option.value;
+          b.dataset.extra = "true";
+          b.textContent = option.text;
+          toggle.before(b);
+        }
+        const active = option.value === selected;
+        b.hidden = Boolean(b.dataset.extra) && !otherCatExpanded && !active;
+        b.setAttribute("aria-pressed", String(active));
+        existing.delete(option.value);
+      }
+      for (const stale of existing.values()) if (stale.dataset.extra) stale.remove();
+      toggle.textContent = otherCatExpanded ? "접기 ▴" : "더 보기 ▾";
       toggle.setAttribute("aria-expanded", String(otherCatExpanded));
-      fP.cat.hidden = !otherCatExpanded;
     }
     fP.querySelector(".pay-cats").onclick = (e) => {
       const button = e.target.closest("button");
       if (!button) return;
       if (button.id === "payOtherCat") otherCatExpanded = !otherCatExpanded;
       else {
+        const prior = fP.cat.value;
         fP.cat.value = button.dataset.payCat;
+        if (prior !== fP.cat.value) {
+          const name = fP.merchant.value;
+          if (!S.editPay && name === fP.merchant.dataset.quickName) fP.merchant.value = "";
+          delete fP.merchant.dataset.quickName;
+          $("pTransport").value = "";
+        }
         otherCatExpanded = false;
       }
       syncPayDetails();
@@ -179,6 +250,7 @@ if (!document.currentScript?.dataset.expired) {
       if (select.value !== value) select.value = value;
     }
     function syncPayDetails(regionValue = $("pRegion").value, vatValue = $("pVat").value) {
+      if ($("lodgingMatch")) clearLodgingMatch();
       syncTripCurrency();
       syncPayCategory();
       const kind = payKind(),
@@ -189,6 +261,7 @@ if (!document.currentScript?.dataset.expired) {
       for (const el of fP.querySelectorAll("[data-business]")) el.hidden = !business;
       for (const el of fP.querySelectorAll("[data-tax-detail]")) el.hidden = !taxDetails;
       $("payCurrencyField").hidden = fP.currency.value !== "기타";
+      $("transportField").hidden = !business || fP.cat.value !== "교통";
       const region = $("pRegion"),
         vat = $("pVat"),
         hint = priorHint || regionSuggestion();
@@ -289,6 +362,7 @@ if (!document.currentScript?.dataset.expired) {
       field.scrollIntoView({ block: "center" });
     }
     fP.addEventListener("input", (e) => {
+      if (e.target === fP.merchant) delete fP.merchant.dataset.quickName;
       if (e.target.name === "biz" && fP.biz.value === "개인") $("pRefund").checked = false;
       if (
         e.target.getAttribute("aria-errormessage") === "payErr" ||
@@ -307,10 +381,11 @@ if (!document.currentScript?.dataset.expired) {
     });
     fP.addEventListener("change", (e) => {
       if (["p3", "pCurrencyCode"].includes(e.target.id)) currencyTouched = true;
-      if (e.target === fP.cat)
-        otherCatExpanded = ![...fP.querySelectorAll("[data-pay-cat]")].some(
-          (b) => b.dataset.payCat === fP.cat.value,
-        );
+      if (e.target === $("pTransport") &&
+          (!fP.merchant.value || fP.merchant.value === fP.merchant.dataset.quickName)) {
+        fP.merchant.value = $("pTransport").value || "교통";
+        fP.merchant.dataset.quickName = fP.merchant.value;
+      }
       syncPayDetails();
     });
     function resetPay(date = today()) {
@@ -322,6 +397,7 @@ if (!document.currentScript?.dataset.expired) {
       fP.cat.querySelector("option[data-legacy]")?.remove();
       app.photos.set();
       fP.reset();
+      delete fP.merchant.dataset.quickName;
       $("amountHint").textContent = "";
       S.editPay = null;
       editingOriginal.pays = null;
@@ -454,6 +530,8 @@ if (!document.currentScript?.dataset.expired) {
         receipt: fP.receipt ? fP.receipt.value : "",
         saved: new Date().toISOString(),
       };
+      if (o.cat === "교통" && transportTypes.includes($("pTransport").value))
+        o.transport = $("pTransport").value;
       if (o.biz === "개인") {
         o.cat = "";
         o.receipt = "";
@@ -490,6 +568,7 @@ if (!document.currentScript?.dataset.expired) {
       }
       const save = fP.querySelector('[type="submit"]');
       if (save.disabled) return;
+      if (checkLodgingMatch(o)) return;
       save.disabled = true;
       const rapid = app.entry.fast;
       fP.inert = true;
@@ -680,6 +759,7 @@ if (!document.currentScript?.dataset.expired) {
       check.scrollIntoView({ block: "center" });
     }
     function editPay(id, fromReview = false) {
+      clearLodgingMatch();
       const o = S.pays.find((x) => x.id === id);
       if (!o) return;
       if ((o.txKey && !o.linkedManual) || o.memo === "연말 정리에서 표시") return;
@@ -704,8 +784,11 @@ if (!document.currentScript?.dataset.expired) {
       fP.date.value = o.date;
       fP.amount.value = o.amount;
       fP.merchant.value = o.merchant;
+      delete fP.merchant.dataset.quickName;
       fP.biz.value = o.biz === "개인" ? "개인" : "업무";
       fP.cat.value = o.cat || "교통";
+      $("pTransport").value = o.transport ||
+        (o.cat === "교통" && transportTypes.includes(o.merchant) ? o.merchant : "");
       fP.paymethod.value = o.method;
       fP.memo.value = o.memo || "";
       $("pRefund").checked = o.biz === "환불";
@@ -719,9 +802,7 @@ if (!document.currentScript?.dataset.expired) {
       $("pCurrencyCode").value = fP.currency.value === "기타" && currency !== "기타" ? currency : "";
       priorHint = o.regionHint ? { region: o.regionHint, source: "기존" } : null;
       $("pInvoiceDate").value = o.invoiceDate || "";
-      otherCatExpanded = ![...fP.querySelectorAll("[data-pay-cat]")].some(
-        (b) => b.dataset.payCat === fP.cat.value,
-      );
+      otherCatExpanded = false;
       $("payMoreDetails").open = Boolean(o.region || o.vat || o.invoiceDate || o.memo || o.separatePayment);
       $("pSeparate").checked = !!o.separatePayment;
       fP.receipt.value = o.receipt || "";
@@ -763,6 +844,8 @@ if (!document.currentScript?.dataset.expired) {
     }
     fP.addEventListener("input", amountPreview);
     function restoreFields(d, val) {
+      if (fP.cat.value === "교통" && !val("pTransport") && transportTypes.includes(d.quick))
+        $("pTransport").value = d.quick;
       returnDate = d.returnDate || "";
       currencyTouched = true;
       $("payMoreDetails").open = !!d.detailsOpen;
