@@ -1454,7 +1454,8 @@ if (!document.currentScript?.dataset.expired) {
         anyPay = false;
       const cells = Array.from({ length: 7 }, (_, i) => {
         const d = shiftDate(first, i),
-          label = "일월화수목금토"[new Date(d + "T12:00").getDay()],
+          weekday = new Date(d + "T12:00:00Z").getUTCDay(),
+          label = window.FieldCalendarDisplay.days[weekday],
           marked = S.stays.some((o) => o.start <= d && o.end >= d);
         const count = pays.get(d) || 0,
           edge = i > 0 && d.endsWith("-01");
@@ -1472,7 +1473,7 @@ if (!document.currentScript?.dataset.expired) {
           "요일" +
           (marked ? ", 일정 있음" : "") +
           (count ? ", 지출 " + count + "건" : "");
-        return `<button type="button" data-week-day="${d}" aria-label="${alt}" ${d === now ? 'aria-current="date"' : ""} class="${marked ? "marked" : ""} ${count ? "has-pay" : ""} ${edge ? "new-month" : ""}"><small>${edge ? Number(d.slice(5, 7)) + "월" : label}</small><b>${Number(d.slice(-2))}</b><span class="marks" aria-hidden="true"></span></button>`;
+        return `<button type="button" data-week-day="${d}" aria-label="${alt}" ${d === now ? 'aria-current="date"' : ""} class="${window.FieldCalendarDisplay.weekend(weekday)} ${marked ? "marked" : ""} ${count ? "has-pay" : ""} ${edge ? "new-month" : ""}"><small>${edge ? Number(d.slice(5, 7)) + "월" : label}</small><b>${Number(d.slice(-2))}</b><span class="marks" aria-hidden="true"></span></button>`;
       }).join("");
       const legend =
         (anyStay ? '<span class="line">일정</span>' : "") + (anyPay ? '<span class="dot">지출</span>' : "");
@@ -1482,9 +1483,10 @@ if (!document.currentScript?.dataset.expired) {
       const now = today(),
         rows = S.stays.filter((o) => o.start <= now && o.end >= now);
       const calendar = rows.length > 1 ? calendarDays(rows).get(now) : null;
-      const transfer = rows.length === 2 && calendar?.trips.length === 2 && !calendar.reason;
+      const display = window.FieldCalendarDisplay;
+      const transfer = display.connection(calendar, now);
       const conflict = rows.length > 1 && !transfer;
-      const current = transfer ? calendar.trip : rows.at(-1),
+      const current = transfer ? transfer.to : rows.at(-1),
         trip = current?.kind === "출장",
         ongoing = trip && current.end !== current.start;
       const todayBills = S.pays.filter((p) => p.date === now && isManualPay(p)).reverse();
@@ -1531,23 +1533,26 @@ if (!document.currentScript?.dataset.expired) {
             ? "beach"
             : "case";
       const existingArt = $("todayBox").querySelector(".work-art");
+      const transferSummary = transfer?.border
+        ? display.countryName(display.codeOf(transfer.from)) + " 출발 · " + display.countryName(display.codeOf(transfer.to)) + " 도착"
+        : transfer ? (transfer.from.site || "이전 현장") + " → " + (transfer.to.site || "다음 현장") : "";
       const schedule = !current
         ? `<div class="workset"><button type="button" data-kind="출장" class="btn">출장</button><button type="button" data-kind="재택" class="btn">재택</button><button type="button" data-kind="휴무" class="btn">휴무</button></div>`
         : rows.length > 1
-          ? `${transfer ? '<p class="trip-meta">' + esc((rows.find((o) => o.end === now)?.site || "이전 현장") + " → " + (current.site || "다음 현장")) + "</p>" : ""}
+          ? `${transfer ? '<p class="trip-meta">' + esc(transferSummary) + "</p>" : ""}
       <div class="workset exist"><button type="button" class="btn ${conflict ? "main" : "tint"}" data-home-review="${now}">${transfer ? "이동 일정 보기" : "겹친 일정 보기"}</button></div>`
           : `${meta ? '<p class="trip-meta">' + esc(meta) + "</p>" : ""}<div class="workset exist">${trip ? '<button class="btn tint" data-home-extend="' + esc(current.id) + '">출장 연장</button>' : ""}<button class="btn" data-stay-id="${esc(current.id)}">일정 수정</button></div>`;
-      const quick = `<div class="rides">${[...Object.keys(window.FieldLabels.quickCats), "기타"].map((title) =>
+      const quick = `<div class="rides">${["교통", "숙박비", "기타"].map((title) =>
         `<button type="button" ${title === "기타" ? "data-today-pay" : 'data-fast="' + title + '"'}>
           <span class="ride ${rideIcon(title)}">${art(rideIcon(title), 30)}</span>
-          <span>${title === "기타" ? "기타 지출" : rideText(title)}${title==="내 식사비"?'<small class="record-only">기록용</small>':""}</span></button>`).join("")}</div>`;
+          <span>${title === "기타" ? "기타 지출" : rideText(title)}</span></button>`).join("")}</div>`;
       const list = todayBills
         .map((p) => {
           const just = p === latest;
           const sub = [
             p.method,
             p.transport && p.transport !== p.merchant && p.transport,
-            purpose(p),
+            purpose(p, true),
             p.photos?.length && "사진 " + p.photos.length + "장",
             p.separatePayment ? "별도 지출" : p.linkedManual ? "통장 연결" : "",
           ]
@@ -2269,6 +2274,15 @@ if (!document.currentScript?.dataset.expired) {
     const prefValue = (k) => choices[k].find(([v]) => v === prefs[k])?.[1] || "";
     const prefSelect = (k) =>
       `<label class="field-label" for="pref-${k}">${prefLabels[k]}</label><select id="pref-${k}" name="${k}">${choices[k].map(([v, name]) => `<option value="${esc(v)}" ${v === prefs[k] ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
+    const calendarChoice = (key) =>
+      `<div class="calendar-choice"><span id="pref-${key}" class="field-label">${prefLabels[key]}</span>
+        <div class="seg" role="radiogroup" aria-labelledby="pref-${key}">${choices[key].map(([value, title]) =>
+          `<label><input type="radio" name="${key}" value="${value}"${prefs[key] === value ? " checked" : ""}><span>${title}</span></label>`
+        ).join("")}</div></div>`;
+    function calendarPreview() {
+      const fields = Object.fromEntries(new FormData($("devicePrefs")));
+      $("calendarPreview").innerHTML = window.FieldCalendarDisplay.preview(fields);
+    }
     function settings(panel = "") {
       const oldHeight = dlg.open ? dlg.getBoundingClientRect().height : 0;
       const backwards = !panel || (["fx", "usage", "family"].includes(setting) && panel === "data");
@@ -2307,7 +2321,7 @@ if (!document.currentScript?.dataset.expired) {
       ${shortcut('data-admin="files"', "Files", "연말 파일 관리", "이 탭에서 파일 확인·제거")}
       ${ask("usage", "ChartNoAxesCombined", window.FieldUsage.failed ? "분석 중단 · 저장 확인" :
         window.FieldUsage.enabled ? (window.FieldFamily.status().flags?.usage ? "분석 중 · 가족 공유 설정됨" : "분석 중 · 이 기기에만 저장") : "꺼짐 · 공유와 관리")}`;
-      } else if (panel === "defaults" || panel === "display" || panel === "fx") {
+      } else if (panel === "defaults" || panel === "display" || panel === "calendar" || panel === "fx") {
         const args =
           panel === "display" ? ["size", "theme", "motion", "haptics"] : ["method", "country", "lodging"];
         let fields = "",
@@ -2330,6 +2344,9 @@ if (!document.currentScript?.dataset.expired) {
             canSave = false;
             fields = '<p class="err">' + esc(e.message) + "</p>";
           }
+        } else if (panel === "calendar") {
+          fields = '<div class="calendar-sample" aria-hidden="true"><small>미리보기</small><div id="calendarPreview"></div></div>'
+            + calendarChoice("weekStart") + calendarChoice("countryDisplay");
         } else fields = args.map(prefSelect).join("");
         $("devicePrefs").innerHTML =
           fields +
@@ -2337,7 +2354,8 @@ if (!document.currentScript?.dataset.expired) {
           (canSave ? '<div class="row"><button class="btn main" type="submit">저장</button></div>' : "");
         initialPrefs = readFormPrefs();
         const form = $("devicePrefs");
-        form.oninput = panel !== "fx" ? null : () => {
+        if (panel === "calendar") calendarPreview();
+        form.oninput = panel === "calendar" ? calendarPreview : panel !== "fx" ? null : () => {
           const empty = [...form.querySelectorAll("[data-currency]")].filter((el) => !el.value.trim());
           for (const input of form.querySelectorAll("[data-currency]"))
             input.labels[0].textContent = input.name + (empty.includes(input) ? " · 삭제 예정" : "");
@@ -2357,6 +2375,7 @@ if (!document.currentScript?.dataset.expired) {
           ) +
           ask("defaults", "SlidersHorizontal", prefValue("method") + " · " + prefValue("country")) +
           ask("display", "Type", prefValue("size") + " · " + prefValue("theme")) +
+          ask("calendar", "CalendarDays", prefValue("weekStart") + " 시작 · " + prefValue("countryDisplay")) +
           (window.FieldInstall.available() ? ask("install", "Smartphone", "휴대폰에서 바로 열기") : "") +
           ask("data", "Database", window.FieldFamily.status().active ? family.label() : window.FieldUsage.enabled ? "가족 자동 공유 · 앱 사용 분석 중" : "가족 자동 공유 · 백업 · 환율 · 파일");
       }
@@ -3460,6 +3479,8 @@ if (!document.currentScript?.dataset.expired) {
       lodging: "ask",
       theme: "system",
       size: "normal",
+      weekStart: "sun",
+      countryDisplay: "name",
       motion: "system",
       haptics: "on",
     };
@@ -3477,6 +3498,8 @@ if (!document.currentScript?.dataset.expired) {
         ["light", "밝게"],
         ["dark", "어둡게"],
       ],
+      weekStart: [["sun", "일요일"], ["mon", "월요일"]],
+      countryDisplay: [["flag", "국기"], ["name", "한글"], ["code", "영문 코드"]],
       size: [
         ["normal", "기본"],
         ["large", "크게"],
@@ -3556,8 +3579,10 @@ if (!document.currentScript?.dataset.expired) {
       } catch {
         volatilePrefs = true;
       }
+      const calendarChanged = next.weekStart !== prefs.weekStart || next.countryDisplay !== prefs.countryDisplay;
       Object.assign(prefs, next);
       appearance();
+      if (calendarChanged) monthBoard.redraw();
       if (motionOff()) motion.settle();
     }
     function setMode(mode) {

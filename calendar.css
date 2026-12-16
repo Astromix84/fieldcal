@@ -27,6 +27,8 @@
   --blue-hi: #195cca;
   --blue-ink: light-dark(#1b64da, #82b8ff);
   --blue-bg: light-dark(#e8f3ff, #1e3858);
+  --trip-teal-bg: light-dark(#d9f5f1, #103f3f);
+  --trip-teal-ink: light-dark(#00675c, #68e1d2);
   --today-disc: var(--ink);
   --today-text: light-dark(#fff, #191f28);
   --ok: light-dark(#03b26c, #34d399);

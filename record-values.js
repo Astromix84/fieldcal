@@ -34,9 +34,9 @@ if (!document.currentScript?.dataset.expired) {
 // 저장 분류값과 화면 이름을 분리해요. 이름을 바꿀 때 기존 기록의 값은 지켜 주세요.
 if (!document.currentScript?.dataset.expired) {
   document.currentScript.dataset.started = "true";
-  function purpose(p) {
+  function purpose(p, compact = false) {
     if (p.biz === "개인") return Number(p.signedAmount) > 0 ? "개인 입금" : "개인 지출";
-    if (p.cat === "본인 식사") return (p.biz==="환불"?"내 식사비 환불":"내 식사비")+" · 기록용";
+    if (p.cat === "본인 식사") return (p.biz === "환불" ? "내 식사비 환불" : "내 식사비") + (compact ? "" : " · 기록용");
     if (p.biz === "업무") return "업무 지출";
     if (p.biz === "환불") return "돌려받은 돈";
     return p.biz === "이동" ? "내 계좌 이체" : p.biz;
@@ -86,6 +86,7 @@ if (!document.currentScript?.dataset.expired) {
     mode: "사용 모드",
     defaults: "입력 기본값",
     display: "화면 설정",
+    calendar: "달력 설정",
     private: "자동 분류",
     data: "데이터 관리",
     fx: "수동 환율",
@@ -99,6 +100,8 @@ if (!document.currentScript?.dataset.expired) {
     lodging: "기본 숙박 방식",
     theme: "화면 테마",
     size: "글자 크기",
+    weekStart: "한 주의 시작",
+    countryDisplay: "출장 국가 표시",
     motion: "화면 움직임",
     haptics: "진동 효과",
   };

@@ -636,6 +636,7 @@ if (!document.currentScript?.dataset.expired) {
     }
     const monthBoard = window.createMonthBoard({
       getDateMode: () => dateMode,
+      getPreferences: () => app.ui.prefs,
       state: S,
       today,
       shiftDate,
